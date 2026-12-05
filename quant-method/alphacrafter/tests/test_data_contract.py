@@ -28,6 +28,7 @@ from .test_temporal import fixture_panel, run_cli
 
 
 HERE = Path(__file__).resolve().parents[1]
+RESEARCH_BUILDER = HERE.parent / "machine-learn" / "build_research_bundle.py"
 
 
 def raw_panel(periods=180):
@@ -48,6 +49,74 @@ def explicit_panel(periods=100):
         panel[f"label_end_{horizon}d"] = ends
         panel.loc[ends.isna(), list(targets)] = np.nan
     return panel
+
+
+class ResearchBundleTests(unittest.TestCase):
+    def test_bundle_preserves_membership_and_passes_formal_preflight_after_review(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            dates = pd.bdate_range("2027-01-04", periods=100)
+            quotes = pd.concat([raw_panel(100).assign(date=dates, security_id=sid, quote_status="traded")
+                                for sid in ("001", "002")], ignore_index=True)
+            paused = quotes["security_id"].eq("001") & quotes["date"].eq(dates[35])
+            quotes.loc[paused, "quote_status"] = "no_trade"
+            quotes.loc[paused, ["open", "high", "low", "close", "adj_close", "volume"]] = np.nan
+            quotes = quotes.loc[~(quotes["security_id"].eq("002") & quotes["date"].eq(dates[94]))]
+            quotes.to_csv(root / "quotes.csv", index=False)
+            members = pd.DataFrame({"date": dates[10:90], "security_id": ["001"] * 47 + ["002"] * 33})
+            members.to_csv(root / "members.csv", index=False)
+            pd.DataFrame({"date": dates}).to_csv(root / "calendar.csv", index=False)
+            day = lambda index: str(dates[index].date())
+            args = ["--quotes", root / "quotes.csv", "--membership", root / "members.csv",
+                    "--calendar", root / "calendar.csv", "--start", day(10), "--end", day(89)]
+            target = root / "bundle"
+            run_cli(RESEARCH_BUILDER, *args, "--output-dir", target)
+            manifest = json.loads((target / "intake_manifest.json").read_text())
+            self.assertEqual(manifest["status"], "built_pending_independent_review")
+            self.assertEqual(manifest["no_trade_member_rows"], 1)
+            self.assertEqual(manifest["label_padding_through"], day(94))
+            panel = pd.read_csv(target / "features.csv.gz").set_index("date")
+            self.assertEqual(len(panel), len(members))
+            self.assertEqual(panel.loc[day(56), "ticker"], "sid:001")
+            self.assertEqual(panel.loc[day(57), "ticker"], "sid:002")
+            self.assertTrue(pd.isna(panel.loc[day(35), "return_1d"]))
+            self.assertTrue(pd.isna(panel.loc[day(36), "return_1d"]))
+            self.assertTrue(pd.isna(panel.loc[day(34), "target_open_close"]))
+            self.assertTrue(pd.isna(panel.loc[day(35), "target_open_close"]))
+            self.assertEqual(panel.loc[day(56), "label_end_5d"], day(61))
+            self.assertTrue(pd.notna(panel.loc[day(56), "target_open_close_5d"]))
+            self.assertTrue(pd.notna(panel.loc[day(57), "return_20d"]))
+            self.assertEqual(panel.loc[day(89), "label_end_5d"], day(94))
+            self.assertTrue(pd.isna(panel.loc[day(89), "target_open_close_5d"]))
+
+            review_path = target / "review.template.json"
+            pipeline_args = [
+                "--formal-research", "--input", target / "features.csv.gz",
+                "--calendar", target / "calendar.csv", "--historical-membership", target / "membership.csv",
+                "--train-start", day(10), "--initial-as-of", day(49),
+                "--selection-start", day(50), "--selection-end", day(64),
+                "--holdout-start", day(65), "--holdout-end", day(89),
+                "--min-train-sessions", "20", "--admission-sessions", "20",
+                "--output-dir", root / "run", "--dry-run",
+            ]
+            blocked = run_cli("run_pipeline.py", *pipeline_args, "--data-review", review_path, check=False)
+            self.assertIn("requires an evidence reference", blocked.stderr)
+            review = json.loads(review_path.read_text())
+            review["evidence"] = dict.fromkeys(review["evidence"], "Synthetic fixture evidence")
+            approved = root / "review.json"
+            approved.write_text(json.dumps(review))
+            result = json.loads(run_cli("run_pipeline.py", *pipeline_args, "--data-review", approved).stdout)
+            self.assertEqual(result["research_data_audit"]["member_rows_compared"], len(members))
+
+            other = root / "second_bundle"
+            run_cli(RESEARCH_BUILDER, *args, "--output-dir", other)
+            self.assertEqual((other / "features.csv.gz").read_bytes(), (target / "features.csv.gz").read_bytes())
+            blocked = run_cli(RESEARCH_BUILDER, *args, "--output-dir", target, check=False)
+            self.assertIn("Output directory already exists", blocked.stderr)
+            quotes.loc[~paused].to_csv(root / "quotes.csv", index=False)
+            blocked = run_cli(RESEARCH_BUILDER, *args, "--output-dir", root / "incomplete", check=False)
+            self.assertIn("Missing quote status for 1 member sessions", blocked.stderr)
+            self.assertFalse((root / "incomplete").exists())
 
 
 class FormalResearchTests(unittest.TestCase):

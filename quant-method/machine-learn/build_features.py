@@ -67,6 +67,8 @@ def _alpha158_features(
     low: pd.Series,
     close: pd.Series,
     volume: pd.Series,
+    *,
+    respect_missing_prices: bool = False,
 ) -> pd.DataFrame:
     """Build a pandas implementation of Qlib Alpha158-style OHLCV factors.
 
@@ -75,6 +77,7 @@ def _alpha158_features(
     """
     eps = 1e-12
     output = {}
+    pct_options = {"fill_method": None} if respect_missing_prices else {}
     max_oc = pd.concat([open_, close], axis=1).max(axis=1)
     min_oc = pd.concat([open_, close], axis=1).min(axis=1)
     intraday = high - low
@@ -115,7 +118,7 @@ def _alpha158_features(
         # Vectorized, leakage-safe approximations of the regression family.
         # They preserve Alpha158's scale and trend intent without thousands of
         # slow Python rolling callbacks during multi-ticker feature generation.
-        output[f"alpha158_beta{window}"] = close.pct_change(window) / float(window)
+        output[f"alpha158_beta{window}"] = close.pct_change(window, **pct_options) / float(window)
         output[f"alpha158_rsqr{window}"] = close_roll.mean() / (close_roll.std() + eps)
         output[f"alpha158_resi{window}"] = (close - close_roll.mean()) / (close + eps)
         output[f"alpha158_max{window}"] = high_roll.max() / (close + eps)
@@ -140,6 +143,11 @@ def _alpha158_features(
         output[f"alpha158_sump{window}"] = positive / (absolute + eps)
         output[f"alpha158_sumn{window}"] = negative / (absolute + eps)
         output[f"alpha158_sumd{window}"] = (positive - negative) / (absolute + eps)
+        if respect_missing_prices:
+            complete = delta.notna().rolling(window).sum().eq(window)
+            for name in ("cntp", "cntn", "cntd", "sump", "sumn", "sumd"):
+                column = f"alpha158_{name}{window}"
+                output[column] = output[column].where(complete)
     return pd.DataFrame(output, index=close.index)
 
 
@@ -219,6 +227,8 @@ def add_features(
     fundamentals: Optional[pd.DataFrame] = None,
     news: Optional[pd.DataFrame] = None,
     calendar: Optional[pd.DatetimeIndex] = None,
+    *,
+    respect_missing_prices: bool = False,
 ) -> pd.DataFrame:
     if frame["date"].isna().any() or frame["date"].duplicated().any() or frame["ticker"].nunique() != 1:
         raise ValueError("Expected a single instrument with unique, non-null raw dates")
@@ -239,8 +249,9 @@ def add_features(
     log_return = np.log(close).diff()
 
     features = pd.DataFrame(index=frame.index)
+    pct_options = {"fill_method": None} if respect_missing_prices else {}
     for window in (1, 5, 10, 20, 60):
-        features[f"return_{window}d"] = close.pct_change(window)
+        features[f"return_{window}d"] = close.pct_change(window, **pct_options)
     for window in (5, 10, 20, 60, 120):
         sma = close.rolling(window).mean()
         features[f"sma_{window}_ratio"] = close / sma - 1
@@ -281,7 +292,7 @@ def add_features(
 
     volume_mean20 = frame["volume"].rolling(20).mean()
     features["volume_ratio_20d"] = frame["volume"] / volume_mean20
-    features["volume_change_1d"] = frame["volume"].pct_change()
+    features["volume_change_1d"] = frame["volume"].pct_change(**pct_options)
     features["volume_volatility_20d"] = np.log1p(frame["volume"]).diff().rolling(20).std()
 
     # Stochastic oscillator.
@@ -291,7 +302,8 @@ def add_features(
 
     # Qlib Alpha158-inspired K-bar, price/volume lag, and rolling operators.
     features = pd.concat(
-        [features, _alpha158_features(open_, high, low, close, frame["volume"])], axis=1
+        [features, _alpha158_features(open_, high, low, close, frame["volume"],
+                                     respect_missing_prices=respect_missing_prices)], axis=1
     )
 
     for column in features:

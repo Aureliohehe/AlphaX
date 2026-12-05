@@ -70,4 +70,4 @@ python3 quant-method/machine-learn/download_historical_member_prices.py \
 
 Algoseek 的供应商文档列出逐日 S&P 500 成分、包含退市股票的日线，以及可连接更名和公司行动的证券主表。可优先用同一数据源的证券标识连接成分与报价，再抽查退出、代码复用、停牌和复权事件，确认可见时点与缺失原因。工作区尚无获授权的数据导出，供应商 API 需要账户凭据及对应数据集权限，因此这里只完成了文档级的字段核对。 [逐日指数成分](https://algoseek.com/docs/rest-api/reference/endpoint-v-1-data-us-equity-ref-index-comp-get) · [美股行情](https://algoseek.com/docs/rest-api/reference/equity) · [证券主表与公司行动](https://algoseek.com/docs/rest-api/reference/equity-reference) · [访问权限](https://algoseek.com/docs/rest-api/auth)
 
-取得导出后，归档原始数据版本、来源和哈希，使用标识映射生成程序所需的 `date,ticker` 成分表和特征面板。正式对照还需要在首次因子库截止日之前冻结两组候选和协议，并选定一个此前未用于策略或候选选择的留出窗口。 [数据门禁与独立候选对照](PIPELINE.md#正式研究的数据门禁)
+授权导出规范化后，可用 `build_research_bundle.py` 生成正式门禁所需的成分表、特征面板和待审查哈希，并归档输入来源和缺标情况。正式对照还需要在首次因子库截止日之前冻结两组候选和协议，并选定一个此前未用于策略或候选选择的留出窗口。 [授权数据接入](PIPELINE.md#从授权数据导出构建输入包) · [独立候选对照](PIPELINE.md#独立复跑和候选对照)

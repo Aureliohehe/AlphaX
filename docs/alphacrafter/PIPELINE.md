@@ -92,6 +92,26 @@ python quant-method/alphacrafter/run_pipeline.py \
 
 如采用自定义研究窗口，在预检和正式运行中传入相同日期参数。预检通过后去掉 `--dry-run`。出现整日缺失、成员股票行缺失、非成员行、重复键、标签日期错位或哈希不符时，运行器在创建输出前停止。审查结果进入 `plan.json` 和 `summary.json`，审查文件与历史成分的指纹进入 `manifest.json`。当前仓库的 S&P 500 快照与行情缓存尚不能满足这一审查，仍可用于探索。 [美股数据来源审计](DATA_PROVENANCE_AUDIT.md)
 
+### 从授权数据导出构建输入包
+
+将来源数据规范化为以下 CSV。日期统一使用 `YYYY-MM-DD`，成分与行情共享同一套稳定证券标识。
+
+| 文件 | 所需字段和口径 |
+|---|---|
+| 行情 | `date,security_id,quote_status,open,high,low,close,adj_close,volume`。成交日用 `traded`，价格和成交量须为正值。已确认无成交的会话用 `no_trade`，价量字段留空。提供入池前可用的行情以预热特征，并提供退出后可取得的行情以计算显式标签。 |
+| 历史成分 | `date,security_id`。每个研究交易日一行一个有效成员，证券标识保持跨更名稳定。 |
+| 独立日历 | `date`。覆盖供应文件中的交易日和研究终点后的至少五个交易日。 |
+
+```bash
+python quant-method/machine-learn/build_research_bundle.py \
+  --quotes "$QUOTES" --membership "$DAILY_MEMBERSHIP" --calendar "$CALENDAR" \
+  --start "$TRAIN_START" --end "$HOLDOUT_END" --output-dir "$BUNDLE"
+```
+
+构建器先用同一证券的完整可用历史计算特征与标签，再选出每日成分行。成分内缺行情状态会停止构建。已确认无成交的成员行会保留，缺失价格和不可计算的标签保留为空。输出的 `ticker` 使用 `sid:<security_id>`，便于在证券更名时保持历史连贯。
+
+输出包含 `features.csv.gz`、`membership.csv`、`calendar.csv`、记录来源哈希及覆盖情况的 `intake_manifest.json`，以及待审查的 `review.template.json`。审查人须核对 `adj_close` 的复权方向与时点、退市和无成交状态、历史成分生效时点及标识映射，再将有证据的审查记录传给正式预检。构建器沿用现有特征公式，复权数据由授权来源提供。
+
 ## 独立复跑和候选对照
 
 在新环境按根目录说明安装锁定依赖后，运行 `make test-smoke PYTHON=python` 可验证主流水线。下面两次离线运行便于确认跨目录复跑的一致性。
