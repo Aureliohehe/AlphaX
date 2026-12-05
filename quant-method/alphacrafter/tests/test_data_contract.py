@@ -123,6 +123,52 @@ class FormalResearchTests(unittest.TestCase):
         self.assertIn("label_end_1d does not match", result.stderr)
         self.assertFalse(self.output.exists())
 
+    def test_compare_completed_formal_runs_and_reject_mismatches(self):
+        root = self.output.parent
+        self.panel["constant"] = 1.
+        self.panel.to_csv(self.paths["panel"], index=False)
+        self.write_review()
+        hashes = {}
+        for arm, feature in (("control", "constant"), ("agent", "feature_x")):
+            candidates = root / f"{arm}.json"
+            candidates.write_text(json.dumps([{
+                "candidate_id": arm, "op": "feature", "features": [feature],
+                "hypothesis": "Synthetic comparison fixture",
+            }]))
+            hashes[arm] = hashlib.sha256(candidates.read_bytes()).hexdigest()
+            run_cli("run_pipeline.py", *self.args, *self.bundle, "--output-dir", root / arm,
+                    "--candidate-file", candidates, "--configs", ".8,0,2,2")
+        plan = json.loads((root / "control/plan.json").read_text())
+        protocol = root / "protocol.json"
+        record = {
+            "schema_version": 1, "candidate_sha256": hashes, "candidate_budget_per_arm": 1,
+            "frozen_on": plan["initial_as_of_effective"], "holdout": plan["holdout"],
+            "generation_records": {"control": "synthetic control", "agent": "synthetic agent"},
+            "block_sessions": 2,
+        }
+        protocol.write_text(json.dumps(record))
+        args = ["--control", root / "control", "--agent", root / "agent", "--protocol", protocol]
+        result = json.loads(run_cli("compare_holdout_runs.py", *args).stdout)
+        self.assertGreater(result["agent_minus_control"]["cumulative_return"], 0)
+        self.assertEqual(result["arms"]["control"]["cash_days"], result["paired_sessions"])
+        self.assertEqual(len(result["cumulative_return_difference_95pct_block_interval"]), 2)
+        self.assertEqual(result["protocol_sha256"], hashlib.sha256(protocol.read_bytes()).hexdigest())
+
+        record["frozen_on"] = plan["holdout"]["start"]
+        protocol.write_text(json.dumps(record))
+        result = run_cli("compare_holdout_runs.py", *args, check=False)
+        self.assertIn("frozen by the initial cutoff", result.stderr)
+        record["frozen_on"] = plan["initial_as_of_effective"]
+        protocol.write_text(json.dumps(record))
+        run_cli("run_pipeline.py", *self.args, *self.bundle, "--output-dir", root / "different_cost",
+                "--candidate-file", root / "agent.json", "--configs", ".8,0,2,2", "--cost-rate", ".001")
+        result = run_cli("compare_holdout_runs.py", *args, "--agent", root / "different_cost", check=False)
+        self.assertIn("Runs use different config", result.stderr)
+        with (root / "agent/trader/holdout_returns.csv").open("a") as stream:
+            stream.write("\n")
+        result = run_cli("compare_holdout_runs.py", *args, check=False)
+        self.assertIn("File has changed since checkpoint", result.stderr)
+
 
 class LabelDateTests(unittest.TestCase):
     def test_builder_dates_and_prices_align_before_feature_filtering(self):

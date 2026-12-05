@@ -65,3 +65,9 @@ python3 quant-method/machine-learn/download_historical_member_prices.py \
 ```
 
 下一步数据接入的最低要求：供应源注明历史成分的有效开始/结束日、退出及更名/代码变动记录和可追溯版本；提供相应的退市股票日线与公司行动时点；按交易日验证成员数、成员报价覆盖率、未知代码和缺口，再独立输出新特征文件及输入哈希。未满足前不覆盖旧文件、不把加入日期过滤的子集标作 PIT，也不在旧留出集上宣称新样本外因子收益。
+
+## 5. 正式数据源核对
+
+Algoseek 的供应商文档列出逐日 S&P 500 成分、包含退市股票的日线，以及可连接更名和公司行动的证券主表。可优先用同一数据源的证券标识连接成分与报价，再抽查退出、代码复用、停牌和复权事件，确认可见时点与缺失原因。工作区尚无获授权的数据导出，供应商 API 需要账户凭据及对应数据集权限，因此这里只完成了文档级的字段核对。 [逐日指数成分](https://algoseek.com/docs/rest-api/reference/endpoint-v-1-data-us-equity-ref-index-comp-get) · [美股行情](https://algoseek.com/docs/rest-api/reference/equity) · [证券主表与公司行动](https://algoseek.com/docs/rest-api/reference/equity-reference) · [访问权限](https://algoseek.com/docs/rest-api/auth)
+
+取得导出后，归档原始数据版本、来源和哈希，使用标识映射生成程序所需的 `date,ticker` 成分表和特征面板。正式对照还需要在首次因子库截止日之前冻结两组候选和协议，并选定一个此前未用于策略或候选选择的留出窗口。 [数据门禁与独立候选对照](PIPELINE.md#正式研究的数据门禁)

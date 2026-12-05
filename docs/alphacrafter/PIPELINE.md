@@ -106,7 +106,28 @@ cmp "$REPLAY_ROOT"/{first,second}/pipeline/trader/holdout_returns.csv &&
 
 离线回归测试还会核对实验条件指纹、冻结配置、轮次统计和留出汇总。一次运行自身的产物哈希包含路径等追溯信息，跨目录复跑时可以变化。
 
-做真实候选对照时，先登记尚未用于选择的新留出窗口、分组和预算。在打开留出结果之前，将模板组、固定因子组或 Agent 组分别冻结为候选 JSON，记录各组生成时点及尝试过的候选数。每组使用上面的正式研究命令，传入各自的 `--candidate-file` 和新输出目录，其余输入、窗口、配置和成本保持一致。用 `trader/holdout_returns.csv` 按执行日对齐，报告各组扣费收益、回撤、换手、空仓天数及配对的收益差。若估计区间，在看结果前固定能保留连续交易日依赖的抽样规则。当前主流水线用相同流程重放固定候选，完整报告还需保留生成流程和审查记录。
+做真实候选对照时，先登记尚未用于选择的新留出窗口和相同的候选搜索预算。将对照组与 Agent 组分别冻结为候选 JSON，保留各组的生成过程和尝试次数。候选须在首次因子库截止日或之前冻结。每组分别运行正式研究命令，传入各自的 `--candidate-file` 和新输出目录，其余输入、窗口、配置和成本一致。
+
+在查看结果前归档对照协议。下列 JSON 中的日期、哈希和预算是格式示例，实际运行时按研究记录填入。
+
+```json
+{
+  "schema_version": 1,
+  "frozen_on": "YYYY-MM-DD",
+  "holdout": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"},
+  "candidate_budget_per_arm": 12,
+  "candidate_sha256": {"control": "<对照候选 SHA-256>", "agent": "<Agent 候选 SHA-256>"},
+  "generation_records": {"control": "<生成和尝试次数记录>", "agent": "<生成和尝试次数记录>"},
+  "block_sessions": 5
+}
+```
+
+```bash
+python quant-method/alphacrafter/compare_holdout_runs.py \
+  --control "$CONTROL_RUN" --agent "$AGENT_RUN" --protocol "$PROTOCOL"
+```
+
+比较工具核验已完成的正式运行、候选哈希、数据、代码、依赖、执行设置和已提交账本。执行日与基准序列完全一致时输出两组扣费收益、回撤、换手、空仓天数和 Agent 减对照组的差值。提供 `block_sessions` 时，在相同的连续会话块上配对重采样，计算累计净收益差的 95% 区间。协议的归档时间、实际尝试次数和留出窗口是否曾被查看，仍需通过各组的生成与研究记录核验。
 
 ## 产物与失败行为
 
