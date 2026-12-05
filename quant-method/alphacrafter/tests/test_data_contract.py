@@ -1,6 +1,7 @@
 """Explicit raw-label dates, reference calendars and metadata leakage tests."""
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 import subprocess
@@ -47,6 +48,80 @@ def explicit_panel(periods=100):
         panel[f"label_end_{horizon}d"] = ends
         panel.loc[ends.isna(), list(targets)] = np.nan
     return panel
+
+
+class FormalResearchTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        root = Path(directory.name)
+        self.panel = explicit_panel(70)
+        dates = self.panel["date"].drop_duplicates().reset_index(drop=True)
+        self.paths = {name: root / f"{name}.csv"
+                      for name in ("panel", "calendar", "historical_membership")}
+        self.panel.to_csv(self.paths["panel"], index=False)
+        self.panel[["date", "ticker"]].to_csv(self.paths["historical_membership"], index=False)
+        dates.to_csv(self.paths["calendar"], index=False)
+        self.review = root / "review.json"
+        self.output = root / "run"
+        self.args = [
+            "--input", self.paths["panel"], "--calendar", self.paths["calendar"],
+            "--output-dir", self.output, "--formal-research",
+            "--train-start", dates.iloc[2].date(), "--initial-as-of", dates.iloc[44].date(),
+            "--selection-start", dates.iloc[45].date(), "--selection-end", dates.iloc[54].date(),
+            "--holdout-start", dates.iloc[55].date(), "--holdout-end", dates.iloc[64].date(),
+            "--admission-sessions", "20", "--min-train-sessions", "20",
+            "--maintenance-days", "90", "--max-pairs", "0", "--max-temporal", "0",
+        ]
+        self.bundle = ["--historical-membership", self.paths["historical_membership"],
+                       "--data-review", self.review]
+        self.write_review()
+
+    def write_review(self):
+        self.review.write_text(json.dumps({
+            "schema_version": 1,
+            "sha256": {name: hashlib.sha256(path.read_bytes()).hexdigest() for name, path in self.paths.items()},
+            "evidence": dict.fromkeys(
+                ("historical_membership", "quotes_and_delistings", "corporate_actions", "calendar", "review"),
+                "Synthetic fixture only",
+            ),
+        }))
+
+    def test_formal_run_publishes_evidence_and_dry_run_leaves_no_outputs(self):
+        result = run_cli("run_pipeline.py", *self.args, *self.bundle, "--dry-run")
+        plan = json.loads(result.stdout)
+        audit = plan["research_data_audit"]
+        self.assertEqual(audit["member_rows_compared"], 65 * 16)
+        self.assertTrue(plan["require_explicit_label_dates"])
+        self.assertFalse(self.output.exists())
+        run_cli("run_pipeline.py", *self.args, *self.bundle)
+        summary = json.loads((self.output / "summary.json").read_text())
+        self.assertEqual(summary["research_data_audit"], audit)
+        manifest = json.loads((self.output / "manifest.json").read_text())
+        self.assertEqual(manifest["inputs"]["historical_membership"]["sha256"], audit["sha256"]["historical_membership"])
+        self.assertIn("data_review", manifest["inputs"])
+        catalog, = json.loads(run_cli("list_experiments.py", self.output).stdout)
+        self.assertEqual(catalog["research_data_mode"], "formal_research")
+
+    def test_formal_run_rejects_missing_changed_or_inconsistent_inputs(self):
+        result = run_cli("run_pipeline.py", *self.args, "--dry-run", check=False)
+        self.assertIn("Formal research requires", result.stderr)
+        members = self.panel[["date", "ticker"]].copy()
+        # A different member before train-start can still affect rolling features.
+        members.loc[0, "ticker"] = "EXITED"
+        members.to_csv(self.paths["historical_membership"], index=False)
+        result = run_cli("run_pipeline.py", *self.args, *self.bundle, "--dry-run", check=False)
+        self.assertIn("Data review hashes must match", result.stderr)
+        self.write_review()
+        result = run_cli("run_pipeline.py", *self.args, *self.bundle, check=False)
+        self.assertIn("1 missing member rows and 1 non-member rows", result.stderr)
+        self.panel[["date", "ticker"]].to_csv(self.paths["historical_membership"], index=False)
+        self.panel.loc[0, "label_end_1d"] = self.panel.loc[0, "label_end_5d"]
+        self.panel.to_csv(self.paths["panel"], index=False)
+        self.write_review()
+        result = run_cli("run_pipeline.py", *self.args, *self.bundle, "--dry-run", check=False)
+        self.assertIn("label_end_1d does not match", result.stderr)
+        self.assertFalse(self.output.exists())
 
 
 class LabelDateTests(unittest.TestCase):

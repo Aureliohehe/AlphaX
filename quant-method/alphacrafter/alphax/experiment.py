@@ -217,6 +217,7 @@ def _catalog_run(directory: Path, manifest: dict, plan: dict, status: dict, reco
         holdout = (manifest.get("holdout") if supported else None) or plan.get("holdout")
         results = _record_object(summary.get("holdout"))
         metrics = {key: results.get(key) for key in ("cumulative_return", "sharpe", "max_drawdown")}
+        details["research_data_mode"] = _record_object(plan.get("research_data_audit")).get("mode")
     own_status = status.get("record_type") == record_type
     inventory = _read_record(directory / "artifacts.json") if supported or (not versioned and own_status) else {}
     return {

@@ -92,6 +92,8 @@ python "$AC/run_pipeline.py" \
 
 [流水线参数、时点规则与故障排查](docs/alphacrafter/PIPELINE.md)
 
+团队复跑可先用离线参考实验核对产物。正式美股研究可用 `--formal-research` 检查带审查记录的历史成分、行情特征与日历，候选对照需提前冻结分组和留出窗口。 [数据门禁与复跑流程](docs/alphacrafter/PIPELINE.md#正式研究的数据门禁)
+
 ## 4. 可选运行方式
 
 ### 用 DeepSeek 和 LangGraph 挖因子

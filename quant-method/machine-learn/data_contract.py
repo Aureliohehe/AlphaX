@@ -6,6 +6,7 @@ compatibility mode; a supplied calendar is a reference, not proof of provenance.
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Dict, Optional
 
@@ -66,6 +67,65 @@ def calendar_audit(
         "unexpected_sessions": [str(date.date()) for date in unexpected],
         "matches_reference": len(missing) == 0 and len(unexpected) == 0,
         "provenance": "supplied reference; calendar authority and constituent membership are not certified",
+    }
+
+
+def research_data_audit(
+    panel: Path, membership: Path, review: Path, hashes: dict[str, str],
+    calendar: pd.DatetimeIndex, start: str, end: str, first_feature_session: str,
+) -> dict:
+    """Check a reviewed bundle against daily effective membership and label dates."""
+    record = json.loads(review.read_text(encoding="utf-8"))
+    if not isinstance(record, dict) or type(record.get("schema_version")) is not int or record["schema_version"] != 1:
+        raise ValueError("Data review requires schema_version 1")
+    if record.get("sha256") != hashes:
+        raise ValueError("Data review hashes must match the panel, calendar and historical membership")
+    evidence = record.get("evidence")
+    if not isinstance(evidence, dict):
+        raise ValueError("Data review requires evidence references")
+    for name in ("historical_membership", "quotes_and_delistings", "corporate_actions", "calendar", "review"):
+        if not isinstance(evidence.get(name), str) or not evidence[name].strip():
+            raise ValueError(f"Data review requires an evidence reference for {name}")
+
+    members = pd.read_csv(membership, usecols=["date", "ticker"], dtype="string", keep_default_na=False)
+    fields = {"date", "ticker", *LABEL_END_COLUMNS.values(),
+              *(column for columns in TARGET_COLUMNS.values() for column in columns)}
+    # Preserve ticker strings while using the same missing-value handling as the pipeline.
+    labels = pd.read_csv(panel, usecols=lambda column: column in fields, dtype={"ticker": "string"})
+    required = {"date", "ticker", "target_open_close", "target_open_close_5d", *LABEL_END_COLUMNS.values()}
+    if missing_columns := required - set(labels.columns):
+        raise ValueError(f"Formal research requires explicit execution labels: missing {sorted(missing_columns)}")
+    for name, rows in (("Historical membership", members), ("Feature panel", labels)):
+        rows["date"] = parse_session_series(rows["date"], f"{name} date")
+        tickers = rows["ticker"]
+        if tickers.isna().any() or tickers.eq("").any() or tickers.ne(tickers.str.strip()).any():
+            raise ValueError(f"{name} requires nonempty, canonical tickers")
+        if rows.duplicated(["date", "ticker"]).any():
+            raise ValueError(f"{name} contains duplicate date/ticker keys")
+
+    compare_start = pd.Timestamp(first_feature_session)
+    # The Miner and Screener can consume earlier panel rows for rolling features.
+    audit_start = min(pd.Timestamp(start), compare_start)
+    member_dates = members["date"].between(audit_start, end)
+    coverage = calendar_audit(members.loc[member_dates, "date"], calendar, audit_start, end)
+    if not coverage["matches_reference"]:
+        raise ValueError("Historical membership calendar mismatch: "
+                         f"missing={coverage['missing_sessions'][:5]}, unexpected={coverage['unexpected_sessions'][:5]}")
+    expected = pd.MultiIndex.from_frame(members.loc[members["date"].between(compare_start, end), ["date", "ticker"]])
+    labels = labels.loc[labels["date"].between(compare_start, end)]
+    actual = pd.MultiIndex.from_frame(labels[["date", "ticker"]])
+    missing, outside = expected.difference(actual), actual.difference(expected)
+    if len(missing) or len(outside):
+        raise ValueError(f"Historical membership mismatch: {len(missing)} missing member rows "
+                         f"and {len(outside)} non-member rows; "
+                         f"examples missing={list(missing[:3])}, outside={list(outside[:3])}")
+    for horizon in LABEL_END_COLUMNS:
+        resolve_label_ends(labels, horizon, require_explicit=True, calendar=calendar)
+    return {
+        "mode": "formal_research", "status": "passed", "schema_version": 1,
+        "start": coverage["start"], "end": end, "first_compared_session": str(compare_start.date()),
+        "membership_sessions": coverage["expected_sessions"], "member_rows_compared": len(actual),
+        "sha256": hashes, "evidence": evidence,
     }
 
 

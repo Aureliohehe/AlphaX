@@ -24,3 +24,22 @@ class OfflineExampleTests(unittest.TestCase):
             after = {str(p): hashlib.sha256(p.read_bytes()).hexdigest()
                      for p in output.rglob("*") if p.is_file()}
             self.assertEqual(before, after)
+
+            replay = Path(directory) / "replay"
+            run_cli("run_offline_example.py", "--output-dir", replay)
+            for relative in ("features.csv", "calendar.csv", "candidates.json",
+                             "pipeline/screener_holdout/predictions.csv",
+                             "pipeline/trader/holdout_returns.csv", "pipeline/trader/holdout_positions.csv"):
+                with self.subTest(artifact=relative):
+                    self.assertEqual((output / relative).read_bytes(), (replay / relative).read_bytes())
+            repeated_summary = json.loads((replay / "pipeline/summary.json").read_text())
+            # Snapshot and frozen-decision hashes cover run-specific provenance.
+            for report in (summary, repeated_summary):
+                report.pop("selection_sha256")
+                for round_record in report["rounds"]:
+                    round_record.pop("snapshot_sha256")
+            self.assertEqual(summary, repeated_summary)
+            first, second = (json.loads((root / "pipeline/manifest.json").read_text())
+                             for root in (output, replay))
+            self.assertEqual(first["experiment_fingerprint"], second["experiment_fingerprint"])
+            self.assertNotEqual(first["run_id"], second["run_id"])

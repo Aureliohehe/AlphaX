@@ -57,6 +57,57 @@ python3 quant-method/alphacrafter/run_pipeline.py \
 
 每个子进程可用 `--step-timeout SECONDS` 限制时间。大文件会在每轮重新读取和计算，先用明确标记的低成本子实验验证流程，再安排完整运行。
 
+## 正式研究的数据门禁
+
+默认运行记录为 `exploratory`。使用 `--formal-research` 后，预检、正式运行和续跑都要求以下输入。
+
+- 特征面板含显式的 1 日和 5 日执行标签及其结束日。
+- 独立参考交易日历，以及逐交易日的历史成分 CSV。CSV 必须提供 `date,ticker`，并使用与面板一致的证券映射。数据审查需覆盖历史加入、退出、退市和更名。面板从首个特征日到留出期结束的每个股票日都要与当日成分匹配，包括训练起点前可能用于滚动运算的行。允许的指标预热只免去面板开头的行，历史成分仍需覆盖这些交易日。
+- 一份绑定三份文件 SHA-256 的审查 JSON。每个证据字段填写有版本、可追溯的采购记录、数据快照或审计报告标识。运行器核对内容哈希、日期、成分和标签时点。历史来源、退市覆盖和复权口径由审查记录提供证据。
+
+```json
+{
+  "schema_version": 1,
+  "sha256": {
+    "panel": "<特征面板 SHA-256>",
+    "calendar": "<参考日历 SHA-256>",
+    "historical_membership": "<逐日历史成分 SHA-256>"
+  },
+  "evidence": {
+    "historical_membership": "<历史成分及证券映射审计记录>",
+    "quotes_and_delistings": "<行情和退市覆盖审计记录>",
+    "corporate_actions": "<公司行动和复权时点审计记录>",
+    "calendar": "<交易日历来源和版本>",
+    "review": "<审查记录编号>"
+  }
+}
+```
+
+```bash
+python quant-method/alphacrafter/run_pipeline.py \
+  --formal-research --input "$PANEL" --calendar "$CALENDAR" \
+  --historical-membership "$MEMBERSHIP" --data-review "$REVIEW" \
+  --output-dir "$RUN" --dry-run
+```
+
+如采用自定义研究窗口，在预检和正式运行中传入相同日期参数。预检通过后去掉 `--dry-run`。出现整日缺失、成员股票行缺失、非成员行、重复键、标签日期错位或哈希不符时，运行器在创建输出前停止。审查结果进入 `plan.json` 和 `summary.json`，审查文件与历史成分的指纹进入 `manifest.json`。当前仓库的 S&P 500 快照与行情缓存尚不能满足这一审查，仍可用于探索。 [美股数据来源审计](DATA_PROVENANCE_AUDIT.md)
+
+## 独立复跑和候选对照
+
+在新环境按根目录说明安装锁定依赖后，运行 `make test-smoke PYTHON=python` 可验证主流水线。下面两次离线运行便于确认跨目录复跑的一致性。
+
+```bash
+REPLAY_ROOT="$(mktemp -d)"
+python quant-method/alphacrafter/run_offline_example.py --output-dir "$REPLAY_ROOT/first"
+python quant-method/alphacrafter/run_offline_example.py --output-dir "$REPLAY_ROOT/second"
+cmp "$REPLAY_ROOT"/{first,second}/pipeline/trader/holdout_returns.csv &&
+  cmp "$REPLAY_ROOT"/{first,second}/pipeline/trader/holdout_positions.csv
+```
+
+离线回归测试还会核对实验条件指纹、冻结配置、轮次统计和留出汇总。一次运行自身的产物哈希包含路径等追溯信息，跨目录复跑时可以变化。
+
+做真实候选对照时，先登记尚未用于选择的新留出窗口、分组和预算。在打开留出结果之前，将模板组、固定因子组或 Agent 组分别冻结为候选 JSON，记录各组生成时点及尝试过的候选数。每组使用上面的正式研究命令，传入各自的 `--candidate-file` 和新输出目录，其余输入、窗口、配置和成本保持一致。用 `trader/holdout_returns.csv` 按执行日对齐，报告各组扣费收益、回撤、换手、空仓天数及配对的收益差。若估计区间，在看结果前固定能保留连续交易日依赖的抽样规则。当前主流水线用相同流程重放固定候选，完整报告还需保留生成流程和审查记录。
+
 ## 产物与失败行为
 
 ```text
@@ -113,6 +164,7 @@ python quant-method/alphacrafter/list_experiments.py quant-method/machine-learn/
 - `experiment_fingerprint` 标识规范化配置、输入内容、参与执行的源码和运行环境版本的组合。输入按用途记录，路径和输出目录不参与计算。Git 提交号用于追溯，实际执行的源码通过文件哈希识别，包括工作区中的修改。
 - `experiment_type` 标识实验类型。主流水线展示组合收益和风险指标，CSI300 因子研究展示候选数、严格准入数和留出评估状态。中低频研究展示 Miner 来源、运行模式、分频入池和策略状态。
 - `data_version` 在主流水线中是特征面板的 SHA-256，在 CSI300 与中低频中是原始行情、成分表和日历指纹的组合。中低频的可选特征面板也参与实验条件指纹。日志和清单保留运行当时的来源路径。
+- 主流水线的 `research_data_mode` 显示 `exploratory` 或 `formal_research`。没有此记录的旧运行显示为 `null`。
 
 ## Trader 执行边界
 

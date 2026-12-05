@@ -27,6 +27,7 @@ from temporal import (
     LABEL_END_COLUMNS, calendar_audit, label_end_source, read_calendar, session_date, snapshot_date,
     validate_previous_registry,
 )
+from data_contract import research_data_audit
 from trader_lite import (
     TraderConfig, file_fingerprint, is_feasible, load_inputs, parse_configs,
     select_configuration, simulate, summarize, validate_intervals,
@@ -136,12 +137,15 @@ def verify_fingerprints(fingerprints: Dict[str, object]) -> None:
 def input_paths(args: argparse.Namespace) -> dict[str, Path]:
     return {name: path for name, path in {
         "panel": args.input, "calendar": args.calendar, "candidate_file": args.candidate_file,
+        "historical_membership": getattr(args, "historical_membership", None),
+        "data_review": getattr(args, "data_review", None),
     }.items() if path is not None}
 
 
 def normalized_config(args: argparse.Namespace) -> dict:
+    path_options = {"input", "calendar", "candidate_file", "historical_membership", "data_review", "output_dir"}
     config = {key: value for key, value in vars(args).items()
-              if key not in {"input", "calendar", "candidate_file", "output_dir", "dry_run", "resume"}}
+              if key not in path_options | {"dry_run", "resume"}}
     for key in ("initial_as_of", "train_start", "selection_start", "selection_end", "holdout_start", "holdout_end"):
         config[key] = iso(config[key])
     config["configs"] = [asdict(trader_config) for trader_config in parse_configs(args.configs)]
@@ -629,6 +633,7 @@ class Pipeline:
             "maintenance_rounds": len(self.round_results),
             "label_end_source": label_end_source(frame, 1),
             "calendar_audit": self.plan["calendar_audit"],
+            "research_data_audit": self.plan["research_data_audit"],
             "holdout": metrics,
             "holdout_invested_days": int((report["selected_assets"] > 0).sum()),
             "rounds": self.round_results,
@@ -779,6 +784,9 @@ def main() -> None:
     files_args.add_argument("--output-dir", type=Path, required=True)
     files_args.add_argument("--candidate-file", type=Path, help="Fixed hypotheses decided before selection; no external LLM calls")
     files_args.add_argument("--calendar", type=Path, help="Reference date CSV: require complete feature sessions across the experiment")
+    files_args.add_argument("--formal-research", action="store_true", help="Require reviewed historical membership and a pinned data bundle")
+    files_args.add_argument("--historical-membership", type=Path, help="Daily point-in-time member CSV with date,ticker columns")
+    files_args.add_argument("--data-review", type=Path, help="Versioned provenance review for the panel, calendar and membership")
 
     windows_args = parser.add_argument_group("Research windows and data coverage")
     windows_args.add_argument("--initial-as-of", default="2022-12-30",
@@ -827,6 +835,14 @@ def main() -> None:
             args.candidate_file = args.candidate_file.resolve(strict=True)
         if args.calendar:
             args.calendar = args.calendar.resolve(strict=True)
+        if args.formal_research:
+            if not (args.calendar and args.historical_membership and args.data_review):
+                raise ValueError("Formal research requires --calendar, --historical-membership and --data-review")
+            args.historical_membership = args.historical_membership.resolve(strict=True)
+            args.data_review = args.data_review.resolve(strict=True)
+            args.require_explicit_label_dates = True
+        elif args.historical_membership or args.data_review:
+            raise ValueError("--historical-membership and --data-review require --formal-research")
         parse_configs(args.configs)
         if not np.isfinite(args.cost_rate) or args.cost_rate < 0:
             raise ValueError("cost-rate must be finite and non-negative")
@@ -842,7 +858,7 @@ def main() -> None:
             raise ValueError("allow-feature-warmup-sessions requires --calendar")
         if args.step_timeout is not None and (not np.isfinite(args.step_timeout) or args.step_timeout <= 0):
             raise ValueError("step-timeout must be finite and positive")
-        pinned_inputs = None if args.dry_run else fingerprint_set(list(input_paths(args).values()))
+        pinned_inputs = fingerprint_set(list(input_paths(args).values())) if args.formal_research or not args.dry_run else None
         if args.require_explicit_label_dates:
             columns = pd.read_csv(args.input, nrows=0).columns
             missing = set(LABEL_END_COLUMNS.values()) - set(columns)
@@ -867,6 +883,16 @@ def main() -> None:
             plan["calendar_audit"] = audit
         else:
             plan["calendar_audit"] = {"mode": "observed_feature_sessions_only", "matches_reference": None}
+        plan["research_data_audit"] = {"mode": "exploratory", "status": "not_requested"}
+        if args.formal_research:
+            paths = input_paths(args)
+            hashes = {key: pinned_inputs[str(paths[key])]["sha256"]
+                      for key in ("panel", "calendar", "historical_membership")}
+            plan["research_data_audit"] = research_data_audit(
+                args.input, args.historical_membership, args.data_review, hashes,
+                reference, iso(args.train_start), iso(args.holdout_end), iso(calendar.min()),
+            )
+            verify_fingerprints(pinned_inputs)
         plan["require_explicit_label_dates"] = args.require_explicit_label_dates
         if args.dry_run:
             print(json.dumps(plan, indent=2))
