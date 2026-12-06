@@ -81,7 +81,7 @@ def verify_completed_experiment(root):
     return frozen, summary
 
 
-def audit_ledger(report, trades, positions, calendar, config):
+def audit_ledger(report, trades, positions, calendar, config, *, require_liquidation=True):
     """Independently reconstruct cash, inventory, costs, NAV and turnover."""
     previous_nav = report.nav.shift(1, fill_value=1.)
     np.testing.assert_allclose((1+report.net_return).cumprod(), report.nav, rtol=1e-11, atol=1e-12)
@@ -121,9 +121,10 @@ def audit_ledger(report, trades, positions, calendar, config):
         recorded = positions.loc[positions.date == day].set_index('ticker').adjusted_units.to_dict()
         if any(abs(inventory.get(t, 0.)-recorded.get(t, 0.)) > 1e-10 for t in inventory.keys() | recorded.keys()):
             raise ValueError('Position ledger mismatch')
-    if any(abs(q) > 1e-10 for q in inventory.values()):
+    ending_inventory = sum(abs(q) > 1e-10 for q in inventory.values())
+    if require_liquidation and ending_inventory:
         raise ValueError('Incomplete liquidation')
-    return {'passed': True, 'trades': len(trades), 'sessions': len(report), 'ending_inventory': 0,
+    return {'passed': True, 'trades': len(trades), 'sessions': len(report), 'ending_inventory': ending_inventory,
             'checks': ['NAV_compounding', 'positions_NAV', 'cash_inventory_ledger', 'cost_components',
                        'historical_tax', 'budgets', 'turnover', 'previous_session_signal', 'holding_locks', 'sell_schedule']}
 

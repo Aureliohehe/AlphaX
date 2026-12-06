@@ -219,6 +219,7 @@ class FormalResearchTests(unittest.TestCase):
         args = ["--control", root / "control", "--agent", root / "agent", "--protocol", protocol]
         result = json.loads(run_cli("compare_holdout_runs.py", *args).stdout)
         self.assertGreater(result["agent_minus_control"]["cumulative_return"], 0)
+        self.assertEqual(result["generation_audit"], {"status": "legacy_unverified"})
         self.assertEqual(result["arms"]["control"]["cash_days"], result["paired_sessions"])
         self.assertEqual(len(result["cumulative_return_difference_95pct_block_interval"]), 2)
         self.assertEqual(result["protocol_sha256"], hashlib.sha256(protocol.read_bytes()).hexdigest())
@@ -237,6 +238,65 @@ class FormalResearchTests(unittest.TestCase):
             stream.write("\n")
         result = run_cli("compare_holdout_runs.py", *args, check=False)
         self.assertIn("File has changed since checkpoint", result.stderr)
+
+    def test_preregistered_comparison_checks_attempts_and_pins_protocol(self):
+        root = self.output.parent
+        paths = {arm: root / f"{arm}-generation.json" for arm in ("control", "agent")}
+        plan = json.loads(run_cli("run_pipeline.py", *self.args, *self.bundle, "--dry-run").stdout)
+        cutoff = plan["initial_as_of_effective"]
+        protocol = root / "protocol.json"
+        record = {"schema_version": 2, "candidate_sha256": {}, "candidate_budget_per_arm": 2,
+                  "frozen_on": cutoff, "holdout": plan["holdout"], "generation_records": {}}
+        archives = {}
+        for arm in paths:
+            candidates = root / f"{arm}.json"
+            candidates.write_text(json.dumps({"candidates": [{
+                "candidate_id": arm, "op": "feature", "features": ["feature_x"], "hypothesis": "Synthetic comparison",
+            }]}))
+            record["candidate_sha256"][arm] = hashlib.sha256(candidates.read_bytes()).hexdigest()
+            archives[arm] = {"schema_version": 1, "arm": arm, "frozen_on": cutoff,
+                             "candidate_file": candidates.name,
+                             "attempts": [{"slot": 1, "outcome": "selected", "candidate_id": arm},
+                                          {"slot": 2, "outcome": "unfilled"}]}
+
+        def archive_protocol():
+            for arm, path in paths.items():
+                path.write_text(json.dumps(archives[arm]))
+                record["generation_records"][arm] = {"path": path.name,
+                                                     "sha256": hashlib.sha256(path.read_bytes()).hexdigest()}
+            protocol.write_text(json.dumps(record))
+
+        def run_args(arm):
+            return [*self.args, *self.bundle, "--output-dir", root / arm, "--candidate-file", root / f"{arm}.json",
+                    "--comparison-protocol", protocol, "--configs", ".8,0,2,2"]
+
+        unfilled = archives["agent"]["attempts"].pop()
+        archive_protocol()
+        result = run_cli("run_pipeline.py", *run_args("agent"), "--dry-run", check=False)
+        self.assertIn("same number of recorded candidate attempts", result.stderr)
+        archives["agent"]["attempts"].append(unfilled)
+        archives["agent"]["attempts"][0]["candidate_id"] = "different"
+        archive_protocol()
+        result = run_cli("run_pipeline.py", *run_args("agent"), "--dry-run", check=False)
+        self.assertIn("selected attempts do not match", result.stderr)
+        self.assertFalse((root / "agent").exists())
+        archives["agent"]["attempts"][0]["candidate_id"] = "agent"
+        archive_protocol()
+        for arm in paths:
+            run_cli("run_pipeline.py", *run_args(arm))
+        args = ["--control", root / "control", "--agent", root / "agent", "--protocol", protocol]
+        report = json.loads(run_cli("compare_holdout_runs.py", *args).stdout)
+        self.assertEqual(report["generation_audit"]["status"], "verified_against_archive")
+        self.assertEqual(report["generation_audit"]["arms"]["agent"]["attempted_slots"], 2)
+        self.assertEqual(report["generation_audit"]["arms"]["agent"]["selected_candidates"], 1)
+
+        protocol.write_text(json.dumps(record, indent=2))
+        result = run_cli("compare_holdout_runs.py", *args, check=False)
+        self.assertIn("must pin this comparison protocol", result.stderr)
+        archive_protocol()
+        paths["agent"].write_text("{}")
+        result = run_cli("compare_holdout_runs.py", *args, check=False)
+        self.assertIn("generation record SHA-256 mismatch", result.stderr)
 
 
 class LabelDateTests(unittest.TestCase):

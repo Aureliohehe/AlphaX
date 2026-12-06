@@ -23,6 +23,7 @@ import pandas as pd
 
 from alphax.checkpoint import lock_run, publish_json
 from alphax.experiment import MINER_SOURCE_FILES, artifact_inventory, build_manifest
+from comparison_protocol import read_json_file, validate_generation, validate_window
 from temporal import (
     LABEL_END_COLUMNS, calendar_audit, label_end_source, read_calendar, session_date, snapshot_date,
     validate_previous_registry,
@@ -139,11 +140,13 @@ def input_paths(args: argparse.Namespace) -> dict[str, Path]:
         "panel": args.input, "calendar": args.calendar, "candidate_file": args.candidate_file,
         "historical_membership": getattr(args, "historical_membership", None),
         "data_review": getattr(args, "data_review", None),
+        "comparison_protocol": getattr(args, "comparison_protocol", None),
     }.items() if path is not None}
 
 
 def normalized_config(args: argparse.Namespace) -> dict:
-    path_options = {"input", "calendar", "candidate_file", "historical_membership", "data_review", "output_dir"}
+    path_options = {"input", "calendar", "candidate_file", "historical_membership", "data_review",
+                    "comparison_protocol", "output_dir"}
     config = {key: value for key, value in vars(args).items()
               if key not in path_options | {"dry_run", "resume"}}
     for key in ("initial_as_of", "train_start", "selection_start", "selection_end", "holdout_start", "holdout_end"):
@@ -701,7 +704,7 @@ class Pipeline:
         if pinned_inputs is None:
             pinned_inputs = fingerprint_set(list(inputs.values()))
         code = [HERE / name for name in (
-            "run_pipeline.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
+            "run_pipeline.py", "comparison_protocol.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
             "temporal.py", "admission.py", "alphax/__init__.py", "alphax/factor_dsl.py", "alphax/experiment.py",
             "alphax/checkpoint.py",
         )]
@@ -787,6 +790,8 @@ def main() -> None:
     files_args.add_argument("--formal-research", action="store_true", help="Require reviewed historical membership and a pinned data bundle")
     files_args.add_argument("--historical-membership", type=Path, help="Daily point-in-time member CSV with date,ticker columns")
     files_args.add_argument("--data-review", type=Path, help="Versioned provenance review for the panel, calendar and membership")
+    files_args.add_argument("--comparison-protocol", type=Path,
+                           help="Pin a preregistered paired comparison protocol for a formal candidate run")
 
     windows_args = parser.add_argument_group("Research windows and data coverage")
     windows_args.add_argument("--initial-as-of", default="2022-12-30",
@@ -843,6 +848,10 @@ def main() -> None:
             args.require_explicit_label_dates = True
         elif args.historical_membership or args.data_review:
             raise ValueError("--historical-membership and --data-review require --formal-research")
+        if args.comparison_protocol:
+            if not (args.formal_research and args.candidate_file):
+                raise ValueError("--comparison-protocol requires --formal-research and --candidate-file")
+            args.comparison_protocol = args.comparison_protocol.resolve(strict=True)
         parse_configs(args.configs)
         if not np.isfinite(args.cost_rate) or args.cost_rate < 0:
             raise ValueError("cost-rate must be finite and non-negative")
@@ -867,6 +876,15 @@ def main() -> None:
         calendar = pd.read_csv(args.input, usecols=["date"], parse_dates=["date"])["date"].drop_duplicates()
         plan = build_plan(calendar, args.initial_as_of, args.train_start, args.selection_start, args.selection_end,
                           args.holdout_start, args.holdout_end, args.maintenance_days, args.admission_sessions, args.min_train_sessions)
+        if args.comparison_protocol:
+            protocol, digest = read_json_file(args.comparison_protocol)
+            if digest != pinned_inputs[str(args.comparison_protocol)]["sha256"]:
+                raise ValueError("Comparison protocol changed during preflight")
+            generation = validate_generation(args.comparison_protocol, protocol)
+            validate_window(protocol, plan)
+            if pinned_inputs[str(args.candidate_file)]["sha256"] not in protocol["candidate_sha256"].values():
+                raise ValueError("Candidate file SHA-256 is absent from the comparison protocol")
+            plan["comparison_protocol"] = {"sha256": digest, "generation": generation}
         if args.calendar:
             reference = read_calendar(args.calendar)
             audit = calendar_audit(calendar, reference, args.train_start, args.holdout_end)

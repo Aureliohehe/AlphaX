@@ -21,6 +21,8 @@ class CNConfig:
     max_daily_cost: float | None = None
     rebalance_existing: bool = True
     fill_target_daily: bool = False
+    max_prior_turnover_fraction: float | None = None
+    initial_capital_cny: float | None = None
 
     def __post_init__(self):
         if not isinstance(self.fill_target_daily, bool):
@@ -41,6 +43,13 @@ class CNConfig:
             value = getattr(self, name)
             if value is not None and (not np.isfinite(value) or not 0 < value <= 1):
                 raise ValueError(f"{name} must be in (0, 1]")
+        fraction, capital = self.max_prior_turnover_fraction, self.initial_capital_cny
+        if (fraction is None) != (capital is None):
+            raise ValueError("Liquidity stress requires both a turnover fraction and initial CNY capital")
+        if fraction is not None and (isinstance(fraction, bool) or not np.isfinite(fraction) or not 0 < fraction <= 1):
+            raise ValueError("max_prior_turnover_fraction must be in (0, 1]")
+        if capital is not None and (isinstance(capital, bool) or not np.isfinite(capital) or capital <= 0):
+            raise ValueError("initial_capital_cny must be finite and positive")
 
 
 def stamp_duty(date):
@@ -50,9 +59,9 @@ def stamp_duty(date):
 def simulate_cn(signals, quotes, calendar, config, start, end):
     """Scheduled open rebalances and budgeted exits; sell only overnight inventory.
 
-    Quotes use adjusted units; commissions/slippage are notional costs. No lots,
-    minimum commissions or liquidity model. Guard is a conservative assumption,
-    NOT a reconstruction of actual exchange price limits or ST eligibility.
+    Quotes use adjusted units; commissions and slippage are notional costs.
+    Optional liquidity stress caps opening notional using prior close times
+    reported volume. The opening gap guard approximates price constraints.
     """
     calendar = pd.DatetimeIndex(calendar)
     if calendar.has_duplicates or not calendar.is_monotonic_increasing:
@@ -62,6 +71,9 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
         raise ValueError("Need at least two sessions and a prior signal session")
     if quotes.duplicated(["date", "ticker"]).any() or signals.duplicated(["date", "ticker"]).any():
         raise ValueError("Duplicate quotes/signals")
+    liquidity_stress = config.max_prior_turnover_fraction is not None
+    if liquidity_stress and "volume" not in quotes.columns:
+        raise ValueError("Liquidity stress requires reported quote volume")
     qdates = {d: g.set_index("ticker") for d, g in quotes.groupby("date", sort=False)}
     sdates = {d: g.set_index("ticker")["prediction"] for d, g in signals.groupby("date", sort=False)}
     prior = dict(zip(calendar[1:], calendar[:-1]))
@@ -76,7 +88,7 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
     for day_index, day in enumerate(sessions):
         source_day = prior[day]
         current = qdates.get(day, pd.DataFrame(columns=["open", "close"]))
-        yesterday = qdates.get(source_day, pd.DataFrame(columns=["open", "close"]))
+        yesterday = qdates.get(source_day, pd.DataFrame(columns=quotes.columns))
 
         def price(table, ticker, field):
             value = table.at[ticker, field] if ticker in table.index else np.nan
@@ -141,6 +153,15 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
                     targets[ticker] = max(targets.get(ticker, 0.), quantity * op)
         cost = traded = 0.
         blocked_buy = blocked_sell = 0
+        limited_buy = limited_sell = 0
+        used_capacity = {}
+
+        def remaining_capacity(ticker):
+            if not liquidity_stress:
+                return float("inf")
+            prior_close, prior_volume = price(yesterday, ticker, "close"), price(yesterday, ticker, "volume")
+            cap = prior_close * prior_volume * config.max_prior_turnover_fraction / config.initial_capital_cny
+            return max(0., cap - used_capacity.get(ticker, 0.)) if np.isfinite(cap) else 0.
 
         def tradable(ticker, side):
             op, previous = price(current, ticker, "open"), price(yesterday, ticker, "close")
@@ -153,6 +174,8 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
             nonlocal cash, cost, traded
             op = price(current, ticker, "open")
             notional = quantity * op
+            if liquidity_stress:
+                used_capacity[ticker] = used_capacity.get(ticker, 0.) + notional
             tax = notional * stamp_duty(day) if side == "sell" else 0.
             fees = notional * (config.commission + config.slippage) + tax
             if side == "sell":
@@ -193,6 +216,9 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
                 continue
             quantity = max(0., units[ticker] - targets.get(ticker, 0.) / op)
             quantity = min(quantity, remaining_notional("sell") / op)
+            capacity = remaining_capacity(ticker) / op
+            limited_sell += quantity > capacity + 1e-12
+            quantity = min(quantity, capacity)
             if quantity > 1e-12:
                 trade(ticker, quantity, "sell")
         requests = {}
@@ -204,6 +230,9 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
                 continue
             op = price(current, ticker, "open")
             needed = max(0., target - units.get(ticker, 0.) * op)
+            capacity = remaining_capacity(ticker)
+            limited_buy += needed > capacity + 1e-12
+            needed = min(needed, capacity)
             if needed > 1e-12:
                 requests[ticker] = needed
         funding = sum(requests.values()) * (1 + config.commission + config.slippage)
@@ -268,6 +297,8 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
                       "post_open_equity_per_previous_nav": equity_after_open / previous_nav,
                       "matched_index_gross_return": matched_gross,
                       "matched_index_net_return": matched_gross - cost / previous_nav})
+        if liquidity_stress:
+            daily[-1].update(liquidity_limited_buys=limited_buy, liquidity_limited_sells=limited_sell)
         previous_nav = nav
     report = pd.DataFrame(daily).set_index("date")
     audit = {"liquidation_complete": not units, "ending_positions": len(units),

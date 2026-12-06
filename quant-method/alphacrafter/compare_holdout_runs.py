@@ -5,14 +5,13 @@ from __future__ import annotations
 import argparse
 import json
 from pathlib import Path
-import re
 
 import numpy as np
 import pandas as pd
 
 from alphax.experiment import RECORD_TYPE, SCHEMA_VERSION
+from comparison_protocol import ARMS, read_json_file, validate_generation, validate_protocol, validate_window
 from run_pipeline import CHECKPOINT_VERSION, HOLDOUT_EVALUATION, TRADER_HOLDOUT
-from temporal import session_date
 from trader_lite import file_fingerprint, summarize
 
 
@@ -78,22 +77,24 @@ def paired_interval(control: np.ndarray, agent: np.ndarray, block: int) -> list[
     return np.quantile(differences, [0.025, 0.975]).tolist()
 
 
-def compare(control: Path, agent: Path, protocol: dict) -> dict:
-    if type(protocol.get("schema_version")) is not int or protocol["schema_version"] != 1:
-        raise ValueError("Protocol requires schema_version 1")
+def compare(control: Path, agent: Path, protocol: dict, protocol_path: Path | None = None) -> dict:
+    version = validate_protocol(protocol)
     candidate_hashes = protocol["candidate_sha256"]
-    if (not isinstance(candidate_hashes, dict) or set(candidate_hashes) != {"control", "agent"}
-            or any(not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest)
-                   for digest in candidate_hashes.values())
-            or candidate_hashes["control"] == candidate_hashes["agent"]):
-        raise ValueError("Protocol must identify two distinct frozen candidate files")
     budget = protocol["candidate_budget_per_arm"]
-    if type(budget) is not int or budget < 1:
-        raise ValueError("Protocol candidate_budget_per_arm must be a positive integer")
-    records = protocol["generation_records"]
-    if not isinstance(records, dict) or any(
-            not isinstance(records.get(arm), str) or not records[arm].strip() for arm in ("control", "agent")):
-        raise ValueError("Protocol must reference each arm's generation record")
+    generation = None
+    digest = None
+    if version == 2:
+        if protocol_path is None:
+            raise ValueError("Protocol schema_version 2 requires an archived protocol file")
+        saved, digest = read_json_file(protocol_path)
+        if saved != protocol:
+            raise ValueError("Comparison protocol changed before validation")
+        generation = validate_generation(protocol_path, protocol)
+    else:
+        records = protocol.get("generation_records")
+        if not isinstance(records, dict) or any(
+                not isinstance(records.get(arm), str) or not records[arm].strip() for arm in ARMS):
+            raise ValueError("Protocol must reference each arm's generation record")
 
     runs = {arm: load_run(root) for arm, root in (("control", control), ("agent", agent))}
     shared = {}
@@ -103,9 +104,11 @@ def compare(control: Path, agent: Path, protocol: dict) -> dict:
         inputs = {name: record["sha256"] for name, record in manifest["inputs"].items()}
         if inputs.pop("candidate_file", None) != candidate_hashes[arm]:
             raise ValueError(f"{arm} candidate hash does not match the protocol")
-        if (protocol["holdout"] != plan["holdout"]
-                or session_date(protocol["frozen_on"]) > session_date(plan["initial_as_of_effective"])):
-            raise ValueError("Protocol holdout must match the plan and candidates must be frozen by the initial cutoff")
+        validate_window(protocol, plan)
+        if inputs.get("comparison_protocol") != digest:
+            raise ValueError(f"{arm} run must pin this comparison protocol before execution")
+        if generation is not None and plan.get("comparison_protocol") != {"sha256": digest, "generation": generation}:
+            raise ValueError(f"{arm} run plan does not match the validated generation records")
         shared[arm] = {
             "inputs": inputs, "config": manifest["config"], "plan": plan,
             "runtime": manifest["runtime"],
@@ -130,7 +133,9 @@ def compare(control: Path, agent: Path, protocol: dict) -> dict:
              for metric in ("cumulative_return", "max_drawdown", "mean_daily_turnover", "cash_days")}
     delta["mean_daily_net_return"] = float((agent_net - control_net).mean())
     result = {"holdout": protocol["holdout"], "paired_sessions": len(control_net), "candidate_budget_per_arm": budget,
-              "arms": computed, "agent_minus_control": delta}
+              "arms": computed, "agent_minus_control": delta,
+              "generation_audit": {"status": "verified_against_archive", "arms": generation}
+              if generation is not None else {"status": "legacy_unverified"}}
     if "block_sessions" in protocol:
         result["cumulative_return_difference_95pct_block_interval"] = paired_interval(
             control_net, agent_net, protocol["block_sessions"])
@@ -145,7 +150,7 @@ def main() -> None:
     args = parser.parse_args()
     try:
         fingerprint = file_fingerprint(args.protocol)
-        report = compare(args.control, args.agent, read_object(args.protocol))
+        report = compare(args.control, args.agent, read_object(args.protocol), args.protocol.resolve())
         checked_file(args.protocol, fingerprint)
         report["protocol_sha256"] = fingerprint["sha256"]
         print(json.dumps(report, indent=2, allow_nan=False))

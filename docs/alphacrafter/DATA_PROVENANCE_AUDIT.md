@@ -71,3 +71,9 @@ python3 quant-method/machine-learn/download_historical_member_prices.py \
 Algoseek 的供应商文档列出逐日 S&P 500 成分、包含退市股票的日线，以及可连接更名和公司行动的证券主表。可优先用同一数据源的证券标识连接成分与报价，再抽查退出、代码复用、停牌和复权事件，确认可见时点与缺失原因。工作区尚无获授权的数据导出，供应商 API 需要账户凭据及对应数据集权限，因此这里只完成了文档级的字段核对。 [逐日指数成分](https://algoseek.com/docs/rest-api/reference/endpoint-v-1-data-us-equity-ref-index-comp-get) · [美股行情](https://algoseek.com/docs/rest-api/reference/equity) · [证券主表与公司行动](https://algoseek.com/docs/rest-api/reference/equity-reference) · [访问权限](https://algoseek.com/docs/rest-api/auth)
 
 授权导出规范化后，可用 `build_research_bundle.py` 生成正式门禁所需的成分表、特征面板和待审查哈希，并归档输入来源和缺标情况。正式对照还需要在首次因子库截止日之前冻结两组候选和协议，并选定一个此前未用于策略或候选选择的留出窗口。 [授权数据接入](PIPELINE.md#从授权数据导出构建输入包) · [独立候选对照](PIPELINE.md#独立复跑和候选对照)
+
+### 2026-02-02 至 2026-02-13 公开样本覆盖复核
+
+复核 `research-data-inbox/public-sample-2026-02/download_manifest.json` 清单中 20 份本地文件的字节数和 SHA-256。成分预览在 10 个交易日每天各有 503 个唯一代码，共 5,030 条成员记录，唯一成分变动仍为 2 月 9 日 CIEN 加入、DAY 退出。样本日历另含 5 个后续交易日，满足构建器的日期填充长度。
+
+17 条公开 OHLCV 中有 7 条可按日期与供应商代码匹配当日成员，另有 3 条经退市通知复核的 DAY 无成交记录，均落在当日成员范围内。其余 5,020 条成员记录缺少可匹配的行情状态。样本快照沿用了 BNY、VMRK、SKYD 三个后续才生效的代码。正式验收仍需同窗导出中的稳定证券标识、历史代码生效区间、完整成员行情状态、经核验的复权字段，以及标签所需的后续行情。

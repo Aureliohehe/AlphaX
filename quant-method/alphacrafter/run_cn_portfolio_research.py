@@ -89,7 +89,7 @@ def composite_signals(features, pool, calendar, start, end):
     return frame.loc[frame.date.isin(wanted), ["date", "ticker", "prediction"]].copy()
 
 
-def load_quotes(source, tickers, calendar, start, end):
+def load_quotes(source, tickers, calendar, start, end, *, include_volume=False):
     import h5py
     first = calendar[calendar < pd.Timestamp(start)][-1]
     pieces = []
@@ -98,6 +98,7 @@ def load_quotes(source, tickers, calendar, start, end):
         fields = [x.decode() for x in g["axis0"][:]]
         if fields[:2] != ["$open", "$close"]:
             raise ValueError("Unexpected price field order")
+        volume_index = fields.index("$volume") if include_volume else None
         dates = pd.DatetimeIndex(pd.to_datetime(g["axis1_level0"][:]))
         names = np.array([v.decode() for v in g["axis1_level1"][:]])
         dl, il = g["axis1_label0"][:], g["axis1_label1"][:]
@@ -107,8 +108,11 @@ def load_quotes(source, tickers, calendar, start, end):
             mask = codes[i] & (dates[d] >= first) & (dates[d] <= pd.Timestamp(end))
             if mask.any():
                 values = g["block0_values"][offset:offset+250000][mask]
-                pieces.append(pd.DataFrame({"date": dates[d[mask]], "ticker": names[i[mask]],
-                                            "open": values[:, 0], "close": values[:, 1]}))
+                quotes = {"date": dates[d[mask]], "ticker": names[i[mask]],
+                          "open": values[:, 0], "close": values[:, 1]}
+                if include_volume:
+                    quotes["volume"] = values[:, volume_index]
+                pieces.append(pd.DataFrame(quotes))
     return pd.concat(pieces, ignore_index=True)
 
 

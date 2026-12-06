@@ -92,6 +92,30 @@ class CNPortfolioTests(unittest.TestCase):
         self.assertIn("stale_mark", positions.columns)
         self.assertTrue(audit["liquidation_complete"])
 
+    def test_liquidity_stress_uses_prior_volume_and_preserves_unfilled_inventory(self):
+        config = CNConfig(1, max_prior_turnover_fraction=.01, initial_capital_cny=1000.)
+        with self.assertRaisesRegex(ValueError, "requires reported quote volume"):
+            self.run_sim(config=config)
+        quotes = self.quotes.assign(volume=200.)
+        first, last = self.calendar[1:3]
+        report, trades, _, audit = self.run_sim(quotes=quotes, config=config, end=last)
+        self.assertAlmostEqual(trades.loc[trades.side == "buy", "notional_nav_units"].item(), .2)
+        self.assertEqual(report.loc[first, "liquidity_limited_buys"], 1)
+        self.assertTrue(audit["liquidation_complete"])
+
+        quotes.loc[(quotes.date == first) & (quotes.ticker == "A"), "volume"] = 50.
+        report, trades, positions, audit = self.run_sim(quotes=quotes, config=config, end=last)
+        self.assertAlmostEqual(trades.loc[trades.side == "buy", "notional_nav_units"].item(), .2)
+        self.assertAlmostEqual(trades.loc[trades.side == "sell", "notional_nav_units"].item(), .05)
+        self.assertAlmostEqual(positions.loc[positions.date == last, "adjusted_units"].item(), .0015)
+        self.assertEqual(report.loc[last, "liquidity_limited_sells"], 1)
+        self.assertFalse(audit["liquidation_complete"])
+
+        quotes.loc[(quotes.date == first) & (quotes.ticker == "A"), "volume"] = np.nan
+        _, trades, _, audit = self.run_sim(quotes=quotes, config=config, end=last)
+        self.assertEqual(trades.side.tolist(), ["buy"])
+        self.assertFalse(audit["liquidation_complete"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -126,28 +126,48 @@ cmp "$REPLAY_ROOT"/{first,second}/pipeline/trader/holdout_returns.csv &&
 
 离线回归测试还会核对实验条件指纹、冻结配置、轮次统计和留出汇总。一次运行自身的产物哈希包含路径等追溯信息，跨目录复跑时可以变化。
 
-做真实候选对照时，先登记尚未用于选择的新留出窗口和相同的候选搜索预算。将对照组与 Agent 组分别冻结为候选 JSON，保留各组的生成过程和尝试次数。候选须在首次因子库截止日或之前冻结。每组分别运行正式研究命令，传入各自的 `--candidate-file` 和新输出目录，其余输入、窗口、配置和成本一致。
+做真实候选对照时，先登记尚未用于选择的新留出窗口和相同的候选搜索预算。将对照组与 Agent 组分别冻结为候选 JSON，保留各组的生成过程和尝试次数。若使用 Miner 多轮搜索，可从 `search_feedback.json` 复核每轮请求槽位、返回和拒绝记录，并与 `llm_candidate_audit.json` 一起归档。两组均按已消耗的候选槽位计数，重复、拒绝、丢弃和请求后未返回的槽位均计入预算。
 
-在查看结果前归档对照协议。下列 JSON 中的日期、哈希和预算是格式示例，实际运行时按研究记录填入。
+在运行两组实验前归档版本 2 协议。路径相对于协议所在目录，哈希对应文件原始字节。示例日期和占位符需替换为实际值。
+
+```json
+{
+  "schema_version": 2,
+  "frozen_on": "YYYY-MM-DD",
+  "holdout": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"},
+  "candidate_budget_per_arm": 2,
+  "candidate_sha256": {"control": "<对照候选 SHA-256>", "agent": "<Agent 候选 SHA-256>"},
+  "generation_records": {
+    "control": {"path": "control/generation.json", "sha256": "<对照生成记录 SHA-256>"},
+    "agent": {"path": "agent/generation.json", "sha256": "<Agent 生成记录 SHA-256>"}
+  },
+  "block_sessions": 5
+}
+```
+
+每组的 `generation.json` 逐槽记录结果。`candidate_file` 相对于该组生成记录所在目录。槽位从 1 连续编号，`outcome` 可用 `selected`、`discarded`、`duplicate`、`rejected` 或 `unfilled`。`selected` 槽位的 ID 必须与冻结候选文件中的 ID 一一对应。两组已消耗槽位数应相同，并处于共同预算内。
 
 ```json
 {
   "schema_version": 1,
+  "arm": "control",
   "frozen_on": "YYYY-MM-DD",
-  "holdout": {"start": "YYYY-MM-DD", "end": "YYYY-MM-DD"},
-  "candidate_budget_per_arm": 12,
-  "candidate_sha256": {"control": "<对照候选 SHA-256>", "agent": "<Agent 候选 SHA-256>"},
-  "generation_records": {"control": "<生成和尝试次数记录>", "agent": "<生成和尝试次数记录>"},
-  "block_sessions": 5
+  "candidate_file": "candidates.json",
+  "attempts": [
+    {"slot": 1, "outcome": "selected", "candidate_id": "control_example"},
+    {"slot": 2, "outcome": "discarded"}
+  ]
 }
 ```
+
+两组分别在正式研究命令中传入各自的 `--candidate-file` 和新输出目录，并都传入 `--comparison-protocol "$PROTOCOL"`。其余数据、窗口、配置和成本一致。先加 `--dry-run` 预检。运行器要求生成记录的冻结日期不晚于协议日期，协议日期不晚于首次因子库截止日，检查候选、生成记录、预算及留出窗口，并在运行开始时将协议哈希写入清单和计划，由初始检查点固定。续跑时传入同一份协议。
 
 ```bash
 python quant-method/alphacrafter/compare_holdout_runs.py \
   --control "$CONTROL_RUN" --agent "$AGENT_RUN" --protocol "$PROTOCOL"
 ```
 
-比较工具核验已完成的正式运行、候选哈希、数据、代码、依赖、执行设置和已提交账本。执行日与基准序列完全一致时输出两组扣费收益、回撤、换手、空仓天数和 Agent 减对照组的差值。提供 `block_sessions` 时，在相同的连续会话块上配对重采样，计算累计净收益差的 95% 区间。协议的归档时间、实际尝试次数和留出窗口是否曾被查看，仍需通过各组的生成与研究记录核验。
+比较工具核验已完成的正式运行、候选哈希、数据、代码、依赖、执行设置和已提交账本。版本 2 还会核对两组开始执行时固定的协议哈希及归档生成记录，报告每组槽位和入选数。执行日与基准序列一致时，报告扣费收益、回撤、换手、空仓天数和 Agent 减对照组的差值。提供 `block_sessions` 时，计算累计净收益差的配对分块重采样 95% 区间。版本 1 的既有实验仍可比较，生成证据状态显示 `legacy_unverified`。版本 2 验证归档内容的一致性，实际生成时间、归档的完整性和留出窗口的访问记录由研究者独立复核。
 
 ## 产物与失败行为
 

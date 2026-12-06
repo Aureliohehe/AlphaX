@@ -31,7 +31,8 @@ def main():
     require(read('feature_audit.json')['prefix_matches_development'], 'Feature prefix mismatch')
     for name, expected in frozen['inputs'].items():
         path = Path(name)
-        original = root/'source_snapshot'/path.name if path.name == 'run_frozen_positive_holdout.py' else path
+        snapshot = root/'source_snapshot'/path.name
+        original = snapshot if path.suffix == '.py' and snapshot.is_file() else path
         actual = file_fingerprint(original)
         require(actual['sha256'] == expected['sha256'], 'Frozen input changed: '+name)
     for path in root.glob('recovery_frozen*.json'):
