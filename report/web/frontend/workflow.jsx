@@ -284,10 +284,10 @@ export default function Workflow({jobs, jobError, requestedStudy}) {
     <PageHeading title="研究工作流" description="追踪研究假设、候选筛选、反馈迭代与独立复核。">
       <a className="button primary" href="#miner">开始因子研究</a></PageHeading>
     <dl className="pipeline-overview">
-      <div><dt>运行中研究</dt><dd>{jobError ? "—" : integer(tasks.filter(({status}) => status === "running").length)}</dd><small>挖掘与固定候选回测</small></div>
-      <div><dt>已结束研究</dt><dd>{list?.data ? integer(finished) : "—"}</dd><small>本机会话与可读归档</small></div>
-      <div><dt>归档候选</dt><dd>{integer(candidateCount)}</dd><small>当前研究</small></div>
-      <div><dt>已记录研究轮次</dt><dd>{roundCount ? integer(roundCount) : "—"}</dd><small>当前研究的迭代证据</small></div>
+      <div><dt>运行中研究</dt><dd>{jobError ? "—" : integer(tasks.filter(({status}) => status === "running").length)}</dd><dd className="metric-context">挖掘与固定候选回测</dd></div>
+      <div><dt>已结束研究</dt><dd>{list?.data ? integer(finished) : "—"}</dd><dd className="metric-context">本机会话与可读归档</dd></div>
+      <div><dt>归档候选</dt><dd>{integer(candidateCount)}</dd><dd className="metric-context">当前研究</dd></div>
+      <div><dt>已记录研究轮次</dt><dd>{roundCount ? integer(roundCount) : "—"}</dd><dd className="metric-context">当前研究的迭代证据</dd></div>
     </dl>
     <Pipeline task={selected} evidence={evidence} />
     <div className="workflow-workspace">

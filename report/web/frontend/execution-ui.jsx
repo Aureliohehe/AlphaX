@@ -62,28 +62,43 @@ export function ExecutionTable({jobs, label = "运行记录"}) {
 
 export function CopyButton({value, children}) {
   const [feedback, setFeedback] = useState("");
+  const [manual, setManual] = useState(null);
   const output = useRef(null);
+  const button = useRef(null);
+  useLayoutEffect(() => {
+    if (manual === null) return;
+    output.current.focus();
+    output.current.select();
+  }, [manual]);
+
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
+      setManual(null);
       setFeedback("已复制");
     } catch {
-      output.current.hidden = false;
-      output.current.value = value;
-      output.current.select();
+      setManual({text: value});
       setFeedback("已选中文本，请使用系统复制快捷键");
     }
   }
-  return <><button className="button secondary" type="button" disabled={!value} onClick={copy}>{children}</button>
+  return <><button ref={button} className="button secondary" type="button" disabled={!value} onClick={copy}>{children}</button>
     <span className="execution-feedback" role="status">{feedback}</span>
-    <textarea className="execution-copy-fallback" aria-label="待复制内容" hidden ref={output} readOnly /></>;
+    {manual && <textarea className="execution-copy-fallback" aria-label="待复制内容" value={manual.text} ref={output} readOnly
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        event.stopPropagation();
+        setManual(null);
+        setFeedback("");
+        button.current.focus();
+      }} />}</>;
 }
 
 const levels = ["ERROR", "WARN", "INFO", "DEBUG", "OUTPUT"];
 const consoleTime = (value) => Number.isFinite(value)
   ? new Date(value * 1000).toLocaleTimeString("zh-CN", {hour12: false}) : "—";
 
-export function Console({job, loading}) {
+export function Console({active, job, loading}) {
   const [query, setQuery] = useState("");
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState("");
@@ -109,12 +124,17 @@ export function Console({job, loading}) {
   const tailKey = visible.at(-1)?.time ?? visible.at(-1)?.message;
 
   useLayoutEffect(() => {
+    if (!active) {
+      if (dialog.current.open) dialog.current.close();
+      if (expand) setExpand(false);
+      return;
+    }
     if (expand && !dialog.current.open) dialog.current.showModal();
     if (follow) {
       const box = expand ? last.current : viewport.current;
       if (box) box.scrollTop = box.scrollHeight;
     }
-  }, [expand, follow, tailKey, search, level, visible.length]);
+  }, [active, expand, follow, tailKey, search, level, visible.length]);
 
   function close() {
     dialog.current.close();
@@ -143,7 +163,7 @@ export function Console({job, loading}) {
       </div>
       <div className="execution-log-actions">
         <label><input type="checkbox" checked={follow} onChange={(event) => setFollow(event.target.checked)} /> 自动滚动</label>
-        <CopyButton value={job && (job.command || visible.length) ? display : ""}>复制可见日志</CopyButton>
+        <CopyButton key={filters || "all"} value={job && (job.command || visible.length) ? display : ""}>复制可见日志</CopyButton>
         {job && (job.download || records.length > 0) && <a className="button secondary"
           href={`/api/jobs/log?id=${encodeURIComponent(job.id)}`} download>下载{job.download ? "完整" : "已归档"}日志</a>}
       </div>

@@ -8,6 +8,27 @@ const seriesStyles = {
   benchmark: ["--chart-reference", [3, 4]],
 };
 
+function dateTicks(context, points, x, right, backtest) {
+  const last = points.length - 1;
+  const limit = Math.min(points.length, backtest ? 2 : 5);
+  const indexes = (count) => Array.from({length: count}, (_, tick) =>
+    Math.round(last * tick / Math.max(1, count - 1)));
+  const months = indexes(limit).map((index) => points[index].date.slice(0, 7));
+  const fullDate = backtest || limit === 1 || new Set(months).size < months.length;
+  for (let count = limit; count > 0; count--) {
+    const ticks = indexes(count).map((index, tick) => {
+      const align = tick === 0 ? "left" : tick === count - 1 ? "right" : "center";
+      const at = align === "right" ? right : x(index);
+      const label = fullDate ? points[index].date : points[index].date.slice(0, 7);
+      const width = context.measureText(label).width;
+      const start = at - width * (align === "left" ? 0 : align === "right" ? 1 : .5);
+      return {align, at, label, start, end: start + width};
+    });
+    if (ticks.every((tick, index) => index === 0 || tick.start >= ticks[index - 1].end + 8)) return ticks;
+  }
+  return [];
+}
+
 export default function Chart({points, keys, selected, backtest = false, onSelect, label, id, mode = "nav", logScale = false, axisGutter = 0}) {
   const canvas = useRef(null);
   const plot = useRef(null);
@@ -89,12 +110,9 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
         context.stroke();
         context.fillText(tickLabel(value), left - 7, ordinate + 4);
       }
-      const tickCount = Math.min(points.length, backtest ? 2 : width < 400 ? 3 : 5);
-      for (let tick = 0; tick < tickCount; tick++) {
-        const index = Math.round(last * tick / Math.max(1, tickCount - 1));
-        context.textAlign = tick === 0 ? "left" : tick === tickCount - 1 ? "right" : "center";
-        const abscissa = tick === tickCount - 1 && tick > 0 ? right : x(index);
-        context.fillText(backtest ? points[index].date : points[index].date.slice(0, 7), abscissa, height - 8);
+      for (const {label, at, align} of dateTicks(context, points, x, right, backtest)) {
+        context.textAlign = align;
+        context.fillText(label, at, height - 8);
       }
 
       for (const key of [...keys].reverse()) {

@@ -242,8 +242,25 @@ function App() {
     return "system";
   });
   useLayoutEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    const root = document.documentElement;
+    const scheme = matchMedia("(prefers-color-scheme: dark)");
+    let frame;
+    function pauseTransitions() {
+      root.dataset.themeChanging = "";
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => { delete root.dataset.themeChanging; });
+      });
+    }
+    pauseTransitions();
+    root.dataset.theme = theme;
     try { localStorage.setItem("alphax-theme", theme); } catch { /* Storage is optional. */ }
+    if (theme === "system") scheme.addEventListener("change", pauseTransitions);
+    return () => {
+      scheme.removeEventListener("change", pauseTransitions);
+      cancelAnimationFrame(frame);
+      delete root.dataset.themeChanging;
+    };
   }, [theme]);
 
   return (

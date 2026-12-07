@@ -22,7 +22,7 @@ function Summary({title, meta, status, risk, items, conclusion, explanation}) {
     <div className="panel-head"><div><h2>{title}</h2><p>{meta}</p></div><Status risk={risk}>{status}</Status></div>
     <dl className="experiment-metrics">
       {items.map(([label, value, context, state]) => <div key={label}>
-        <dt>{label}</dt><dd data-tone={state}>{value}</dd><small>{context}</small>
+        <dt>{label}</dt><dd data-tone={state}>{value}</dd><dd className="metric-context">{context}</dd>
       </div>)}
     </dl>
     <div className="experiment-conclusion" data-tone={risk ? "risk" : undefined}>

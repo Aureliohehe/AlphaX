@@ -1,4 +1,4 @@
-import {useEffect, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {paths, recipes} from "./recipes";
 import {conditions, format, integer, jobStatus, PageHeading, PageState, postJson, statusNames} from "./shared";
 import {Console, CopyButton, ExecutionTable, jobDuration, jobName, jobTime, RunState,
@@ -30,7 +30,7 @@ function RuntimeStrip({running, jobError, health, launcherInfo}) {
       running ? running.cancel_requested ? "正在停止" : "正在执行" : launcherInfo ? "空闲" : "正在连接"}</dd></div>
     <div><dt>并发占用</dt><dd>{jobError ? "—" : `${running ? 1 : 0} / ${launcherInfo?.limit ?? 1}`}</dd></div>
     <div><dt>最近核心诊断</dt><dd>{health ? statusNames[health.status] : "未检查"}</dd>
-      {health && <small>{jobTime(health.finished ?? health.started)}</small>}</div>
+      {health && <dd className="metric-context">{jobTime(health.finished ?? health.started)}</dd>}</div>
     <div><dt>执行环境</dt><dd>{launcherInfo?.platform?.startsWith("linux") ? "本地 Linux · Python" : "本地 Python"}</dd></div>
   </dl>;
 }
@@ -85,7 +85,25 @@ function Launcher({kind, setKind, info, infoError, busy, submit, error}) {
 }
 
 function RunFacts({job, now, confirm, setConfirm, stop, stopping}) {
-  return <div className="execution-current">
+  const confirmationOpen = confirm === job.id && !stopping && !job.cancel_requested && job.status === "running";
+  const container = useRef(null);
+  const stopControl = useRef(null);
+  const keepRunning = useRef(null);
+  const restoreFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (!restoreFocus.current) return;
+    const target = confirmationOpen ? keepRunning.current :
+      stopControl.current && !stopControl.current.disabled ? stopControl.current : container.current;
+    target?.focus();
+    restoreFocus.current = false;
+  }, [confirmationOpen]);
+
+  function changeConfirmation(id) {
+    restoreFocus.current = true;
+    setConfirm(id);
+  }
+
+  return <div className="execution-current" ref={container} tabIndex={-1}>
     <div className="panel-head"><div><h3>{jobName(job)}</h3><p>任务 ID <code>{job.id}</code></p></div><RunState job={job} /></div>
     <dl className="execution-facts">
       <div><dt>当前阶段</dt><dd>{phase(job) ?? "等待执行阶段"}</dd></div>
@@ -93,12 +111,18 @@ function RunFacts({job, now, confirm, setConfirm, stop, stopping}) {
       <div><dt>{job.status === "running" ? "进程号" : "退出码"}</dt><dd>{job.status === "running" ? job.pid ?? "—" : job.exit_code ?? "—"}</dd></div>
       <div><dt>错误日志</dt><dd>{integer(job.error_count)}</dd></div>
     </dl>
-    {job.status === "running" && <div className="execution-stop">
-      {confirm === job.id && !stopping && !job.cancel_requested ? <>
+    {job.status === "running" && <div className="execution-stop" onKeyDown={(event) => {
+      if (event.key === "Escape" && confirmationOpen) {
+        event.preventDefault();
+        changeConfirmation(null);
+      }
+    }}>
+      {confirmationOpen ? <>
         <p>确认停止此任务？已生成的日志和产物会保留。</p>
-        <button className="button secondary" type="button" onClick={() => stop(job.id)}>确认停止</button>
-        <button className="button secondary" type="button" onClick={() => setConfirm(null)}>继续运行</button>
-      </> : <button className="button secondary" type="button" disabled={stopping || job.cancel_requested} onClick={() => setConfirm(job.id)}>
+        <button className="button secondary" type="button" onClick={() => { restoreFocus.current = true; stop(job.id); }}>确认停止</button>
+        <button className="button secondary" type="button" ref={keepRunning} onClick={() => changeConfirmation(null)}>继续运行</button>
+      </> : <button className="button secondary" type="button" ref={stopControl} disabled={stopping || job.cancel_requested}
+        onClick={() => changeConfirmation(job.id)}>
         {stopping || job.cancel_requested ? "正在停止…" : "停止任务"}</button>}
     </div>}
   </div>;
@@ -199,7 +223,7 @@ export default function Runs({active, jobs, selected, select, refresh, busy, lau
         {diagnostic && <p className="note error execution-diagnostic">异常输出 · {diagnostic.message}</p>}
         {(job?.error || (stopError?.id === current?.id && stopError?.message) || current?.archive_error) &&
           <p className="error" role="alert">{job?.error || stopError?.message || current.archive_error}</p>}
-        <Console key={jobId || "idle"} job={current} loading={Boolean(jobId && !job && !current)} />
+        <Console key={jobId || "idle"} active={active} job={current} loading={Boolean(jobId && !job && !current)} />
         {current?.output && <p className="technical">{current.output_available || current.status === "passed" ? "产物目录" : "计划产物目录"} <code>{current.output}</code></p>}
       </article>
     </div>

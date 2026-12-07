@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from "react";
+import {useEffect, useLayoutEffect, useRef, useState} from "react";
 import {PageHeading, PageState, postJson} from "./shared";
 
 function Field({draft, onChange, ...props}) {
@@ -14,6 +14,10 @@ export default function Settings({settings, error, retry, onSave, showData}) {
   const [confirmClear, setConfirmClear] = useState(false);
   const pending = useRef(false);
   const dataSettings = useRef(null);
+  const cancelClear = useRef(null);
+  const clearKeyButton = useRef(null);
+  const keyField = useRef(null);
+  const restoreClearFocus = useRef(false);
   const savedValues = settings?.values;
   const dirty = Boolean(key) || Boolean(Object.keys(draft).length &&
     Object.entries(savedValues ?? {}).some(([name, value]) => String(draft[name]) !== String(value)));
@@ -29,6 +33,20 @@ export default function Settings({settings, error, retry, onSave, showData}) {
     }
   }, [showData, Boolean(settings)]);
 
+  useLayoutEffect(() => {
+    if (!restoreClearFocus.current || saving) return;
+    const target = confirmClear ? cancelClear.current : clearKeyButton.current ?? keyField.current;
+    if (target) {
+      target.focus();
+      restoreClearFocus.current = false;
+    }
+  }, [confirmClear, saving]);
+
+  function toggleClearConfirmation(open) {
+    restoreClearFocus.current = true;
+    setConfirmClear(open);
+  }
+
   function change(event) {
     const {name, value} = event.target;
     setDraft((previous) => ({...previous, [name]: value}));
@@ -43,6 +61,7 @@ export default function Settings({settings, error, retry, onSave, showData}) {
     ]));
     const body = clearKey ? {api_key: ""} : {values};
     if (!clearKey && key) body.api_key = key;
+    if (clearKey) restoreClearFocus.current = true;
     pending.current = true;
     setSaving(true);
     setInvalid(false);
@@ -76,18 +95,25 @@ export default function Settings({settings, error, retry, onSave, showData}) {
         if (details) details.open = true;
       }}>
         <fieldset className="panel section-panel" disabled={saving}><legend>模型服务认证</legend>
-          <label className="settings-secret">API 密钥<input value={key} onChange={(event) => {
+          <label className="settings-secret">API 密钥<input ref={keyField} value={key} onChange={(event) => {
             setKey(event.target.value);setMessage("");setInvalid(false);
           }} name="api_key" type="password" maxLength={4096}
             autoComplete="new-password" aria-describedby="key-state" placeholder="粘贴模型服务提供的密钥" /></label>
           <p id="key-state" className="form-hint">{settings.has_session_key ? "正在使用界面配置的密钥。服务关闭时清除。" :
             settings.has_key ? "正在使用服务环境配置的密钥。" : "尚未配置密钥。默认模型服务为 DeepSeek。"}</p>
-          <div className="form-actions">
+          <div className="form-actions" onKeyDown={(event) => {
+            if (event.key === "Escape" && confirmClear && !saving) {
+              event.preventDefault();
+              toggleClearConfirmation(false);
+            }
+          }}>
             {settings.has_session_key && (!confirmClear ?
-              <button type="button" className="button secondary" id="remove-key" disabled={saving} onClick={() => setConfirmClear(true)}>清除界面密钥</button> :
+              <button type="button" ref={clearKeyButton} className="button secondary" id="remove-key" disabled={saving}
+                onClick={() => toggleClearConfirmation(true)}>清除界面密钥</button> :
               <><span>清除后将使用服务环境密钥（如有）。</span><button type="button" className="button secondary"
                 disabled={saving} onClick={(event) => save(event.currentTarget.form, true)}>确认清除</button>
-                <button type="button" className="button secondary" disabled={saving} onClick={() => setConfirmClear(false)}>取消</button></>)}
+                <button type="button" ref={cancelClear} className="button secondary" disabled={saving}
+                  onClick={() => toggleClearConfirmation(false)}>取消</button></>)}
             {settings.has_key && <a className="text-link" href="#miner">打开因子挖掘</a>}
           </div>
         </fieldset>

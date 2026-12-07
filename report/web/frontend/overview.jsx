@@ -1,4 +1,4 @@
-import {useMemo, useState} from "react";
+import {useEffect, useMemo, useRef, useState} from "react";
 import Chart, {Sparkline} from "./chart";
 import {BestPair, holdoutTrials} from "./dashboard";
 import {useBacktestIds} from "./resources";
@@ -8,6 +8,31 @@ const empty = [];
 const modes = {nav: "净值", drawdown: "回撤", excess: "超额收益"};
 const seriesNames = {standard: "标准成本", stress: "双倍成本", benchmark: "标准成本匹配指数"};
 const strategyKeys = ["standard", "stress"];
+
+function ChartDisclosure({className, children}) {
+  const details = useRef(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    function dismiss(event) {
+      const element = details.current;
+      if (element && !element.contains(event.target)) element.open = false;
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, [open]);
+
+  return <details ref={details} className={className} onToggle={(event) => setOpen(event.currentTarget.open)}
+    onBlur={(event) => {
+      if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false;
+    }}
+    onKeyDown={(event) => {
+      if (event.key !== "Escape" || !event.currentTarget.open) return;
+      event.preventDefault();
+      event.currentTarget.open = false;
+      event.currentTarget.querySelector("summary").focus();
+    }}>{children}</details>;
+}
 
 function deriveSeries(series) {
   const max = {standard: 1, stress: 1, benchmark: 1};
@@ -108,12 +133,7 @@ function OverviewChart({series}) {
             {[["all", "全部"], ["recent", "近 63 日"], ...years.map((year) => [year, year])].map(([id, name]) =>
               <button type="button" key={id} aria-pressed={!custom && range === id} onClick={() => changeRange(id)}>{name}</button>)}
           </div>
-          <details className="chart-range" onKeyDown={(event) => {
-            if (event.key !== "Escape" || !event.currentTarget.open) return;
-            event.preventDefault();
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector("summary").focus();
-          }}>
+          <ChartDisclosure className="chart-range">
             <summary className="chart-control" aria-label="自定义时间范围">日期{custom ? " · 自定义" : ""}</summary>
             <div className="chart-range-fields">
               <label>起始日期<input type="date" min={first} max={last} value={custom?.start ?? points[0]?.date ?? first}
@@ -122,7 +142,7 @@ function OverviewChart({series}) {
                 onChange={(event) => changeDate("end", event.target.value)} /></label>
               <button className="button secondary chart-control" type="button" onClick={() => changeRange("all")}>重置范围</button>
             </div>
-          </details>
+          </ChartDisclosure>
           {mode === "nav" && <button className="button secondary chart-control" type="button" aria-pressed={isLog}
             disabled={!canLog}
             onClick={() => setLog(!log)}>对数</button>}
@@ -132,7 +152,8 @@ function OverviewChart({series}) {
         {point && <time dateTime={point.date}>{point.date}</time>}
         <div className="chart-legend" role="group" aria-label="切换曲线">
           {available.map((key) => <button type="button" key={key} data-series={key} aria-pressed={keys.includes(key)}
-            aria-disabled={keys.length === 1 && keys[0] === key} onClick={() => toggle(key)}>
+            aria-disabled={keys.length === 1 && keys[0] === key} title={keys.length === 1 && keys[0] === key ? "至少保留一条曲线" : undefined}
+            onClick={() => toggle(key)}>
             <i aria-hidden="true" />{seriesNames[key]}{point && keys.includes(key) && <strong>{values(key)}</strong>}
           </button>)}
         </div>
@@ -157,9 +178,9 @@ function OverviewChart({series}) {
 
 function MetricCard({label, value, date, comparison, detail, values, tone}) {
   return <article className="metric overview-metric">
-    <div className="metric-top"><h2>{label}</h2><details className="metric-help">
-      <summary aria-label={`解释${label}`} title={detail}>?</summary><p>{detail}</p>
-    </details></div>
+    <div className="metric-top"><h2>{label}</h2><ChartDisclosure className="metric-help">
+      <summary aria-label={`解释${label}`}>?</summary><p>{detail}</p>
+    </ChartDisclosure></div>
     <div className="metric-value">
       <strong className={tone}>{value}</strong>
       {values.length > 1 && <Sparkline values={values} tone={tone} />}
