@@ -1,5 +1,6 @@
 import {useEffect, useState} from "react";
-import {conditions, request, statusNames, Table} from "./shared";
+import {request} from "./shared";
+import {ExecutionTable, useExecutionHistory} from "./execution-ui";
 
 export function useBacktestIds(completedId) {
   const [state, setState] = useState({ids: [], loading: true, error: ""});
@@ -16,26 +17,14 @@ export function useBacktestIds(completedId) {
 }
 
 export function RunHistory({jobs, jobError}) {
-  const completed = jobs.find(({kind, status}) => kind === "backtest" && status === "passed")?.id;
-  const {ids, loading, error} = useBacktestIds(completed);
-  const sessionIds = new Set(jobs.map(({id}) => id));
-  const rows = jobs.map(({id, kind, status, started}) => [
-    conditions[kind], <span className="run-state" data-state={status}>{statusNames[status]}</span>,
-    new Date(started * 1000).toLocaleString("zh-CN", {hour12: false}),
-    <div className="row-actions"><a className="text-link" href={`#runs?job=${encodeURIComponent(id)}`}>日志</a>
-      {kind === "backtest" && status === "passed" && <a className="text-link" href={`#backtest?run=${encodeURIComponent(id)}`}>结果</a>}</div>,
-  ]);
-  for (const id of ids.filter((id) => !sessionIds.has(id))) {
-    rows.push([`策略回测 · ${id}`, <span className="run-state" data-state="passed">已完成</span>, "—",
-      <a className="text-link" href={`#backtest?run=${encodeURIComponent(id)}`}>结果</a>]);
-  }
+  const history = useExecutionHistory(jobs);
   return <section id="history" data-view>
-    <div className="page-heading"><div><h1>运行记录</h1><p>查看本次服务的任务日志和已保存的回测结果。</p></div>
+    <div className="page-heading"><div><h1>运行记录</h1><p>回看已归档的本地任务、执行日志和研究产物。</p></div>
       <a className="button secondary" href="#runs">运行中心</a></div>
     <article className="panel section-panel">
-      {(jobError || error) && <p className="error" role="alert">{jobError || error}</p>}
-      {rows.length ? <Table headers={["任务", "状态", "启动时间", "操作"]} rows={rows} /> :
-        <p className="empty" role="status">{loading ? "正在读取运行记录…" : "暂无运行记录。"}</p>}
+      {(jobError || history.error) && <p className="error" role="alert">{jobError || history.error}</p>}
+      {history.jobs.length ? <ExecutionTable jobs={history.jobs} /> :
+        <p className="empty" role="status">{history.data ? "暂无运行记录。" : "正在读取运行记录…"}</p>}
     </article>
   </section>;
 }

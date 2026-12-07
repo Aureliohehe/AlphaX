@@ -131,7 +131,7 @@ function useJobs(page) {
       setPosting(false);
     }
   }
-  return {jobs, jobError, selected, select, launch, busy};
+  return {jobs, jobError, selected, select, launch, busy, refresh};
 }
 
 function App() {
@@ -227,7 +227,7 @@ function App() {
         <header className="topbar">
           <span className="breadcrumb">{navigation.find(([, links]) => links.includes(page))[0]} <span className="breadcrumb-divider">/</span> <strong id="breadcrumb">{pages[page]}</strong></span>
           <div className="topbar-actions">
-            <a className="task-indicator" href="#history" data-running={running > 0}><i aria-hidden="true" />
+            <a className="task-indicator" href="#runs" data-running={running > 0}><i aria-hidden="true" />
               <span role="status">{running ? `${running} 项运行中` : "任务空闲"}</span></a>
             <button className="button secondary density-toggle" type="button" aria-pressed={compact}
               onClick={() => setCompact(!compact)}>紧凑</button>
@@ -243,8 +243,8 @@ function App() {
           {page === "workflow" && <Workflow jobs={jobState.jobs} jobError={jobState.jobError} requestedStudy={query.get("study")} />}
           <div hidden={page !== "results"}><Results data={dashboardLoaded ? dashboard : null}
             experiment={query.get("experiment")} connectionError={connectionError} /></div>
-          <div hidden={page !== "runs"}><Runs {...jobState} requestedJob={page === "runs" ? query.get("job") : null}
-            defaultKind={page === "runs" && query.get("kind") === "preflight" ? "preflight" : "demo"} /></div>
+          <div hidden={page !== "runs"}><Runs {...jobState} active={page === "runs"} requestedJob={page === "runs" ? query.get("job") : null}
+            defaultKind={page === "runs" && ["preflight", "smoke"].includes(query.get("kind")) ? query.get("kind") : "demo"} /></div>
           {page === "history" && <RunHistory {...jobState} />}
           {page === "data" && <DataResources />}
           <div hidden={page !== "settings"}><Settings settings={settings} error={settingsError} onSave={setSettings}

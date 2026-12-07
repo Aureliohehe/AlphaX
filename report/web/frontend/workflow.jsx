@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {delta, format, integer, request, statusNames} from "./shared";
+import {delta, format, integer, jobStatus, request, statusNames} from "./shared";
 import {gateLabel, gateReason} from "./workflow-labels";
 
 const stateLabels = {...statusNames, passed: "已完成", archived: "已归档", interrupted: "未归档终态"};
@@ -29,8 +29,8 @@ function useEvidence(path, revision) {
 
 function State({task}) {
   const outcome = task.outcome;
-  const state = outcome?.includes("未通过") || task.status === "interrupted" ? "failed" : task.status;
-  return <span className="run-state" data-state={state}>{outcome || stateLabels[task.status] || task.status}</span>;
+  const state = outcome?.includes("未通过") || task.status === "interrupted" ? "failed" : jobStatus(task);
+  return <span className="run-state" data-state={state}>{outcome || stateLabels[jobStatus(task)] || task.status}</span>;
 }
 
 function phaseText(task) {
@@ -264,10 +264,10 @@ export default function Workflow({jobs, jobError, requestedStudy}) {
     const job = live.get(task.id);
     if (!job) return task;
     live.delete(task.id);
-    return {...task, status: job.status, progress: job.miner_progress ?? job.backtest_progress};
+    return {...task, status: job.status, cancel_requested: job.cancel_requested, progress: job.miner_progress ?? job.backtest_progress};
   });
   for (const job of live.values()) {
-    tasks.unshift({id: job.id, kind: job.kind, status: job.status, title: job.name || `因子研究 ${job.id}`,
+    tasks.unshift({id: job.id, kind: job.kind, status: job.status, cancel_requested: job.cancel_requested, title: job.name || `因子研究 ${job.id}`,
       category: job.kind === "miner" ? "因子研究" : "固定候选策略回测", progress: job.miner_progress ?? job.backtest_progress});
   }
   const task = (requestedStudy ? tasks.find(({id}) => id === requestedStudy) :

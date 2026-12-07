@@ -3,21 +3,15 @@ import argparse
 import csv
 import json
 import math
-import os
 from pathlib import Path
 import re
-import secrets
-import shlex
-import subprocess
-import sys
-import threading
-import time
-from collections import deque
+import signal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import research
 import backtest_lab
+import execution
 import workflow
 
 
@@ -28,7 +22,6 @@ ML = Path("quant-method/machine-learn")
 RUNS = ROOT / ML / "data/qlib"
 STATIC = WEB / "static"
 OUTPUTS = WEB / ".runs"
-SOFTWARE = sys.executable
 
 SOURCES = {
     "holdout": "alphacrafter_positive_holdout_20261117",
@@ -144,134 +137,9 @@ def dashboard():
     return {"holdout": holds, "paired": paired_result, "search": search, "mechanism": mechanism}
 
 
-def commands(output):
-    return {
-        "demo": [SOFTWARE, str(AC / "run_offline_example.py"), "--output-dir", str(output)],
-        "smoke": ["make", "test-smoke", f"PYTHON={SOFTWARE}"],
-    }
-
-
-class Jobs:
-    def __init__(self):
-        self.lock = threading.Lock()
-        self.entries = {}
-        self.processes = {}
-
-    def list(self):
-        with self.lock:
-            entries = [{**entry, "lines": list(entry["lines"])}
-                       for entry in reversed(self.entries.values())]
-        for entry in entries:
-            if entry["kind"] == "backtest":
-                entry["backtest_progress"] = backtest_lab.progress(OUTPUTS / entry["id"] / "backtest")
-                entry["progress"] = entry["backtest_progress"]["lines"]
-            if entry["kind"] == "miner" and entry["status"] == "passed":
-                entry["library"] = research.library_id(OUTPUTS / entry["id"] / "miner")
-        return entries
-
-    def cancel_miner(self, uid):
-        with self.lock:
-            entry = self.entries.get(uid)
-            if not entry or entry["kind"] != "miner" or entry["status"] != "running":
-                raise RuntimeError("这项挖掘任务已经结束或不属于当前服务。")
-            process = self.processes.get(uid)
-            if process is not None and process.poll() is not None:
-                raise RuntimeError("这项挖掘任务已经结束。")
-            entry["cancel_requested"] = True
-            if process is not None:
-                process.terminate()
-
-    def start(self, kind, payload=None, settings=None):
-        with self.lock:
-            if any(entry["status"] == "running" for entry in self.entries.values()):
-                raise RuntimeError("已有任务在运行，请等待完成。")
-            uid = secrets.token_hex(6)
-            output = OUTPUTS / uid
-            if kind in ("miner", "backtest"):
-                values, api_key = settings.snapshot()
-                command, env, redactions = research.prepare_job(kind, payload, output, values, api_key)
-            elif kind == "preflight":
-                values = settings.public()["values"]
-                command = [SOFTWARE, str(AC / "run_pipeline.py"),
-                           "--input", str(research.local_path(values["panel"])),
-                           "--calendar", str(research.local_path(values["calendar"])),
-                           "--require-explicit-label-dates", "--allow-feature-warmup-sessions", str(values["warmup_sessions"]),
-                           "--output-dir", str(output), "--dry-run",
-                           *research.option_args(values, (*research.DATE_KEYS, "admission_sessions", "min_train_sessions",
-                                                          "maintenance_days", "cost_rate", "configs"))]
-                env, redactions = {}, []
-            else:
-                command, env, redactions = commands(output)[kind], {}, []
-            if len(self.entries) == 20:
-                del self.entries[next(iter(self.entries))]
-            entry = {
-                "id": uid, "kind": kind, "status": "running", "started": time.time(),
-                "finished": None, "exit_code": None, "lines": deque(maxlen=300),
-                "command": shlex.join(command),
-                "output": str(output.relative_to(ROOT)) if kind in ("demo", "miner", "backtest") else None,
-            }
-            if kind == "miner":
-                entry["miner_progress"] = {"phase": "prepare"}
-                entry["cancel_requested"] = False
-            if kind == "backtest":
-                entry["name"] = payload.get("name", "策略回测").strip()
-            self.entries[uid] = entry
-        threading.Thread(target=self.run, args=(entry, command, env, redactions), daemon=True).start()
-        return uid
-
-    def run(self, entry, command, env, redactions):
-        def redact(line):
-            for secret in redactions:
-                line = line.replace(secret, "[已隐藏]")
-            return line
-
-        code = 1
-        uid = entry["id"]
-        mining = entry["kind"] == "miner"
-        try:
-            with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
-                                  stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                  env={**os.environ, **env, "PYTHONUNBUFFERED": "1",
-                                       "PYTHONDONTWRITEBYTECODE": "1"},
-                                  encoding="utf-8", errors="replace") as process:
-                if mining:
-                    with self.lock:
-                        self.processes[uid] = process
-                        if entry["cancel_requested"]:
-                            process.terminate()
-                for line in process.stdout:
-                    with self.lock:
-                        if mining and line.startswith("ALPHAX_MINER_PROGRESS "):
-                            try:
-                                progress = json.loads(line.removeprefix("ALPHAX_MINER_PROGRESS "))
-                            except ValueError:
-                                progress = None
-                            if isinstance(progress, dict) and progress.get("phase") in ("prepare", "generate", "evaluate", "publish"):
-                                entry["miner_progress"] = progress
-                                continue
-                        entry["lines"].append(redact(line).rstrip()[:2000])
-                code = process.wait()
-        except OSError as error:
-            with self.lock:
-                entry["lines"].append(redact(str(error)))
-        finally:
-            with self.lock:
-                state = "passed" if code == 0 else "cancelled" if entry.get("cancel_requested") else "failed"
-                entry.update(status=state, exit_code=code, finished=time.time())
-                self.processes.pop(uid, None)
-                if mining or entry["kind"] == "backtest":
-                    try:
-                        status_path = OUTPUTS / uid / (entry["kind"] + "-status.json")
-                        payload = {key: value for key, value in entry.items() if key not in ("id", "kind", "lines")}
-                        payload["lines"] = list(entry["lines"])
-                        status_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
-                    except OSError as error:
-                        entry.update(status="failed", exit_code=1)
-                        entry["lines"].append(redact(str(error)))
-
-
 class RequestHandler(BaseHTTPRequestHandler):
-    jobs = Jobs()
+    jobs = execution.Jobs()
+    resources = execution.Resources()
     settings = None
     assets = {
         "/": ("index.html", "text/html; charset=utf-8"),
@@ -314,6 +182,12 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self.send_json(dashboard())
         if self.path == "/api/jobs":
             return self.send_json(self.jobs.list())
+        if self.path == "/api/jobs/history":
+            return self.send_json(self.jobs.history())
+        if self.path == "/api/execution/system":
+            return self.send_json(self.resources.sample())
+        if self.path == "/api/execution/launchers":
+            return self.send_json(execution.launcher_info(self.settings.public()["values"]))
         if self.path == "/api/settings":
             return self.send_json(self.settings.public())
         if self.path == "/api/data-status":
@@ -329,6 +203,18 @@ class RequestHandler(BaseHTTPRequestHandler):
         if self.path == "/api/workflow":
             return self.send_json(workflow.index(RUNS, SOURCES))
         path = urlsplit(self.path)
+        if path.path in ("/api/jobs/detail", "/api/jobs/log", "/api/jobs/log-query"):
+            parameters = parse_qs(path.query)
+            uid = parameters.get("id", [""])[0]
+            job = self.jobs.detail(uid) if re.fullmatch(r"[0-9a-f]{12}", uid) else None
+            if job is None:
+                return self.send_json({"error": "找不到这项任务的运行记录。"}, 404)
+            if path.path == "/api/jobs/detail":
+                return self.send_json(job)
+            if path.path == "/api/jobs/log-query":
+                return self.send_json(execution.search_logs(uid, job, parameters.get("q", [""])[0][:500],
+                                                            parameters.get("level", [""])[0]))
+            return self.download_log(uid, job)
         if path.path == "/api/workflow-study":
             uid = parse_qs(path.query).get("id", [""])[0]
             try:
@@ -381,10 +267,24 @@ class RequestHandler(BaseHTTPRequestHandler):
                     return self.send_json(result)
         self.send_json({"error": "页面或接口不存在。"}, 404)
 
+    def download_log(self, uid, job):
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Disposition", f'attachment; filename="alphax-{uid}.log"')
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(f'$ {job.get("command", "")}\n'.encode("utf-8"))
+            for row in execution.job_records(uid, job):
+                self.wfile.write(execution.plain_log(row).encode("utf-8"))
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
     def do_POST(self):
         if not self.local_request() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.send_json({"error": "仅允许本地页面发起任务。"}, 403)
-        if self.path not in ("/api/jobs", "/api/settings", "/api/miner-plan", "/api/miner-cancel"):
+        if self.path not in ("/api/jobs", "/api/settings", "/api/miner-plan", "/api/miner-cancel", "/api/jobs/cancel"):
             return self.send_json({"error": "接口不存在。"}, 404)
         if self.headers.get_content_type() != "application/json":
             return self.send_json({"error": "请使用 JSON 请求。"}, 415)
@@ -409,17 +309,17 @@ class RequestHandler(BaseHTTPRequestHandler):
                 return self.send_json(research.miner_plan(self.settings.public()["values"], payload.get("controls", {})))
             except (ValueError, OSError) as error:
                 return self.send_json({"error": str(error)}, 400)
-        if self.path == "/api/miner-cancel":
+        if self.path in ("/api/miner-cancel", "/api/jobs/cancel"):
             uid = payload.get("id")
             if not isinstance(uid, str) or not re.fullmatch(r"[0-9a-f]{12}", uid):
                 return self.send_json({"error": "任务编号无效。"}, 400)
             try:
-                self.jobs.cancel_miner(uid)
+                self.jobs.cancel(uid, "miner" if self.path == "/api/miner-cancel" else None)
                 return self.send_json({"cancel_requested": True})
             except (RuntimeError, OSError) as error:
                 return self.send_json({"error": str(error)}, 409)
         kind = payload.get("kind")
-        if not isinstance(kind, str) or kind not in (*commands(OUTPUTS), "preflight", "miner", "backtest"):
+        if not isinstance(kind, str) or kind not in (*execution.LAUNCHERS, "miner", "backtest"):
             return self.send_json({"error": "任务类型无效。"}, 400)
         try:
             uid = self.jobs.start(kind, payload, self.settings)
@@ -439,12 +339,16 @@ def main():
     if not (STATIC / "workbench.js").is_file():
         parser.error("Build the React app first: cd report/web && npm ci && npm run build")
     RequestHandler.settings = research.Settings(OUTPUTS / "settings.json")
+    def interrupt(*_):
+        raise KeyboardInterrupt
+
+    signal.signal(signal.SIGTERM, interrupt)
     with ThreadingHTTPServer(("127.0.0.1", args.port), RequestHandler) as server:
         print(f"AlphaX http://127.0.0.1:{server.server_port}", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
-            pass
+            RequestHandler.jobs.shutdown()
 
 
 if __name__ == "__main__":

@@ -1,10 +1,9 @@
 import {useEffect, useRef, useState} from "react";
 import MinerResults from "./miner-results";
 import {topicBrief, topics} from "./miner-topics";
-import {Log, postJson, request, ResearchStages, statusNames} from "./shared";
+import {jobStatus, Log, postJson, request, ResearchStages, statusNames} from "./shared";
 
 const draftKey = "alphax-miner-draft";
-const minerStatus = {...statusNames, passed: "已完成"};
 const stages = [
   ["prepare", "准备研究数据", "读取特征面板、交易日历和已兑现的收益标签。"],
   ["generate", "生成候选因子", "Agent 根据假设和可用字段提出表达式。"],
@@ -142,7 +141,7 @@ function RunPanel({job, study, error, restore}) {
     <div className="miner-split miner-run">
       <article className="panel miner-panel">
         <div className="panel-head"><div><h2>研究执行流程</h2><p>{job ? `任务 ${job.id}` : "正在读取研究记录…"}</p></div>
-          {job && <span className="run-state" role="status" data-state={job.status}>{job.cancel_requested && running ? "正在停止" : minerStatus[job.status]}</span>}</div>
+          {job && <span className="run-state" role="status" data-state={jobStatus(job)}>{statusNames[jobStatus(job)]}</span>}</div>
         {error && <p className="form-error" role="alert">{error}</p>}
         {job && <StageList job={job} />}
         {job?.status === "failed" && <p className="note warning">退出码 {job.exit_code ?? "—"}{latest ? " · " + latest : ""}</p>}

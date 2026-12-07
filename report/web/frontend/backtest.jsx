@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import BacktestReport from "./backtest-report";
-import {format, grades, LibraryOptions, Log, pct, request, ResearchStages, statusNames, Table} from "./shared";
+import {format, grades, jobStatus, LibraryOptions, Log, pct, request, ResearchStages, statusNames, Table} from "./shared";
 
 const stages = [
   ["prepare", "校验配置与数据", "检查候选、显式标签日期、交易日历及研究计划。"],
@@ -167,12 +167,12 @@ function RunView({job, study, error, edit}) {
   const terminal = job && !running;
   return <article className="panel backtest-panel backtest-run">
     <div className="panel-head"><div><h2>{job?.name ?? study?.name ?? "回测任务"}</h2><p>{job?.id ? `任务 ${job.id}` : "正在读取回测状态…"}</p></div>
-      {job && <span className="run-state" role="status" data-state={job.status}>{labels[job.status]}</span>}</div>
+      {job && <span className="run-state" role="status" data-state={jobStatus(job)}>{labels[jobStatus(job)]}</span>}</div>
     {error && <p className="error" role="alert">{error}</p>}
     <div className="backtest-split">
       <section>
         <h3>回测执行流程</h3>
-        <ResearchStages stages={stages} phase={progress?.phase ?? "prepare"} status={job?.status}
+        <ResearchStages stages={stages} phase={progress?.phase ?? "prepare"} status={job?.status} stopping={job?.cancel_requested}
           detail={(key, state) => state === "running" && ["admission", "holdout"].includes(key) && progress?.planned > 0 ?
             <p className="form-hint">已存档 {progress.rounds} / {progress.planned} 个维护轮次</p> : null} />
         {terminal && job.status !== "passed" && <p className="note warning">{progress?.stage && `阶段 ${progress.stage} · `}

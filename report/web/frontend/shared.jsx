@@ -6,10 +6,12 @@ export const pages = {
   data: "数据管理", settings: "系统设置",
 };
 export const conditions = {
-  demo: "离线演示", smoke: "核心功能检查", preflight: "检查美股数据",
+  demo: "离线流程演示", smoke: "核心功能诊断", preflight: "美股数据完整性检查",
   miner: "因子挖掘", backtest: "独立回测",
 };
-export const statusNames = {running: "运行中", passed: "已通过", failed: "运行失败", cancelled: "已停止"};
+export const statusNames = {running: "运行中", stopping: "正在停止", passed: "已完成", failed: "运行失败",
+  cancelled: "已停止", interrupted: "未归档终态"};
+export const jobStatus = (job) => job.status === "running" && job.cancel_requested ? "stopping" : job.status;
 export const grades = {strict: "通过筛选", research: "研究候选", unadmitted: "未通过筛选", unknown: "暂无评估"};
 
 export const format = (value, digits = 2) => Number.isFinite(value) ? value.toFixed(digits) : "—";
@@ -92,7 +94,7 @@ export function ResearchStages({stages, phase, status, stopping, detail}) {
       const complete = status === "passed" || index < current;
       const state = complete ? "passed" : index === current && status ? status : "pending";
       const label = complete ? "完成" : state === "pending" ? "待执行" :
-        state === "running" && stopping ? "正在停止" : statusNames[state] ?? "未归档";
+        state === "running" && stopping ? statusNames.stopping : statusNames[state] ?? "未归档";
       return <li key={key} data-state={state} aria-current={state === "running" ? "step" : undefined}>
         <span className="miner-stage-dot" aria-hidden="true">{complete ? "✓" : state === "failed" ? "!" : ""}</span>
         <div><strong>{title}</strong><p>{description}</p>{detail?.(key, state)}</div>
