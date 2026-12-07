@@ -665,3 +665,89 @@ select, input:not([type="radio"], [type="range"]), textarea { min-width: 0; max-
   #results :is(th, td) { padding-inline: var(--space-1); }
   #results .experiment-table :is([rowspan], [scope="row"]) { position: static; }
 }
+
+/* Research workflow */
+.pipeline-overview { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0 0 var(--space-4); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.pipeline-overview > div { min-width: 0; padding: var(--space-3) var(--space-4); }
+.pipeline-overview > div + div { border-inline-start: 1px solid var(--line); }
+.pipeline-overview :is(dt, small) { color: var(--muted); font-size: var(--text-xs); }
+.pipeline-overview dd { margin: var(--space-1) 0; font: var(--weight-bold) var(--text-section)/1.2 var(--font-mono); }
+.research-topology, .workflow-task-list, .workflow-evidence { padding: var(--panel-padding); min-width: 0; }
+.research-topology { margin-bottom: var(--space-4); }
+.research-topology .panel-head p { margin: 0; font-size: var(--text-xs); }
+.pipeline-nodes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--space-5); padding: 0; margin: var(--space-4) 0 0; list-style: none; }
+.pipeline-nodes li { position: relative; min-width: 0; display: grid; align-content: start; gap: var(--space-1); padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); }
+.pipeline-nodes li:not(:last-child)::after { content: "→"; position: absolute; left: 100%; width: var(--space-5); top: 50%; translate: 0 -50%; color: var(--subtle); text-align: center; }
+.pipeline-nodes li[data-state="done"] { border-top-color: var(--green); }
+.pipeline-nodes li[data-state="active"] { border-color: var(--accent); background: var(--selected); }
+.pipeline-nodes li:is([data-state="failed"], [data-state="stopped"]) { border-color: var(--warning); }
+.pipeline-nodes :is(strong, small) { font-size: var(--text-xs); }
+.pipeline-nodes span { color: var(--muted); font-size: var(--text-xs); }
+.pipeline-nodes li[data-state="done"] small { color: var(--green); }
+.pipeline-nodes li[data-state="active"] small { color: var(--accent); }
+.pipeline-nodes li:is([data-state="failed"], [data-state="stopped"]) small { color: var(--warning); }
+.pipeline-return { position: relative; margin-inline: 9.5% 50%; height: .6rem; border: 1px dashed var(--accent); border-top: 0; border-radius: 0 0 var(--radius) var(--radius); }
+.pipeline-return::before { content: ""; position: absolute; inset: 0 auto auto -.24rem; border-inline: .2rem solid transparent; border-bottom: .25rem solid var(--accent); }
+.pipeline-loop { display: flex; align-items: center; gap: var(--space-2); margin-block-start: var(--space-3); color: var(--accent); }
+.pipeline-loop > span { font-size: var(--text-section); line-height: 1; }
+.pipeline-loop p { font-size: var(--text-xs); }
+.workflow-workspace { display: grid; grid-template-columns: minmax(14.75rem, .36fr) minmax(0, 1fr); gap: var(--space-4); align-items: start; }
+.workflow-task-list label, .workflow-filter label { display: grid; gap: var(--space-1); min-width: 0; font-size: var(--text-xs); color: var(--muted); }
+.workflow-task-list label { margin-top: var(--space-3); }
+.workflow-task-list nav { display: grid; gap: var(--space-2); margin-top: var(--space-3); }
+.workflow-task { display: grid; gap: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--space-2) var(--space-3); overflow-wrap: anywhere; }
+.workflow-task:hover { background: var(--hover); }
+.workflow-task[aria-current] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.workflow-task > span { color: var(--muted); font-size: var(--text-xs); }
+.workflow-task small { color: var(--muted); margin-inline-start: var(--space-2); }
+.workflow-study { min-width: 0; display: grid; gap: var(--space-4); }
+.workflow-evidence h3 { margin: 0; font-size: var(--text-section); font-weight: var(--weight-medium); }
+.workflow-evidence p { overflow-wrap: anywhere; margin-top: var(--space-2); font-size: var(--text-sm); }
+.workflow-hypothesis { white-space: pre-wrap; }
+.workflow-windows { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
+.workflow-windows dt { color: var(--muted); font-size: var(--text-xs); }
+.workflow-windows dd { margin: var(--space-1) 0 0; font: var(--text-xs)/1.4 var(--font-mono); }
+.workflow-decision { padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--warning); border-radius: var(--radius); background: var(--warning-surface); }
+.workflow-links, .workflow-running { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+.workflow-running progress { accent-color: var(--accent); }
+.workflow-related { margin-bottom: 0; padding-inline-start: var(--space-4); }
+.pipeline-funnel { display: grid; gap: var(--space-1); margin: var(--space-3) 0; }
+.pipeline-funnel button { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr) 3rem; align-items: center; gap: var(--space-2); min-height: var(--control-size); width: 100%; background: var(--paper); color: var(--ink); text-align: start; padding: var(--space-1) var(--space-2); border: 1px solid transparent; border-radius: var(--radius); font-size: var(--text-sm); }
+.pipeline-funnel button:hover { background: var(--hover); }
+.pipeline-funnel button[aria-pressed="true"] { border-color: var(--accent); }
+.pipeline-funnel button > strong { text-align: end; font-family: var(--font-mono); }
+.pipeline-funnel i { display: block; height: .5rem; background: var(--soft); }
+.pipeline-funnel i b { display: block; height: 100%; background: var(--chart-reference); }
+.pipeline-funnel button[aria-pressed="true"] i b { background: var(--accent); }
+.workflow-filter { display: grid; grid-template-columns: minmax(0, .7fr) minmax(0, 1fr); gap: var(--space-3); }
+.workflow-candidates { margin-top: var(--space-3); }
+.workflow-candidate { border-top: 1px solid var(--line); padding: var(--space-2) 0; overflow-wrap: anywhere; }
+.workflow-candidate summary { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-2); cursor: pointer; font-size: var(--text-sm); }
+.workflow-candidate summary strong::before { content: "▸"; margin-inline-end: var(--space-2); color: var(--subtle); }
+.workflow-candidate[open] summary strong::before { content: "▾"; }
+.workflow-candidate summary code { display: block; color: var(--subtle); margin-inline-start: var(--space-4); font-size: var(--text-xs); }
+.workflow-candidate :is(ul, pre), .workflow-timeline ul, .workflow-lineage { font-size: var(--text-sm); color: var(--muted); overflow-wrap: anywhere; }
+.workflow-candidate pre { white-space: pre-wrap; }
+.workflow-more { margin-top: var(--space-2); }
+.workflow-timeline { list-style: none; padding-inline-start: var(--space-4); margin: var(--space-3) 0 0; border-inline-start: 1px solid var(--line-strong); }
+.workflow-timeline li { position: relative; padding-bottom: var(--space-3); }
+.workflow-timeline > li::before { position: absolute; content: ""; left: calc(-1 * var(--space-4) - .25rem); top: .45rem; width: .45rem; height: .45rem; border-radius: 100%; background: var(--accent); }
+.workflow-timeline li p { margin-top: var(--space-1); }
+@media (max-width: 62rem) {
+  .pipeline-nodes { gap: var(--space-3); }
+  .pipeline-nodes li { padding: var(--space-2); }
+  .pipeline-nodes li:not(:last-child)::after { width: var(--space-3); font-size: var(--text-xs); }
+}
+@media (max-width: 48rem) {
+  .workflow-workspace { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 36rem) {
+  .pipeline-overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pipeline-overview > div:nth-child(3) { border-inline-start: 0; }
+  .pipeline-overview > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+  .pipeline-nodes { grid-template-columns: minmax(0, 1fr); gap: var(--space-3); }
+  .pipeline-nodes li { display: flex; flex-wrap: wrap; justify-content: space-between; }
+  .pipeline-nodes li:not(:last-child)::after { content: "↓"; left: 50%; top: 100%; translate: -50% 0; }
+  .pipeline-return { display: none; }
+  .workflow-filter { grid-template-columns: minmax(0, 1fr); }
+}

@@ -2,7 +2,7 @@ import {useLayoutEffect, useRef} from "react";
 
 export const pages = {
   overview: "研究总览", miner: "因子挖掘", factors: "因子库", backtest: "策略回测",
-  workflow: "研究流程", results: "实验对照", runs: "运行中心", history: "运行记录",
+  workflow: "研究工作流", results: "实验对照", runs: "运行中心", history: "运行记录",
   data: "数据管理", settings: "系统设置",
 };
 export const conditions = {

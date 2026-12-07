@@ -1,4 +1,4 @@
-import {delta, format, integer, Missing, pct, Table} from "./shared";
+import {delta, Missing, pct} from "./shared";
 
 export function holdoutTrials(holdout) {
   return [1, 2].map((multiplier) => holdout?.trials.find((trial) => trial.cost_multiplier === multiplier));
@@ -34,15 +34,4 @@ function ValidationStatus({followup}) {
       <div><dt>双倍成本</dt><dd>{delta(returns[1])} pp</dd></div>
     </dl>}
   </div>;
-}
-
-export function SearchRounds({search, mechanism}) {
-  return <>
-    {search ? <>
-      <p><span className="tag">美股历史实验</span> {integer(search.candidates)} 项去重候选 · {integer(search.strict_accepted.length)} 项严格准入</p>
-      <Table headers={["迭代", "提案数", "新增候选", "代表候选最差折 Rank ICIR"]}
-        rows={search.rounds.map((r) => [r.round, r.requested, r.unique, format(r.best_worst_fold_rank_icir, 4)])} />
-    </> : <Missing />}
-    {mechanism && <p className="note">沪深 300 机制优先实验进入研究池的候选数：日频 {integer(mechanism["1"])} · 周频 {integer(mechanism["5"])} · 20 日频率 {integer(mechanism["20"])}</p>}
-  </>;
 }

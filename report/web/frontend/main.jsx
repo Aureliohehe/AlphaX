@@ -1,4 +1,4 @@
-import {useCallback, useEffect, useLayoutEffect, useRef, useState} from "react";
+import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {pages, postJson, request} from "./shared";
 import Overview from "./overview";
@@ -27,9 +27,9 @@ const icons = {
 };
 
 const navigation = [
-  ["工作台", ["overview"]],
+  ["工作台", ["overview", "workflow"]],
   ["因子研究", ["miner", "factors"]],
-  ["策略验证", ["backtest", "results", "workflow"]],
+  ["策略验证", ["backtest", "results"]],
   ["任务与资源", ["runs", "history", "data"]],
   ["系统", ["settings"]],
 ];
@@ -107,7 +107,7 @@ function useJobs(page) {
 
   useEffect(() => {
     refresh();
-    const timer = setInterval(() => { if (!document.hidden) refresh(); }, ["runs", "history", "miner", "backtest"].includes(page) ? 1100 : 3500);
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, ["runs", "history", "miner", "backtest", "workflow"].includes(page) ? 1100 : 3500);
     return () => clearInterval(timer);
   }, [page, refresh]);
 
@@ -145,6 +145,8 @@ function App() {
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   const [factorSource, setFactorSource] = useState(null);
+  const factorLibrary = page === "factors" ? query.get("library") : null;
+  const requestedFactorSource = useMemo(() => factorLibrary ? {id: factorLibrary} : factorSource, [factorLibrary, factorSource]);
   const catalogRequest = useRef(null);
   const settingsRequest = useRef(null);
   const heading = useRef(null);
@@ -238,7 +240,7 @@ function App() {
         <div className="content" id="main-content" tabIndex={-1} ref={heading}>
           <div hidden={page !== "overview"}><Overview data={dashboard} jobs={jobState.jobs}
             onLibrary={(id) => setFactorSource({id})} /></div>
-          <div hidden={page !== "workflow"}><Workflow data={dashboard} /></div>
+          {page === "workflow" && <Workflow jobs={jobState.jobs} jobError={jobState.jobError} requestedStudy={query.get("study")} />}
           <div hidden={page !== "results"}><Results data={dashboardLoaded ? dashboard : null}
             experiment={query.get("experiment")} connectionError={connectionError} /></div>
           <div hidden={page !== "runs"}><Runs {...jobState} requestedJob={page === "runs" ? query.get("job") : null}
@@ -251,7 +253,7 @@ function App() {
             requestedJob={page === "miner" ? query.get("run") : null} settings={settings} settingsError={settingsError}
             onLibrary={(id) => setFactorSource({id})} /></div>
           <div hidden={page !== "factors"}><Factors catalog={catalog} loading={catalogLoading} error={catalogError}
-            reload={loadFactors} requestedSource={factorSource} /></div>
+            reload={loadFactors} requestedSource={requestedFactorSource} /></div>
           <div hidden={page !== "backtest"}><Backtest {...jobState} active={page === "backtest"}
             requestedRun={page === "backtest" ? query.get("run") : null}
             requestedLibrary={page === "backtest" ? query.get("library") : null}

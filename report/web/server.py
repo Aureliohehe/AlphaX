@@ -18,6 +18,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import research
 import backtest_lab
+import workflow
 
 
 WEB = Path(__file__).resolve().parent
@@ -325,7 +326,16 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self.send_json(backtest_lab.history())
         if self.path == "/api/miner-history":
             return self.send_json(research.completed_miner_jobs())
+        if self.path == "/api/workflow":
+            return self.send_json(workflow.index(RUNS, SOURCES))
         path = urlsplit(self.path)
+        if path.path == "/api/workflow-study":
+            uid = parse_qs(path.query).get("id", [""])[0]
+            try:
+                result = workflow.detail(uid, RUNS, SOURCES)
+            except (OSError, ValueError, KeyError, TypeError):
+                return self.send_json({"error": "研究产物缺失或格式无效。"}, 422)
+            return self.send_json(result) if result is not None else self.send_json({"error": "找不到这项研究。"}, 404)
         if path.path in ("/api/miner-study", "/api/miner-result", "/api/miner-daily", "/api/miner-correlation"):
             params = parse_qs(path.query)
             uid = params.get("id", [""])[0]

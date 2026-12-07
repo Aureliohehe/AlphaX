@@ -176,7 +176,7 @@ function ResearchWorkflow({jobs, onLibrary}) {
     href = `#backtest?run=${ids[0]}`; action = "查看最近回测";
   }
   return <article className="panel workflow-panel">
-    <div className="panel-head"><h2>研究工作流</h2><a className="text-link" href="#workflow">查看研究流程</a></div>
+    <div className="panel-head"><h2>研究工作流</h2><a className="text-link" href="#workflow">查看研究工作流</a></div>
     {href ? <div className="workflow-recent">
       <div><p className="workflow-context">最近研究</p><h3>{latest ? conditions[latest.kind] : "策略回测"}</h3>
         <span className="run-state" data-state={latest?.status ?? "passed"}>{latest ? statusNames[latest.status] : "已完成"}</span></div>
