@@ -191,7 +191,7 @@ class RequestHandler(BaseHTTPRequestHandler):
         if self.path == "/api/settings":
             return self.send_json(self.settings.public())
         if self.path == "/api/data-status":
-            return self.send_json(research.data_status(self.settings.public()["values"]))
+            return self.send_json(research.data_status(self.settings.public()["values"], include_metadata=True))
         if self.path == "/api/factors":
             return self.send_json(research.catalog(self.settings.public()["values"]))
         if self.path == "/api/backtests":

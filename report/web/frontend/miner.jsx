@@ -1,7 +1,7 @@
 import {useEffect, useRef, useState} from "react";
 import MinerResults from "./miner-results";
 import {topicBrief, topics} from "./miner-topics";
-import {jobStatus, Log, postJson, request, ResearchStages, statusNames} from "./shared";
+import {integer, jobStatus, Log, PageHeading, PageState, postJson, request, ResearchStages, statusNames} from "./shared";
 
 const draftKey = "alphax-miner-draft";
 const stages = [
@@ -241,25 +241,24 @@ export default function Miner({active, jobs, jobError, launch, busy, settings, s
   const completed = job?.status === "passed";
 
   return <section id="miner" data-view>
-    <div className="page-heading miner-heading">
-      <div><h1>因子挖掘</h1><p>从研究假设出发，生成并评估可验证的因子表达式。</p></div>
-      <div className="miner-actions">
+    <PageHeading title="因子挖掘" description="从研究假设出发，生成并评估可验证的因子表达式。">
         <button type="button" className="button secondary" aria-expanded={historyOpen} aria-controls="miner-history"
           onClick={() => setHistoryOpen(!historyOpen)}>历史研究{entries.length ? ` · ${entries.length}` : ""}</button>
         {runId && <a className="button secondary" href="#miner">新建研究</a>}
         {!runId && runningJob && <a className="button secondary" href={`#miner?run=${runningJob.id}`}>查看运行中任务</a>}
-      </div>
-    </div>
+    </PageHeading>
     <div id="miner-history" className="panel miner-panel miner-history" hidden={!historyOpen}>
       <div className="panel-head"><h2>历史研究</h2><a className="text-link" href="#history">查看全部运行记录</a></div>
       {entries.length ? <div className="table-wrap" role="region" aria-label="历史挖掘任务" tabIndex={0}><table>
         <thead><tr><th scope="col">任务</th><th scope="col">状态</th><th scope="col">启动时间</th></tr></thead>
         <tbody>{entries.map((entry) => <tr key={entry.id}>
           <th scope="row"><a className="text-link" href={`#miner?run=${encodeURIComponent(entry.id)}`} onClick={() => setHistoryOpen(false)}>{entry.id}</a></th>
-          <td><span className="run-state" data-state={entry.status}>{minerStatus[entry.status]}</span></td>
+          <td><span className="run-state" data-state={jobStatus(entry)}>{statusNames[jobStatus(entry)]}</span></td>
           <td>{entry.started ? new Date(entry.started * 1000).toLocaleString("zh-CN", {hour12: false}) : "—"}</td>
         </tr>)}</tbody>
-      </table></div> : <p className="empty" role="status">{history?.error || (history ? "暂无挖掘记录。" : "正在读取历史研究…")}</p>}
+      </table></div> : <PageState kind={history?.error ? "error" : history ? "empty" : "loading"}
+        title={history?.error ? "无法读取历史研究" : history ? "暂无挖掘记录" : "正在读取历史研究…"}
+        description={history?.error || (history ? "提交因子挖掘后，可从此处回看研究配置和结果。" : undefined)} />}
     </div>
     {runId && completed && <>
       <MinerResults key={runId} id={runId} onLibrary={onLibrary} />
@@ -285,9 +284,10 @@ export default function Miner({active, jobs, jobError, launch, busy, settings, s
               <div className="miner-hypothesis"><div><span>当前研究假设</span><b>{topic.question}</b></div>
                 <button className="button secondary" type="button" onClick={() => selectTopic("custom", true)}>基于此假设编辑</button></div>
             </> : <label className="miner-custom">你的研究问题
-              <textarea ref={customField} rows={5} maxLength={4000} required value={draft.brief}
+              <textarea ref={customField} rows={5} maxLength={4000} required value={draft.brief} aria-describedby="miner-brief-count"
                 placeholder="例如，成交量持续高于近期均值时，未来相对收益是否发生变化？"
                 onChange={(event) => { setDraft({...draft, brief: event.target.value}); setError(""); setNotice(""); }} />
+              <small id="miner-brief-count" className="field-count">{integer(draft.brief.length)} / 4,000 字符</small>
             </label>}
           </article>
           <CandidatePreview topic={topic} fields={preview?.data?.features} />
@@ -306,17 +306,21 @@ export default function Miner({active, jobs, jobError, launch, busy, settings, s
         </div>
       </div>
       <div className="panel miner-panel miner-submit">
-        <div className="miner-submit-status">
+        <div className="miner-submit-status" id="miner-start-status">
           {settingsError && <p className="form-error" role="alert">{settingsError}</p>}
           {settings && !settings.has_langgraph && <p>当前服务缺少 LangGraph。使用项目的 LLM 环境启动工作台后即可挖掘。</p>}
           {!settingsError && settings && !settings.has_key && <p>配置模型密钥后即可运行。<a className="text-link" href="#settings">配置密钥</a> · <a className="text-link" href="#runs">离线演示</a></p>}
-          {busy && !submitting && <p role="status">已有任务在运行。<a className="text-link" href="#history">查看运行记录</a></p>}
+          {busy && !submitting && <p role="status">已有任务在运行。<a className="text-link" href="#runs">查看运行状态</a></p>}
+          {!busy && !settingsError && settings?.has_key && settings.has_langgraph && (!brief || !preview?.data) &&
+            <p>{!brief ? "请填写研究问题。" : preview?.error ? "请先修正研究配置。" : "正在核对研究窗口…"}</p>}
+          {!settings && !settingsError && <p>正在读取模型及研究设置…</p>}
           {error && <p className="form-error" role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
         </div>
         <div className="miner-actions">
           <button className="button secondary" type="button" onClick={save}>保存配置</button>
-          <button className="button primary" disabled={busy || submitting || !settings?.has_key || !settings.has_langgraph || !brief || !preview?.data}>
+          <button className="button primary" aria-describedby="miner-start-status"
+            disabled={busy || submitting || !settings?.has_key || !settings.has_langgraph || !brief || !preview?.data}>
             {submitting ? "正在提交…" : "开始因子挖掘"}</button>
         </div>
       </div>

@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {holdoutTrials} from "./dashboard";
-import {delta, format, integer, Missing, pct, Table} from "./shared";
+import {delta, format, integer, PageHeading, PageState, pct, pp, Table} from "./shared";
 
 const costs = [["1", "标准成本"], ["2", "双倍成本"]];
 const plans = ["基准方案 A", "实验方案 B"];
@@ -10,12 +10,11 @@ const checkNames = [
 ];
 
 const period = (range) => range?.join(" 至 ") ?? "未归档";
-const pp = (value) => Number.isFinite(value) ? `${delta(value)} pp` : "—";
 const magnitude = (value) => Number.isFinite(value) ? `${format(value * 100)} pp` : "—";
 const tone = (value) => Number.isFinite(value) && value !== 0 ? value > 0 ? "good" : "risk" : undefined;
 
 function Status({risk, children}) {
-  return <span className="run-state" data-state={risk ? "failed" : undefined}>{children}</span>;
+  return <span className="run-state" data-state={risk ? "risk" : undefined}>{children}</span>;
 }
 
 function Summary({title, meta, status, risk, items, conclusion, explanation}) {
@@ -255,7 +254,7 @@ function HoldoutAnalysis({holdout, standard, stress}) {
   </>;
 }
 
-export default function Results({data, experiment, connectionError}) {
+export default function Results({data, experiment, error, reload}) {
   const [search, setSearch] = useState("");
   const [standard, stress] = holdoutTrials(data?.holdout);
   const entries = [
@@ -274,12 +273,13 @@ export default function Results({data, experiment, connectionError}) {
   const visible = entries.filter(({title, description, source, keywords}) =>
     [title, description, source, ...keywords].join(" ").toLowerCase().includes(query));
   return <section id="results" data-view>
-    <div className="page-heading">
-      <div><h1>实验对照</h1><p>比较因子增量、成本压力和样本外验证。</p></div>
+    <PageHeading title="实验对照" description="比较因子增量、成本压力和样本外验证。">
       {active && <button className="button secondary experiment-print" type="button" onClick={() => window.print()}>打印 / 保存 PDF</button>}
-    </div>
-    {data == null ? <p className="empty" role="status">{connectionError ? "无法加载实验归档。" : "正在加载实验归档…"}</p> :
-      !active ? <Missing /> : <>
+    </PageHeading>
+    {data == null ? <PageState kind={error ? "error" : "loading"} title={error ? "无法加载实验归档" : "正在加载实验归档…"} description={error}>
+      {error && <button className="button secondary" type="button" onClick={reload}>重试</button>}</PageState> :
+      !active ? <PageState title="暂无可比较的实验归档" description="可以从研究工作流查看其他本地研究及其产物。">
+        <a className="button secondary" href="#workflow">打开研究工作流</a></PageState> : <>
         <div className="experiment-library">
           <label>搜索已归档实验 <input type="search" value={search} onChange={(event) => setSearch(event.target.value)}
             placeholder="实验、因子、策略或 ID" /></label>
@@ -290,7 +290,8 @@ export default function Results({data, experiment, connectionError}) {
               {warning && <Status risk>{status}</Status>}
             </a>)}
           </nav>
-          {!visible.length && <p role="status">没有匹配的实验。当前详情来自已选实验。</p>}
+          {!visible.length && <PageState title="没有匹配的实验" description="下方仍显示当前已选实验。">
+            <button className="button secondary" type="button" onClick={() => setSearch("")}>清除搜索</button></PageState>}
         </div>
         {active.id === "increment" ? <PairedAnalysis pair={data.paired} />
           : <HoldoutAnalysis holdout={data.holdout} standard={standard} stress={stress} />}

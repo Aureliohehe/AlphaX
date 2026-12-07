@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react";
-import {delta, format, integer, jobStatus, request, statusNames} from "./shared";
+import {format, integer, jobStatus, PageHeading, PageState, pp, request, statusNames} from "./shared";
 import {gateLabel, gateReason} from "./workflow-labels";
 
 const stateLabels = {...statusNames, passed: "已完成", archived: "已归档", interrupted: "未归档终态"};
@@ -29,7 +29,7 @@ function useEvidence(path, revision) {
 
 function State({task}) {
   const outcome = task.outcome;
-  const state = outcome?.includes("未通过") || task.status === "interrupted" ? "failed" : jobStatus(task);
+  const state = outcome?.includes("未通过") || task.status === "interrupted" ? "risk" : jobStatus(task);
   return <span className="run-state" data-state={state}>{outcome || stateLabels[jobStatus(task)] || task.status}</span>;
 }
 
@@ -68,7 +68,7 @@ function Pipeline({task, evidence}) {
     const phase = task.progress?.phase;
     if (completed || ["holdout", "report"].includes(phase)) stages.freeze = "done";
   }
-  const status = {done: "已记录", active: "进行中", failed: "未通过", stopped: "已停止", unknown: "—"};
+  const status = {done: "已记录", active: "进行中", failed: "未通过", stopped: "已停止", unknown: "待记录"};
   return <section className="panel research-topology" aria-label="研究阶段拓扑">
     <div className="panel-head"><h2>研究阶段</h2>{task && <p>{task.title}</p>}</div>
     <ol className="pipeline-nodes">
@@ -231,7 +231,7 @@ function Study({task, evidence, pending, error}) {
       {evidence?.plan?.panel && <p className="technical">特征面板 <code>{evidence.plan.panel}</code> · 交易日历 <code>{evidence.plan.calendar}</code></p>}
       {pending && <p className="empty" role="status">正在读取研究证据…</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {tested && <p className="workflow-decision">冻结复核未通过。净收益变化为标准成本 {delta(evidence.decision.net_return_delta?.["1"])} pp、双倍成本 {delta(evidence.decision.net_return_delta?.["2"])} pp。</p>}
+      {tested && <p className="workflow-decision">冻结复核未通过。净收益变化为标准成本 {pp(evidence.decision.net_return_delta?.["1"])}、双倍成本 {pp(evidence.decision.net_return_delta?.["2"])}。</p>}
       {evidence?.formally_admitted === false && <p className="workflow-decision">冻结组合已完成 {integer(evidence.independent_sessions)} 个交易日的独立检验，未获正式策略准入。</p>}
       {provenance && <p className="workflow-decision">{provenance === "overlap" ? "回测使用了与因子来源重叠或早于已观察数据的区间，结果按回顾性研究解读。" : "已记录因子来源窗口，回测独立性仍待核验。"}</p>}
       {task.kind === "miner" && task.status === "passed" && <p>{count[2]?.[2].length > 0
@@ -281,8 +281,8 @@ export default function Workflow({jobs, jobError, requestedStudy}) {
   const candidateCount = evidence?.candidates?.length;
   const roundCount = evidence?.rounds?.length;
   return <section id="workflow" data-view>
-    <div className="page-heading"><div><h1>研究工作流</h1><p>追踪研究假设、候选筛选、反馈迭代与独立复核。</p></div>
-      <a className="button primary" href="#miner">开始因子研究</a></div>
+    <PageHeading title="研究工作流" description="追踪研究假设、候选筛选、反馈迭代与独立复核。">
+      <a className="button primary" href="#miner">开始因子研究</a></PageHeading>
     <dl className="pipeline-overview">
       <div><dt>运行中研究</dt><dd>{jobError ? "—" : integer(tasks.filter(({status}) => status === "running").length)}</dd><small>挖掘与固定候选回测</small></div>
       <div><dt>已结束研究</dt><dd>{list?.data ? integer(finished) : "—"}</dd><small>本机会话与可读归档</small></div>
@@ -293,7 +293,13 @@ export default function Workflow({jobs, jobError, requestedStudy}) {
     <div className="workflow-workspace">
       <TaskList tasks={tasks} selected={active} pending={!list} error={list?.error || jobError} />
       {selected && <Study key={selected.id} task={selected} evidence={evidence} pending={!read} error={read?.error} />}
-      {!selected && active && <p className={read?.error ? "error" : "empty"} role="status">{read?.error || "正在读取研究详情…"}</p>}
+      {!selected && active && <PageState kind={read?.error ? "error" : "loading"}
+        title={read?.error ? "无法读取研究详情" : "正在读取研究详情…"} description={read?.error}>
+        {read?.error && <a className="text-link" href="#workflow">返回研究列表</a>}
+      </PageState>}
+      {!selected && !active && list?.data && <PageState title="暂无研究任务" description="开始一项因子研究后，可以在这里追踪假设、进度和验证证据。">
+        <a className="button secondary" href="#miner">打开因子挖掘</a>
+      </PageState>}
     </div>
   </section>;
 }

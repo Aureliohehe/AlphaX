@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import Chart from "./chart";
-import {delta, format, integer, Metrics, pct, request} from "./shared";
+import {format, integer, Metrics, PageState, Pagination, pct, pp, request, signedPct, Table, ViewTabs} from "./shared";
 
 const tabs = [
   ["performance", "绩效总览"], ["risk", "风险分析"], ["positions", "持仓分析"],
@@ -11,7 +11,6 @@ const stressKeys = ["nav", "stress", "benchmark"];
 const riskKeys = ["nav"];
 const months = Array.from({length: 12}, (_, index) => index + 1);
 const mean = (rows) => rows.length ? rows.reduce((sum, value) => sum + value, 0) / rows.length : null;
-const signedPct = (value) => Number.isFinite(value) ? delta(value) + "%" : "—";
 
 function save(name, data, type) {
   const url = URL.createObjectURL(new Blob([data], {type}));
@@ -29,13 +28,8 @@ function downloadLedger(id, series) {
     "text/csv;charset=utf-8");
 }
 
-function DataTable({headers, rows, label, firstHeading = true}) {
-  return <div className="table-wrap backtest-table" tabIndex={0} role="region" aria-label={label}>
-    <table><thead><tr>{headers.map((name) => <th key={name} scope="col">{name}</th>)}</tr></thead>
-      <tbody>{rows.map(([first, ...cells], index) => <tr key={index}>{firstHeading ? <th scope="row">{first}</th> : <td>{first}</td>}
-        {cells.map((cell, column) => <td key={headers[column + 1]}>{cell}</td>)}</tr>)}</tbody>
-    </table>
-  </div>;
+function DataTable({headers, numeric = headers.map((_, index) => index).slice(1), ...props}) {
+  return <Table className="backtest-table" headers={headers} numeric={numeric} {...props} />;
 }
 
 function MonthlyReturns({series}) {
@@ -77,9 +71,9 @@ function SyncedChart({series}) {
       {stress && <span className="series-key miner-ic-key">固定成交双倍费率</span>}</div>
     <p className="backtest-reading" role="status">{point.date} · 净值 {format(point.nav, 4)} · 参考 {format(point.benchmark, 4)} · 回撤 {pct(point.drawdown)}
       {stress ? ` · 双倍成本净值 ${format(point.stress, 4)}` : ""}</p>
-    <div className="chart-body backtest-nav"><Chart points={series} keys={stress ? stressKeys : baseKeys}
+    <div className="chart-body backtest-nav"><Chart points={series} keys={stress ? stressKeys : baseKeys} axisGutter={68}
       selected={day} onSelect={setIndex} label="策略净值与参考净值，共享回撤时间轴" /></div>
-    <div className="chart-body backtest-drawdown"><Chart points={drawdown} keys={riskKeys} mode="drawdown"
+    <div className="chart-body backtest-drawdown"><Chart points={drawdown} keys={riskKeys} mode="drawdown" axisGutter={68}
       selected={day} onSelect={setIndex} label="策略回撤，共享净值时间轴" /></div>
     <label className="backtest-slider">执行日<input type="range" min={0} max={series.length - 1} value={day}
       aria-valuetext={point.date} onChange={(event) => setIndex(Number(event.target.value))} /></label>
@@ -124,7 +118,7 @@ function Positions({id, series}) {
   </div>
     {point && <p className="form-hint">信号日 {point.signal} · 总敞口 {pct(point.gross_exposure)} · {integer(point.selected_assets)} 只</p>}
     {current?.error ? <p className="error" role="alert">{current.error}</p> : current?.rows?.length ?
-      <DataTable label="模拟持仓权重" headers={["证券代码", "方向", "开仓权重"]}
+      <DataTable label="模拟持仓权重" numeric={[2]} headers={["证券代码", "方向", "开仓权重"]}
         rows={[...current.rows].sort((a, b) => Math.abs(b.weight) - Math.abs(a.weight))
           .map(({ticker, weight}) => [ticker, weight < 0 ? "空头" : "多头", pct(weight)])} /> :
       <p className="empty" role="status">{!day ? "暂无持仓数据。" : current ? "该交易日未持仓。" : "正在读取持仓账本…"}</p>}
@@ -136,13 +130,13 @@ function Ledger({series}) {
   const records = [...series].reverse();
   const limit = 24;
   return <article className="panel backtest-panel">
-    <div className="panel-head"><div><h2>逐日交易账本</h2><p>显示模拟成交额、换手和扣费收益。账本粒度为交易日。</p></div>
-      <div className="backtest-actions"><button type="button" className="button secondary" disabled={!page}
-        onClick={() => setPage(page - 1)}>上一页</button><button type="button" className="button secondary"
-        disabled={(page + 1) * limit >= records.length} onClick={() => setPage(page + 1)}>下一页</button></div></div>
-    {records.length > 0 && <DataTable label="逐日交易账本" headers={["执行日", "信号日", "持仓数", "成交额 / NAV", "换手", "费用 / NAV", "净收益"]}
+    <div className="panel-head"><div><h2>逐日交易账本</h2><p>显示模拟成交额、换手和扣费收益。账本粒度为交易日。</p></div></div>
+    {records.length > 0 ? <DataTable label="逐日交易账本" numeric={[2, 3, 4, 5, 6]}
+      headers={["执行日", "信号日", "持仓数", "成交额 / NAV", "换手", "费用 / NAV", "净收益"]}
       rows={records.slice(page * limit, (page + 1) * limit).map((row) => [row.date, row.signal, integer(row.selected_assets),
-        pct(row.traded_notional), pct(row.turnover), pct(row.transaction_cost), signedPct(row.net)])} />}
+        pct(row.traded_notional), pct(row.turnover), pct(row.transaction_cost), signedPct(row.net)])} /> :
+      <PageState title="暂无逐日交易记录" description="可在策略快照查看本次运行的配置与数据来源。" />}
+    <Pagination page={page} count={Math.ceil(records.length / limit)} onChange={setPage} label="交易账本分页" />
   </article>;
 }
 
@@ -216,8 +210,8 @@ export default function BacktestReport({id, result, edit}) {
       </details>
     </article>
     <Metrics aria-label="核心绩效" items={[
-      ["累计净收益", signedPct(metrics.cumulative_return), "扣除综合交易费", "good"],
-      ["年化净收益", signedPct(metrics.annualized_return), "252 个交易日年化", "good"],
+      ["累计净收益", signedPct(metrics.cumulative_return), "扣除综合交易费", metrics.cumulative_return < 0 ? "risk" : "good"],
+      ["年化净收益", signedPct(metrics.annualized_return), "252 个交易日年化", metrics.annualized_return < 0 ? "risk" : "good"],
       ["夏普比率", format(metrics.sharpe), `年化无风险利率 ${pct(result.frozen?.annual_risk_free_rate)}`],
       ["最大回撤", pct(metrics.max_drawdown), "计入期初净值"],
     ]} />
@@ -225,16 +219,16 @@ export default function BacktestReport({id, result, edit}) {
       <div><dt>年化波动率</dt><dd>{pct(metrics.annualized_volatility)}</dd></div>
       <div><dt>卡玛比率</dt><dd>{format(metrics.max_drawdown < 0 ? metrics.annualized_return / Math.abs(metrics.max_drawdown) : null)}</dd></div>
       <div><dt>双倍费率复算</dt><dd>{signedPct(result.stress_return)}</dd></div>
-      <div><dt>较等权参考</dt><dd>{Number.isFinite(metrics.excess_cumulative_return) ? delta(metrics.excess_cumulative_return) + " pp" : "—"}</dd></div>
+      <div><dt>较等权参考</dt><dd>{pp(metrics.excess_cumulative_return)}</dd></div>
       <div><dt>持仓日正收益率</dt><dd>{pct(result.profitable_invested_days)}</dd></div>
     </dl>
-    <div className="backtest-tabs segmented" role="group" aria-label="回测报告视图">{tabs.map(([key, title]) =>
-      <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{title}</button>)}</div>
+    <ViewTabs items={tabs} selected={tab} onChange={setTab} label="回测报告视图">
     {tab === "performance" && <><SyncedChart series={series} /><MonthlyReturns series={series} /></>}
     {tab === "risk" && <Risk result={result} />}
     {tab === "positions" && <Positions id={id} series={series} />}
     {tab === "ledger" && <Ledger series={series} />}
     {tab === "costs" && <Costs result={result} />}
     {tab === "snapshot" && <Snapshot id={id} result={result} />}
+    </ViewTabs>
   </div>;
 }

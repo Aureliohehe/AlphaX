@@ -51,7 +51,7 @@ export function useExecutionHistory(jobs, active = true) {
 }
 
 export function ExecutionTable({jobs, label = "运行记录"}) {
-  return <Table label={label} headers={["任务", "状态", "耗时", "启动时间", "查看"]}
+  return <Table label={label} numeric={[2]} className="execution-table" headers={["任务", "状态", "耗时", "启动时间", "查看"]}
     rows={jobs.map((job) => [jobName(job), <RunState job={job} />, jobDuration(job), jobTime(job.started),
       <div className="row-actions">
         <a className="text-link" href={`#runs?job=${encodeURIComponent(job.id)}`} aria-label={`查看 ${jobName(job)} 日志`}>日志</a>

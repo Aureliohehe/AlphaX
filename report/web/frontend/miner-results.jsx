@@ -1,6 +1,6 @@
-import {useEffect, useState} from "react";
+import {useEffect, useRef, useState} from "react";
 import Chart from "./chart";
-import {format, integer, pct, request} from "./shared";
+import {format, integer, PageState, Pagination, pct, request, SortButton} from "./shared";
 
 const labels = {strict: "严格准入", research: "研究候选", unadmitted: "未通过", unknown: "暂无评估"};
 const reasons = {
@@ -106,6 +106,10 @@ export default function MinerResults({id, onLibrary}) {
   const [horizon, setHorizon] = useState("1");
   const [order, setOrder] = useState({key: "grade", desc: false});
   const [expanded, setExpanded] = useState("");
+  const [page, setPage] = useState(0);
+  const trigger = useRef(null);
+  const details = useRef(null);
+  const pageSize = 24;
   useEffect(() => {
     const controller = new AbortController();
     request(`/api/miner-result?id=${encodeURIComponent(id)}`, {signal: controller.signal})
@@ -121,8 +125,23 @@ export default function MinerResults({id, onLibrary}) {
     const compare = typeof left === "string" ? left.localeCompare(right) : left - right;
     return (order.desc ? -compare : compare) || a.id.localeCompare(b.id);
   });
+  const pageCount = Math.max(1, Math.ceil(factors.length / pageSize));
+  const currentPage = Math.min(page, pageCount - 1);
+  const visible = factors.slice(currentPage * pageSize, (currentPage + 1) * pageSize);
+  const activeFactor = visible.find(({id}) => id === expanded);
   function sort(key) {
     setOrder((current) => ({key, desc: current.key === key ? !current.desc : key !== "id" && key !== "grade"}));
+    setPage(0);
+    setExpanded("");
+  }
+  function openFactor(event, factor) {
+    if (expanded === factor.id) {
+      setExpanded("");
+      return;
+    }
+    trigger.current = event.currentTarget;
+    setExpanded(factor.id);
+    requestAnimationFrame(() => details.current?.focus());
   }
 
   return <article className="panel miner-panel miner-results" id="miner-results">
@@ -133,8 +152,8 @@ export default function MinerResults({id, onLibrary}) {
         {count.strict > 0 && <a className="button primary" href={`#backtest?library=${encodeURIComponent(state.library)}`}>进入策略回测</a>}
       </div>}
     </div>
-    {error && <p className="error" role="alert">{error}</p>}
-    {!state && !error && <p className="empty" role="status">正在读取候选因子…</p>}
+    {error && <PageState kind="error" title="无法读取候选因子" description={error} />}
+    {!state && !error && <PageState kind="loading" title="正在读取候选因子…" />}
     {state && <>
       <dl className="miner-result-summary">
         <div><dt>已评估</dt><dd>{integer(all.length)}</dd></div>
@@ -145,28 +164,37 @@ export default function MinerResults({id, onLibrary}) {
       <div className="miner-result-toolbar">
         <div className="segmented" role="group" aria-label="预测周期">{["1", "5"].map((key) =>
           <button key={key} type="button" aria-pressed={horizon === key} onClick={() => setHorizon(key)}>{key} 日</button>)}</div>
-        <label>筛选结果 <select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">全部候选</option>
+        <label>筛选结果 <select value={filter} onChange={(event) => {
+          setFilter(event.target.value);setPage(0);setExpanded("");
+        }}><option value="all">全部候选</option>
           {grades.map((grade) => <option key={grade} value={grade}>{labels[grade]}</option>)}</select></label>
       </div>
       {factors.length ? <div className="table-wrap" tabIndex={0} role="region" aria-label="因子评估结果"><table>
-        <thead><tr>{columns.map(([key, label]) => <th key={key} scope="col" aria-sort={order.key === key ? order.desc ? "descending" : "ascending" : undefined}>
-          <button type="button" className="miner-sort" onClick={() => sort(key)}>{label}
-            {order.key === key && <span aria-hidden="true">{order.desc ? "↓" : "↑"}</span>}</button>
-        </th>)}</tr></thead>
-        <tbody>{factors.map((factor) => {
+        <thead><tr>{columns.map(([key, label], column) => {
+          const direction = order.key === key ? order.desc ? "descending" : "ascending" : undefined;
+          return <th key={key} scope="col" data-numeric={column > 0 && column < 5 || undefined} aria-sort={direction}>
+            <SortButton order={direction} onClick={() => sort(key)}>{label}</SortButton>
+          </th>;
+        })}</tr></thead>
+        <tbody>{visible.map((factor) => {
           const metric = factor.metrics[horizon] ?? {};
           return <tr key={factor.id}>
             <th scope="row"><button type="button" className="miner-factor-button" aria-expanded={expanded === factor.id}
               aria-controls={expanded === factor.id ? "miner-current-factor" : undefined}
-              onClick={() => setExpanded(expanded === factor.id ? "" : factor.id)}>{factor.id}</button></th>
-            <td>{format(metric.mean_daily_rank_ic, 4)}</td><td>{format(metric.icir, 3)}</td>
-            <td>{format(metric.rank_icir, 3)}</td><td>{pct(metric.coverage)}</td>
-            <td><span className="run-state" data-state={factor.grade === "strict" ? "passed" : factor.grade === "unadmitted" ? "failed" : undefined}>{labels[factor.grade]}</span></td>
+              onClick={(event) => openFactor(event, factor)}>{factor.id}</button></th>
+            <td data-numeric>{format(metric.mean_daily_rank_ic, 4)}</td><td data-numeric>{format(metric.icir, 3)}</td>
+            <td data-numeric>{format(metric.rank_icir, 3)}</td><td data-numeric>{pct(metric.coverage)}</td>
+            <td><span className="run-state" data-state={factor.grade === "strict" ? "passed" : factor.grade === "unadmitted" ? "risk" : undefined}>{labels[factor.grade]}</span></td>
           </tr>;
         })}</tbody>
-      </table></div> : <p className="empty">{all.length ? "当前筛选条件下没有候选因子。" : "本次任务没有可评估的候选因子。"}</p>}
-      {factors.some(({id}) => id === expanded) && <div id="miner-current-factor"><FactorDetails key={expanded + horizon}
-        factor={factors.find(({id}) => id === expanded)} peers={all.filter(({id}) => id !== expanded).map(({id}) => id)} id={id} horizon={horizon} /></div>}
+      </table></div> : <PageState title={all.length ? "当前筛选条件下没有候选因子" : "本次任务没有可评估的候选因子"}
+        description={all.length ? "切换筛选结果可以查看同批的其他候选。" : "可展开研究的执行过程检查候选生成和归档情况。"} />}
+      <Pagination page={currentPage} count={pageCount} onChange={(next) => {setPage(next);setExpanded("");}} label="挖掘候选分页" />
+      {activeFactor && <section id="miner-current-factor" ref={details} tabIndex={-1} aria-label={`候选详情 · ${activeFactor.id}`}>
+        <button type="button" className="button secondary" onClick={() => {setExpanded("");trigger.current?.focus();}}>返回候选列表</button>
+        <FactorDetails key={expanded + horizon} factor={activeFactor}
+          peers={all.filter(({id}) => id !== expanded).map(({id}) => id)} id={id} horizon={horizon} />
+      </section>}
       <p className="form-hint">严格准入的因子已保存到本次因子库。策略表现需要另行验证。</p>
     </>}
   </article>;

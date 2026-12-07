@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import {paths, recipes} from "./recipes";
-import {conditions, format, integer, jobStatus, postJson, statusNames} from "./shared";
+import {conditions, format, integer, jobStatus, PageHeading, PageState, postJson, statusNames} from "./shared";
 import {Console, CopyButton, ExecutionTable, jobDuration, jobName, jobTime, RunState,
   useExecutionData, useExecutionHistory} from "./execution-ui";
 
@@ -147,6 +147,8 @@ export default function Runs({active, jobs, selected, select, refresh, busy, lau
     status: cached.status === "running" ? job.data.status : cached.status,
     cancel_requested: cached.cancel_requested || job.data.cancel_requested} : job?.data ?? cached;
   const recent = history.jobs.filter(({status}) => status !== "running").slice(0, 5);
+  const diagnostic = current?.status === "failed" && current.records?.findLast(({level, message}) =>
+    level === "ERROR" && !message.startsWith("进程退出（退出码"));
 
   async function submit(event) {
     event.preventDefault();
@@ -174,8 +176,8 @@ export default function Runs({active, jobs, selected, select, refresh, busy, lau
   }
 
   return <section id="runs" data-view>
-    <div className="page-heading"><div><h1>运行中心</h1><p>启动本地任务，监控执行进程并排查异常。</p></div>
-      <a className="button secondary" href="#history">运行记录</a></div>
+    <PageHeading title="运行中心" description="启动本地任务，监控执行进程并排查异常。">
+      <a className="button secondary" href="#history">运行记录</a></PageHeading>
     <RuntimeStrip running={running} jobError={jobError} health={health} launcherInfo={info?.data} />
     <div className="runs-grid">
       <Launcher kind={kind} setKind={(kind) => {setChoice({defaultKind, kind}); setError("");}}
@@ -194,6 +196,7 @@ export default function Runs({active, jobs, selected, select, refresh, busy, lau
           {history.jobs.map((job) => <option key={job.id} value={job.id}>{jobName(job)} · {jobTime(job.started)}</option>)}
         </select></label>}
         {current && <RunFacts job={current} now={now} confirm={confirm} setConfirm={setConfirm} stop={stop} stopping={stopRequested === current.id} />}
+        {diagnostic && <p className="note error execution-diagnostic">异常输出 · {diagnostic.message}</p>}
         {(job?.error || (stopError?.id === current?.id && stopError?.message) || current?.archive_error) &&
           <p className="error" role="alert">{job?.error || stopError?.message || current.archive_error}</p>}
         <Console key={jobId || "idle"} job={current} loading={Boolean(jobId && !job && !current)} />
@@ -205,7 +208,9 @@ export default function Runs({active, jobs, selected, select, refresh, busy, lau
       <div className="panel-head"><h2>最近运行</h2><a className="text-link" href="#history">查看全部记录</a></div>
       {history.error && <p role="status" className="error">{history.error}</p>}
       {recent.length ? <ExecutionTable jobs={recent} label="最近运行" /> :
-        <p className="empty">{history.data ? "暂无已结束的任务。" : "正在读取最近运行记录…"}</p>}
+        !history.error && <PageState kind={history.data ? "empty" : "loading"}
+          title={history.data ? "暂无已结束的任务" : "正在读取最近运行记录…"}
+          description={history.data ? "任务退出后，完整日志和运行结果将出现在这里。" : undefined} />}
     </section>
   </section>;
 }

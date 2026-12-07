@@ -116,12 +116,17 @@ class Settings:
     def public(self):
         with self.lock:
             return {"values": dict(self.values), "has_key": bool(self.api_key or self.environment_key()),
+                    "has_session_key": bool(self.api_key),
                     "has_langgraph": find_spec("langgraph") is not None}
 
     def environment_key(self):
         return os.getenv("ALPHAX_LLM_API_KEY" if self.values["api_base"] else "DEEPSEEK_API_KEY")
 
     def save(self, payload):
+        if payload == {"api_key": ""}:
+            with self.lock:
+                self.api_key = None
+            return self.public()
         values = valid_settings(payload.get("values"))
         key = payload.get("api_key")
         if key is not None and (not isinstance(key, str) or len(key) > 4096 or any(c.isspace() for c in key)):
@@ -154,7 +159,7 @@ def local_path(value):
     return (ROOT / Path(value).expanduser()).resolve()
 
 
-def data_status(settings):
+def data_status(settings, include_metadata=False):
     status = {}
     for name in ("panel", "calendar", "library_root"):
         value = settings[name]
@@ -164,6 +169,21 @@ def data_status(settings):
         except (OSError, RuntimeError, ValueError):
             available = False
         status[name] = {"path": value, "available": available}
+        if not available or not include_metadata:
+            continue
+        try:
+            stat = path.stat()
+            status[name]["modified"] = stat.st_mtime
+            if name != "library_root":
+                status[name]["bytes"] = stat.st_size
+            if name == "calendar" and stat.st_size <= 2 * 1024 * 1024:
+                with path.open(encoding="utf-8-sig", newline="") as stream:
+                    sessions = {date.fromisoformat(row["date"]) for row in csv.DictReader(stream)}
+                if sessions:
+                    status[name]["coverage"] = {"start": min(sessions).isoformat(), "end": max(sessions).isoformat(),
+                                                "sessions": len(sessions)}
+        except (OSError, UnicodeError, ValueError, KeyError, TypeError, csv.Error):
+            continue
     return status
 
 

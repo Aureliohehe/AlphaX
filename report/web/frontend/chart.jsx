@@ -8,7 +8,7 @@ const seriesStyles = {
   benchmark: ["--chart-reference", [3, 4]],
 };
 
-export default function Chart({points, keys, selected, backtest = false, onSelect, label, id, mode = "nav", logScale = false}) {
+export default function Chart({points, keys, selected, backtest = false, onSelect, label, id, mode = "nav", logScale = false, axisGutter = 0}) {
   const canvas = useRef(null);
   const plot = useRef(null);
   const redraw = useRef(null);
@@ -35,22 +35,28 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
         }
         return palette.get(token);
       }
-      const left = mode === "excess" ? 66 : 55;
-      const top = 15;
-      const right = width - 12;
-      const bottom = height - 28;
       const last = points.length - 1;
-      const x = (index) => left + (backtest ? (index + 1) / points.length : index / Math.max(1, last)) * (right - left);
       const transform = logScale ? Math.log : (value) => value;
       const inverse = logScale ? Math.exp : (value) => value;
+      const isDrawable = (value) => Number.isFinite(value) && (!logScale || value > 0);
       let min = backtest ? 0.995 : mode === "nav" ? Infinity : 0;
       let max = backtest ? 1.005 : mode === "nav" ? -Infinity : 0;
+      let hasData = false;
       for (const point of points) {
         for (const key of keys) {
+          if (!isDrawable(point[key])) continue;
+          hasData = true;
           const value = transform(point[key]);
           min = Math.min(min, value);
           max = Math.max(max, value);
         }
+      }
+      if (!hasData) {
+        plot.current = null;
+        context.fillStyle = color("--muted");
+        context.font = `${style.fontSize} ${style.getPropertyValue("--font-sans")}`;
+        context.fillText("此范围无有效数据", 12, 28);
+        return;
       }
       if (!backtest && mode === "nav" && !logScale) {
         min = Math.floor(min * 20) / 20;
@@ -60,22 +66,28 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
         min -= mode === "nav" ? .025 : .01;
         max += mode === "drawdown" ? 0 : mode === "nav" ? .025 : .01;
       }
+      const tickLabel = (value) => mode === "nav" || mode === "ic" ? format(value, 3) :
+        `${format(value * 100, 1)}${mode === "excess" ? " pp" : "%"}`;
+      context.font = `${style.fontSize} ${style.getPropertyValue("--font-mono")}`;
+      const left = Math.max(axisGutter, Math.ceil(Math.max(context.measureText(tickLabel(inverse(min))).width,
+        context.measureText(tickLabel(inverse(max))).width)) + 14);
+      const top = 15, right = width - 12, bottom = height - 28;
+      if (right <= left || bottom <= top) { plot.current = null; return; }
+      const x = (index) => left + (backtest ? (index + 1) / points.length : index / Math.max(1, last)) * (right - left);
       const y = (value) => bottom - (transform(value) - min) / (max - min) * (bottom - top);
       plot.current = {left, width: right - left, offset: backtest ? 1 : 0};
 
-      context.font = `12px ${style.getPropertyValue("--font-mono")}`;
       context.fillStyle = color("--muted");
-      context.strokeStyle = color("--line");
       context.textAlign = "right";
       for (let tick = 0; tick <= 4; tick++) {
         const value = inverse(min + (max - min) * tick / 4);
         const ordinate = y(value);
+        context.strokeStyle = color("--chart-grid");
         context.beginPath();
         context.moveTo(left, ordinate);
         context.lineTo(right, ordinate);
         context.stroke();
-        const label = mode === "nav" || mode === "ic" ? format(value, 3) : `${format(value * 100, 1)}${mode === "excess" ? " pp" : "%"}`;
-        context.fillText(label, left - 7, ordinate + 4);
+        context.fillText(tickLabel(value), left - 7, ordinate + 4);
       }
       const tickCount = Math.min(points.length, backtest ? 2 : width < 400 ? 3 : 5);
       for (let tick = 0; tick < tickCount; tick++) {
@@ -91,9 +103,22 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
         context.lineWidth = key === "standard" || key === "nav" ? 2 : 1.5;
         context.setLineDash(dash);
         context.beginPath();
-        if (backtest) context.moveTo(left, y(1));
-        points.forEach((point, index) => context.lineTo(x(index), y(point[key])));
+        let contiguous = backtest;
+        if (contiguous) context.moveTo(left, y(1));
+        points.forEach((point, index) => {
+          const value = point[key];
+          if (!isDrawable(value)) { contiguous = false; return; }
+          if (contiguous) context.lineTo(x(index), y(value));
+          else context.moveTo(x(index), y(value));
+          contiguous = true;
+        });
         context.stroke();
+        if (last === 0 && isDrawable(points[0][key])) {
+          context.fillStyle = color(token);
+          context.beginPath();
+          context.arc(x(0), y(points[0][key]), 2, 0, 2 * Math.PI);
+          context.fill();
+        }
       }
 
       if (selected == null) return;
@@ -105,13 +130,16 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
         context.beginPath();
         context.moveTo(x(index), top);
         context.lineTo(x(index), bottom);
-        const primary = y(points[index][keys[0]]);
-        context.moveTo(left, primary);
-        context.lineTo(right, primary);
+        if (isDrawable(points[index][keys[0]])) {
+          const primary = y(points[index][keys[0]]);
+          context.moveTo(left, primary);
+          context.lineTo(right, primary);
+        }
         context.stroke();
         context.setLineDash([]);
       }
       for (const key of keys) {
+        if (!isDrawable(points[index][key])) continue;
         context.fillStyle = color(seriesStyles[key][0]);
         context.beginPath();
         context.arc(x(index), y(points[index][key]), 3, 0, 2 * Math.PI);
@@ -119,7 +147,7 @@ export default function Chart({points, keys, selected, backtest = false, onSelec
       }
     };
     redraw.current();
-  }, [points, keys, selected, backtest, mode, logScale]);
+  }, [points, keys, selected, backtest, mode, logScale, axisGutter]);
 
   useLayoutEffect(() => {
     const draw = () => redraw.current();

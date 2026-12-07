@@ -1,4 +1,4 @@
-import {useLayoutEffect, useRef} from "react";
+import {useId, useLayoutEffect, useRef} from "react";
 
 export const pages = {
   overview: "研究总览", miner: "因子挖掘", factors: "因子库", backtest: "策略回测",
@@ -14,15 +14,30 @@ export const statusNames = {running: "运行中", stopping: "正在停止", pass
 export const jobStatus = (job) => job.status === "running" && job.cancel_requested ? "stopping" : job.status;
 export const grades = {strict: "通过筛选", research: "研究候选", unadmitted: "未通过筛选", unknown: "暂无评估"};
 
-export const format = (value, digits = 2) => Number.isFinite(value) ? value.toFixed(digits) : "—";
+export function format(value, digits = 2) {
+  if (!Number.isFinite(value)) return "—";
+  const rounded = value.toFixed(digits);
+  return Number(rounded) === 0 ? rounded.replace(/^-/, "") : rounded;
+}
 export const pct = (value) => Number.isFinite(value) ? format(value * 100) + "%" : "—";
 export const integer = (value) => Number.isFinite(value) ? value.toLocaleString("zh-CN") : "—";
-export const delta = (value) => Number.isFinite(value) ? (value >= 0 ? "+" : "") + format(value * 100) : "—";
+export function delta(value) {
+  const scaled = format(value * 100);
+  return Number(scaled) > 0 ? "+" + scaled : scaled;
+}
+export const signedPct = (value) => Number.isFinite(value) ? delta(value) + "%" : "—";
+export const pp = (value) => Number.isFinite(value) ? delta(value) + " pp" : "—";
 
 export async function request(path, options) {
   const response = await fetch(path, options);
-  const payload = await response.json();
-  if (!response.ok) throw new Error(payload.error ?? "本地服务请求失败。");
+  let payload;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    if (error.name === "AbortError") throw error;
+    throw new Error("本地服务返回了无法读取的响应。");
+  }
+  if (!response.ok) throw new Error(payload?.error ?? "本地服务请求失败。");
   return payload;
 }
 
@@ -35,23 +50,76 @@ export function postJson(path, payload, options) {
   });
 }
 
+export function PageHeading({title, description, children}) {
+  return <header className="page-heading"><div><h1>{title}</h1>{description && <p>{description}</p>}</div>
+    {children && <div className="page-actions">{children}</div>}</header>;
+}
+
+export function PageState({title, description, kind = "empty", children}) {
+  return <div className="page-state" data-kind={kind} role={kind === "error" ? "alert" : "status"}>
+    <strong>{title}</strong>{description && <p>{description}</p>}
+    {children && <div className="state-actions">{children}</div>}
+  </div>;
+}
+
 export function Missing() {
-  return <p className="empty">本机暂无这项实验的结果。</p>;
+  return <PageState title="暂无实验归档" description="有可读的本地实验产物后，这里会显示结果。" />;
 }
 
 export function Source({directory}) {
   return <p className="technical">本地产物 <code>{directory}</code></p>;
 }
 
-export function Table({headers, rows, label = headers.join("、")}) {
+export function SortButton({children, order, onClick}) {
+  return <button type="button" className="table-sort" onClick={onClick}>{children}
+    <span aria-hidden="true">{order === "descending" ? "↓" : order === "ascending" ? "↑" : "↕"}</span>
+  </button>;
+}
+
+export function Pagination({page, count, onChange, label}) {
+  if (count <= 1) return null;
+  return <nav className="pagination" aria-label={label}>
+    <button type="button" className="button secondary" disabled={page === 0} onClick={() => onChange(page - 1)}>上一页</button>
+    <span>第 {page + 1} / {count} 页</span>
+    <button type="button" className="button secondary" disabled={page + 1 === count} onClick={() => onChange(page + 1)}>下一页</button>
+  </nav>;
+}
+
+export function ViewTabs({items, selected, onChange, label, children}) {
+  const base = useId();
+  const triggers = useRef([]);
+  return <>
+    <div className="segmented view-tabs" role="tablist" aria-label={label}>
+      {items.map(([id, name], index) => <button key={id} ref={(node) => {triggers.current[index] = node;}} type="button"
+        role="tab" id={base + id} aria-selected={selected === id} aria-controls={base + "panel"}
+        tabIndex={selected === id ? 0 : -1} onClick={() => onChange(id)}
+        onKeyDown={(event) => {
+          const moves = {ArrowLeft: (index + items.length - 1) % items.length, ArrowRight: (index + 1) % items.length,
+            Home: 0, End: items.length - 1};
+          if (!Object.hasOwn(moves, event.key)) return;
+          event.preventDefault();
+          const next = moves[event.key];
+          onChange(items[next][0]);
+          triggers.current[next].focus();
+        }}>{name}</button>)}
+    </div>
+    <div className="view-tab-panel" id={base + "panel"} role="tabpanel" tabIndex={0} aria-labelledby={base + selected}>{children}</div>
+  </>;
+}
+
+export function Table({headers, rows, label = headers.join("、"), numeric = [], className = "", firstHeading = true, sort, onSort, rowKeys}) {
   return (
-    <div className="table-wrap" tabIndex={0} role="region" aria-label={label}>
+    <div className={`table-wrap ${className}`} tabIndex={0} role="region" aria-label={label}>
       <table>
-        <thead><tr>{headers.map((header) => <th key={header} scope="col">{header}</th>)}</tr></thead>
+        <thead><tr>{headers.map((header, column) => {
+          const order = sort?.column === column ? sort.order : undefined;
+          return <th key={column} data-numeric={numeric.includes(column) || undefined} aria-sort={order} scope="col">
+            {onSort?.[column] ? <SortButton order={order} onClick={onSort[column]}>{header}</SortButton> : header}</th>;
+        })}</tr></thead>
         <tbody>{rows.map(([name, ...cells], index) => (
-          <tr key={index}>
-            <th scope="row">{name}</th>
-            {cells.map((cell, column) => <td key={headers[column + 1]}>{cell}</td>)}
+          <tr key={rowKeys?.[index] ?? index}>
+            {firstHeading ? <th scope="row">{name}</th> : <td>{name}</td>}
+            {cells.map((cell, column) => <td key={column} data-numeric={numeric.includes(column + 1) || undefined}>{cell}</td>)}
           </tr>
         ))}</tbody>
       </table>
@@ -65,7 +133,7 @@ export function Metrics({items, ...props}) {
       {items.map(([label, value, hint, tone]) => (
         <article className="metric" key={label}>
           <span className="metric-label">{label}</span>
-          <strong className={value.startsWith("-") || value === "—" ? undefined : tone}>{value}</strong>
+          <strong className={value === "—" ? undefined : tone}>{value}</strong>
           {hint && <small>{hint}</small>}
         </article>
       ))}

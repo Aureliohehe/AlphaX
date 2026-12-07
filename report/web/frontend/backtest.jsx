@@ -1,6 +1,6 @@
 import {useEffect, useState} from "react";
 import BacktestReport from "./backtest-report";
-import {format, grades, jobStatus, LibraryOptions, Log, pct, request, ResearchStages, statusNames, Table} from "./shared";
+import {format, grades, jobStatus, LibraryOptions, Log, PageHeading, PageState, pct, request, ResearchStages, statusNames, Table} from "./shared";
 
 const stages = [
   ["prepare", "校验配置与数据", "检查候选、显式标签日期、交易日历及研究计划。"],
@@ -260,25 +260,28 @@ export default function Backtest({active, jobs, jobError, launch, busy, settings
     !source ? "请先选择因子库。" : !chosen.length ? "请勾选至少一个候选因子。" : !datesOk ? "请修正回测时间区间。" :
     !configsOk ? "请检查敞口、多空头寸数及配置是否重复。" : "");
   return <section id="backtest" data-view>
-    <div className="page-heading"><div><h1>策略回测</h1><p>冻结候选组合与交易配置，检查策略的留出期表现。</p></div>
-      <div className="backtest-actions"><button className="button secondary" type="button" aria-expanded={historyOpen}
+    <PageHeading title="策略回测" description="冻结候选组合与交易配置，检查策略的留出期表现。">
+      <button className="button secondary" type="button" aria-expanded={historyOpen}
         aria-controls="backtest-history" onClick={() => setHistoryOpen(!historyOpen)}>历史回测记录</button>
         {requestedRun && <a className="button secondary" href="#backtest">新建回测</a>}
         {!requestedRun && latest && <a className="button secondary" href={`#backtest?run=${latest.id}`}>查看运行中任务</a>}
-      </div>
-    </div>
+    </PageHeading>
     <article id="backtest-history" className="panel backtest-panel" hidden={!historyOpen}>
       <h2>历史回测记录</h2>
-      {history?.error && <p className="error" role="alert">{history.error}</p>}
-      {historyRows.length > 0 ? <Table headers={["策略名称", "运行时间", "累计净收益", "状态"]} rows={historyRows.map((entry) => [
+      {historyRows.length > 0 ? <Table numeric={[2]} headers={["策略名称", "运行时间", "累计净收益", "状态"]} rows={historyRows.map((entry) => [
         <a className="text-link" href={`#backtest?run=${entry.id}`} onClick={() => setHistoryOpen(false)}>{entry.name ?? entry.id}</a>,
         entry.started ? new Date(entry.started * 1000).toLocaleString("zh-CN", {hour12: false}) : "—",
         pct(entry.return), <span className="run-state" data-state={entry.status}>{labels[entry.status]}</span>,
-      ])} /> : <p className="empty" role="status">{history ? "暂无回测记录。" : "正在读取回测记录…"}</p>}
+      ])} /> : <PageState kind={history?.error ? "error" : history ? "empty" : "loading"}
+        title={history?.error ? "无法读取回测记录" : history ? "暂无回测记录" : "正在读取回测记录…"}
+        description={history?.error || (history ? "完成一次策略回测后，可从此处打开绩效报告。" : undefined)} />}
     </article>
     {requestedRun && job?.status === "passed" && report?.data && <BacktestReport key={requestedRun} id={requestedRun} result={report.data} edit={edit} />}
     {requestedRun && !report?.data && <RunView job={job} study={saved} error={record?.error || report?.error || jobError} edit={edit} />}
-    {!requestedRun && <form id="backtest-form" className="research-form" onSubmit={submit}>
+    {!requestedRun && <form id="backtest-form" className="research-form" onSubmit={submit} onInvalidCapture={(event) => {
+      const details = event.target.closest("details");
+      if (details) details.open = true;
+    }}>
       <div className="backtest-split">
         <div className="backtest-stack">
           <FactorPicker catalog={catalog} catalogLoading={catalogLoading} library={library} source={source} mode={mode}
@@ -301,8 +304,8 @@ export default function Backtest({active, jobs, jobError, launch, busy, settings
         </div>
       </div>
       <div className="panel backtest-panel backtest-submit">
-        <div><p role="status">{unavailable || `将冻结 ${chosen.length} 个候选因子`}</p>{error && <p className="form-error" role="alert">{error}</p>}</div>
-        <button className="button primary" disabled={Boolean(unavailable)}>开始策略回测</button>
+        <div><p id="backtest-start-status" role="status">{unavailable || `将冻结 ${chosen.length} 个候选因子`}</p>{error && <p className="form-error" role="alert">{error}</p>}</div>
+        <button className="button primary" disabled={Boolean(unavailable)} aria-describedby="backtest-start-status">开始策略回测</button>
       </div>
     </form>}
   </section>;

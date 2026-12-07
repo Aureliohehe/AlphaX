@@ -2,7 +2,7 @@ import {useMemo, useState} from "react";
 import Chart, {Sparkline} from "./chart";
 import {BestPair, holdoutTrials} from "./dashboard";
 import {useBacktestIds} from "./resources";
-import {conditions, delta, format, pct, statusNames} from "./shared";
+import {conditions, format, jobStatus, PageHeading, PageState, pct, pp, signedPct, statusNames} from "./shared";
 
 const empty = [];
 const modes = {nav: "净值", drawdown: "回撤", excess: "超额收益"};
@@ -54,9 +54,9 @@ function OverviewChart({series}) {
   const [pointer, setPointer] = useState(null);
   const [log, setLog] = useState(false);
   const [hidden, setHidden] = useState({});
-  const available = mode === "excess" ? strategyKeys.filter((key) => key !== "stress" || series.hasStressBenchmark) :
-    Object.keys(seriesNames);
-  const keys = available.filter((key) => !hidden[mode]?.includes(key));
+  const available = useMemo(() => mode === "excess" ? strategyKeys.filter((key) => key !== "stress" || series.hasStressBenchmark) :
+    Object.keys(seriesNames), [mode, series.hasStressBenchmark]);
+  const keys = useMemo(() => available.filter((key) => !hidden[mode]?.includes(key)), [available, hidden, mode]);
   const data = series[mode];
   const first = data[0]?.date, last = data.at(-1)?.date;
   const years = useMemo(() => [...new Set(data.map(({date}) => date.slice(0, 4)))], [data]);
@@ -67,7 +67,7 @@ function OverviewChart({series}) {
   }, [custom, data, range]);
   const point = points[pointer ?? points.length - 1];
   const values = (key) => mode === "drawdown" ? pct(point[key]) : mode === "excess" ?
-    delta(point[key]) + " pp" : format(point[key], 3);
+    pp(point[key]) : format(point[key], 3);
   const canLog = points.length > 0 && points.every((row) => keys.every((key) => row[key] > 0));
   const isLog = mode === "nav" && log && canLog;
 
@@ -108,7 +108,12 @@ function OverviewChart({series}) {
             {[["all", "全部"], ["recent", "近 63 日"], ...years.map((year) => [year, year])].map(([id, name]) =>
               <button type="button" key={id} aria-pressed={!custom && range === id} onClick={() => changeRange(id)}>{name}</button>)}
           </div>
-          <details className="chart-range">
+          <details className="chart-range" onKeyDown={(event) => {
+            if (event.key !== "Escape" || !event.currentTarget.open) return;
+            event.preventDefault();
+            event.currentTarget.open = false;
+            event.currentTarget.querySelector("summary").focus();
+          }}>
             <summary className="chart-control" aria-label="自定义时间范围">日期{custom ? " · 自定义" : ""}</summary>
             <div className="chart-range-fields">
               <label>起始日期<input type="date" min={first} max={last} value={custom?.start ?? points[0]?.date ?? first}
@@ -136,7 +141,10 @@ function OverviewChart({series}) {
     <div className="chart-body">
       {point ? <Chart id="nav-chart" points={points} keys={keys} selected={pointer} onSelect={setPointer} mode={mode}
         logScale={isLog} label={`${modes[mode]}图表，使用方向键或 Home 和 End 查看交易日`} /> :
-        <p className="empty">{data.length ? "该时段暂无交易数据。" : "本机暂无这次模拟的收益数据。"}</p>}
+        <PageState title={data.length ? "所选区间内没有交易日" : "缺少逐日收益数据"}
+          description={data.length ? "可重置日期范围，查看完整净值历史。" : "需要本地冻结检验产物中的逐日收益文件。"}>
+          {data.length > 0 && <button className="button secondary" type="button" onClick={() => changeRange("all")}>重置范围</button>}
+        </PageState>}
       {point && pointer !== null && <div className="chart-hint" data-side={pointer > (points.length - 1) / 2 ? "left" : "right"} aria-hidden="true">
         <time dateTime={point.date}>{point.date}</time>
         {keys.map((key) => <div key={key}><span>{seriesNames[key]}</span><strong>{values(key)}</strong></div>)}
@@ -179,7 +187,7 @@ function ResearchWorkflow({jobs, onLibrary}) {
     <div className="panel-head"><h2>研究工作流</h2><a className="text-link" href="#workflow">查看研究工作流</a></div>
     {href ? <div className="workflow-recent">
       <div><p className="workflow-context">最近研究</p><h3>{latest ? conditions[latest.kind] : "策略回测"}</h3>
-        <span className="run-state" data-state={latest?.status ?? "passed"}>{latest ? statusNames[latest.status] : "已完成"}</span></div>
+        <span className="run-state" data-state={latest ? jobStatus(latest) : "passed"}>{latest ? statusNames[jobStatus(latest)] : "已完成"}</span></div>
       <a className="button primary" href={href} onClick={() => { if (href === "#factors") onLibrary(latest.library); }}>{action}</a>
     </div> : <>
       <p className="workflow-context">从可检验的假设出发。例如，低波动率股票是否带来更好的风险调整后收益？</p>
@@ -194,42 +202,45 @@ function ResearchWorkflow({jobs, onLibrary}) {
   </article>;
 }
 
-export default function Overview({data, jobs, onLibrary}) {
-  const [standard, stress] = holdoutTrials(data.holdout);
-  const raw = data.holdout?.series ?? empty;
+export default function Overview({data, error, reload, jobs, onLibrary}) {
+  const [standard, stress] = holdoutTrials(data?.holdout);
+  const raw = data?.holdout?.series ?? empty;
   const series = useMemo(() => deriveSeries(raw), [raw]);
   const date = standard?.start && standard?.end ? `${standard.start.slice(0, 4)}–${standard.end.slice(0, 4)}` : "—";
-  const signed = (value) => Number.isFinite(value) ? delta(value) + "%" : "—";
   const baseline = (trial) => Number.isFinite(trial?.matched_excess_cumulative_pp) ?
-    `较匹配指数 ${delta(trial.matched_excess_cumulative_pp / 100)} pp` : "匹配指数暂无数据";
-  const breached = Number.isFinite(standard?.max_drawdown) && standard.max_drawdown <= -.08;
+    `较匹配指数 ${pp(trial.matched_excess_cumulative_pp / 100)}` : "匹配指数暂无数据";
+  const limit = data?.holdout?.cost_impact?.drawdown_limit ?? .08;
+  const breached = Number.isFinite(standard?.max_drawdown) && standard.max_drawdown <= -limit;
 
   return <section id="overview" data-view>
-    <div className="page-heading overview-heading">
-      <div><h1>研究总览</h1><p>沪深 300 四因子策略 · 冻结检验结果</p></div>
+    <PageHeading title="研究总览" description="沪深 300 四因子策略 · 冻结检验结果">
+      {breached && <span className="run-state" data-state="risk">回撤阈值未通过</span>}
       {standard && <div className="period-label"><time dateTime={standard.start}>{standard.start}</time><span>—</span>
         <time dateTime={standard.end}>{standard.end}</time></div>}
-    </div>
-    <div className="cards overview-cards" aria-label="冻结四因子关键指标">
-      <MetricCard label="累计净收益" value={signed(standard?.cumulative_return)} date={date} comparison={baseline(standard)}
+    </PageHeading>
+    {!data ? <PageState kind={error ? "error" : "loading"} title={error ? "无法读取研究归档" : "正在读取研究归档…"} description={error}>
+      {error && <button className="button secondary" type="button" onClick={reload}>重试</button>}
+    </PageState> : <>
+    {standard ? <div className="cards overview-cards" aria-label="冻结四因子关键指标">
+      <MetricCard label="累计净收益" value={signedPct(standard?.cumulative_return)} date={date} comparison={baseline(standard)}
         detail="标准交易成本下，从期初到期末的累计净收益。匹配指数使用同一仓位路径与费用。" values={raw.map((row) => row.standard)} tone={standard?.cumulative_return >= 0 ? "good" : "risk"} />
-      <MetricCard label="双倍成本净收益" value={signed(stress?.cumulative_return)} date={date} comparison={baseline(stress)}
+      <MetricCard label="双倍成本净收益" value={signedPct(stress?.cumulative_return)} date={date} comparison={baseline(stress)}
         detail="佣金与滑点加倍后重新执行的累计净收益，卖出税费沿用原口径。" values={raw.map((row) => row.stress)} tone={stress?.cumulative_return >= 0 ? "good" : "risk"} />
       <MetricCard label="夏普比率" value={format(standard?.sharpe)} date={date} comparison="无风险利率 0%"
         detail="标准成本下的超额日均收益除以日收益样本标准差，再按 252 个交易日年化。趋势从第 20 个交易日起计算。"
         values={series.sharpe} tone="neutral" />
       <MetricCard label="最大回撤" value={pct(standard?.max_drawdown)} date={date}
-        comparison={breached ? "触及 8% 策略准入上限" : "标准交易成本"} detail="净值相对历史峰值的最大跌幅，期初净值计入峰值。"
+        comparison={breached ? `触及 ${format(limit * 100, 0)}% 策略准入上限` : "标准交易成本"} detail="净值相对历史峰值的最大跌幅，期初净值计入峰值。"
         values={series.drawdown.map((row) => row.standard)} tone={breached ? "risk" : "neutral"} />
-    </div>
+    </div> : <PageState title="暂无冻结策略指标" description="本机缺少可读取的两档成本检验归档。" />}
     <div className="overview-grid">
       <OverviewChart series={series} />
       <article className="panel best-panel">
         <h2>因子增量实验</h2>
         <div id="best"><BestPair pair={data.paired} /></div>
-        <a className="button secondary full" href="#results">查看完整实验对照</a>
+        {data.paired && <a className="button secondary full" href="#results?experiment=increment">查看完整实验对照</a>}
       </article>
-    </div>
+    </div></>}
     <ResearchWorkflow jobs={jobs} onLibrary={onLibrary} />
   </section>;
 }

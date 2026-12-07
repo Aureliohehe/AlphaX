@@ -44,10 +44,21 @@ function Icon({name}) {
     strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]} /></svg>;
 }
 
-function Sidebar({page, collapsed, setCollapsed, running, connected}) {
+function Sidebar({page, collapsed, setCollapsed, running, connection}) {
   const [closed, setClosed] = useState({});
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileToggle = useRef(null);
+  const [narrow, setNarrow] = useState(() => matchMedia("(max-width: 44rem)").matches);
 
+  useEffect(() => {
+    const viewport = matchMedia("(max-width: 44rem)");
+    function update() {
+      setNarrow(viewport.matches);
+      setMobileOpen(false);
+    }
+    viewport.addEventListener("change", update);
+    return () => viewport.removeEventListener("change", update);
+  }, []);
   useEffect(() => {
     setMobileOpen(false);
     const group = navigation.find(([, links]) => links.includes(page))?.[0];
@@ -55,20 +66,25 @@ function Sidebar({page, collapsed, setCollapsed, running, connected}) {
   }, [page]);
 
   return (
-    <aside className="sidebar" data-mobile-open={mobileOpen}>
+    <aside className="sidebar" data-mobile-open={mobileOpen} onKeyDown={(event) => {
+      if (event.key === "Escape" && mobileOpen) {
+        setMobileOpen(false);
+        mobileToggle.current.focus();
+      }
+    }}>
       <div className="sidebar-header">
         <a className="brand" href="#overview" aria-label="AlphaX 研究总览">
           <span className="brand-icon" aria-hidden="true">α</span>
           <span className="brand-text">Alpha<span className="brand-x">X</span><small>量化研究工作台</small></span>
         </a>
         <button className="icon-button rail-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-          title={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="layout" /></button>
-        <button className="icon-button mobile-nav-toggle" type="button" aria-label="工作台导航" aria-expanded={mobileOpen}
+          title={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-controls="workbench-nav" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="layout" /></button>
+        <button className="icon-button mobile-nav-toggle" ref={mobileToggle} type="button" aria-label="工作台导航" aria-expanded={mobileOpen}
           aria-controls="workbench-nav" onClick={() => setMobileOpen(!mobileOpen)}><Icon name="layout" /></button>
       </div>
       <nav id="workbench-nav" aria-label="工作台导航">
         {navigation.map(([group, links], index) => {
-          const isOpen = collapsed || !closed[group];
+          const isOpen = collapsed && !narrow || !closed[group];
           const groupId = `nav-group-${index}`;
           return <div className="nav-group" key={group}>
             <button className="nav-caption" type="button" aria-expanded={isOpen} aria-controls={groupId}
@@ -84,7 +100,8 @@ function Sidebar({page, collapsed, setCollapsed, running, connected}) {
           </div>;
         })}
       </nav>
-      <div className="sidebar-footer" data-connected={connected}><span aria-hidden="true" /><div>{connected ? "本地工作区" : "连接本地服务"}</div></div>
+      <div className="sidebar-footer" data-connection={connection} title={connection === "ready" ? "本地工作区已连接" : "本地服务连接待确认"}>
+        <span aria-hidden="true" /><div>{connection === "ready" ? "本地工作区" : connection === "error" ? "服务连接中断" : "正在连接服务"}</div></div>
     </aside>
   );
 }
@@ -92,6 +109,7 @@ function Sidebar({page, collapsed, setCollapsed, running, connected}) {
 function useJobs(page) {
   const [jobs, setJobs] = useState([]);
   const [jobError, setJobError] = useState("");
+  const [jobsReady, setJobsReady] = useState(false);
   const [posting, setPosting] = useState(false);
   const [selected, setSelected] = useState({});
   const pending = useRef(null);
@@ -100,6 +118,7 @@ function useJobs(page) {
     if (pending.current) return pending.current;
     pending.current = request("/api/jobs").then((result) => {
       setJobs(result);
+      setJobsReady(true);
       setJobError("");
     }).catch((error) => setJobError(error.message)).finally(() => { pending.current = null; });
     return pending.current;
@@ -131,18 +150,17 @@ function useJobs(page) {
       setPosting(false);
     }
   }
-  return {jobs, jobError, selected, select, launch, busy, refresh};
+  return {jobs, jobError, jobsReady, selected, select, launch, busy, refresh};
 }
 
 function App() {
   const [{page, query}, setRoute] = useState(readRoute);
-  const [dashboard, setDashboard] = useState({});
-  const [dashboardLoaded, setDashboardLoaded] = useState(false);
-  const [connectionError, setConnectionError] = useState(false);
+  const [dashboard, setDashboard] = useState(null);
+  const [dashboardError, setDashboardError] = useState("");
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState("");
   const [catalog, setCatalog] = useState([]);
-  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(true);
   const [catalogError, setCatalogError] = useState("");
   const [factorSource, setFactorSource] = useState(null);
   const factorLibrary = page === "factors" ? query.get("library") : null;
@@ -152,7 +170,8 @@ function App() {
   const heading = useRef(null);
   const jobState = useJobs(page);
   const running = jobState.jobs.filter(({status}) => status === "running").length;
-  const connected = !connectionError && !jobState.jobError;
+  const connection = jobState.jobError ? "error" : jobState.jobsReady ? "ready" : "pending";
+  const [group, destinations] = navigation.find(([, links]) => links.includes(page));
   const [collapsed, setCollapsed] = useState(() => {
     try { return localStorage.getItem("alphax-nav-collapsed") === "true"; } catch { return false; }
   });
@@ -170,26 +189,34 @@ function App() {
   useEffect(() => {
     function navigate() {
       setRoute(readRoute());
-      window.scrollTo(0, 0);
-      heading.current.focus({preventScroll: true});
     }
     window.addEventListener("hashchange", navigate);
-    request("/api/dashboard").then((data) => {
-      setDashboard(data);
-      setDashboardLoaded(true);
-    }).catch(() => setConnectionError(true));
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
-  useEffect(() => { document.title = "AlphaX · " + pages[page]; }, [page]);
+  const loadDashboard = useCallback(() => {
+    setDashboardError("");
+    request("/api/dashboard").then((data) => {
+      setDashboard(data);
+    }).catch((error) => setDashboardError(error.message));
+  }, []);
+  useEffect(loadDashboard, [loadDashboard]);
+  useLayoutEffect(() => {
+    document.title = "AlphaX · " + pages[page];
+    heading.current.focus({preventScroll: true});
+    window.scrollTo(0, 0);
+  }, [page]);
 
-  useEffect(() => {
-    if (settings || settingsRequest.current || !["settings", "miner", "backtest"].includes(page)) return;
+  const loadSettings = useCallback(() => {
+    if (settingsRequest.current) return;
+    setSettingsError("");
     settingsRequest.current = request("/api/settings").then((value) => {
       setSettings(value);
-      setSettingsError("");
     }).catch((error) => setSettingsError(error.message))
       .finally(() => { settingsRequest.current = null; });
-  }, [page, settings]);
+  }, []);
+  useEffect(() => {
+    if (!settings && ["settings", "miner", "backtest"].includes(page)) loadSettings();
+  }, [page, settings, loadSettings]);
 
   const loadFactors = useCallback(() => {
     if (catalogRequest.current) return catalogRequest.current;
@@ -222,32 +249,36 @@ function App() {
   return (
     <div className="app" data-page={page} data-nav-collapsed={collapsed} data-compact={compact}>
       <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); heading.current.focus(); }}>跳到主内容</a>
-      <Sidebar page={page} collapsed={collapsed} setCollapsed={setCollapsed} running={running} connected={connected} />
+      <Sidebar page={page} collapsed={collapsed} setCollapsed={setCollapsed} running={running} connection={connection} />
       <main aria-label={pages[page]}>
         <header className="topbar">
-          <span className="breadcrumb">{navigation.find(([, links]) => links.includes(page))[0]} <span className="breadcrumb-divider">/</span> <strong id="breadcrumb">{pages[page]}</strong></span>
+          <nav className="breadcrumb" aria-label="当前位置">
+            {page === destinations[0] ? <span>{group}</span> : <a href={`#${destinations[0]}`}>{group}</a>}
+            <span className="breadcrumb-divider" aria-hidden="true">/</span>
+            <strong id="breadcrumb" aria-current="page">{pages[page]}</strong>
+          </nav>
           <div className="topbar-actions">
             <a className="task-indicator" href="#runs" data-running={running > 0}><i aria-hidden="true" />
-              <span role="status">{running ? `${running} 项运行中` : "任务空闲"}</span></a>
+              <span role="status">{connection === "error" ? "执行状态不可用" : connection === "pending" ? "读取执行状态…" :
+                running ? `${running} 项运行中` : "任务空闲"}</span></a>
             <button className="button secondary density-toggle" type="button" aria-pressed={compact}
               onClick={() => setCompact(!compact)}>紧凑</button>
-            <label className="theme-picker"><span>主题</span><select value={theme} onChange={(event) => setTheme(event.target.value)}>
+            <label className="theme-picker"><span>主题</span><select aria-label="界面主题" value={theme} onChange={(event) => setTheme(event.target.value)}>
               <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
             </select></label>
           </div>
         </header>
-        {connectionError && <div className="notification" role="status">无法读取本地实验数据。请确认 AlphaX 服务正在运行。</div>}
         <div className="content" id="main-content" tabIndex={-1} ref={heading}>
-          <div hidden={page !== "overview"}><Overview data={dashboard} jobs={jobState.jobs}
+          <div hidden={page !== "overview"}><Overview data={dashboard} error={dashboardError} reload={loadDashboard} jobs={jobState.jobs}
             onLibrary={(id) => setFactorSource({id})} /></div>
           {page === "workflow" && <Workflow jobs={jobState.jobs} jobError={jobState.jobError} requestedStudy={query.get("study")} />}
-          <div hidden={page !== "results"}><Results data={dashboardLoaded ? dashboard : null}
-            experiment={query.get("experiment")} connectionError={connectionError} /></div>
+          <div hidden={page !== "results"}><Results data={dashboard} error={dashboardError} reload={loadDashboard}
+            experiment={query.get("experiment")} /></div>
           <div hidden={page !== "runs"}><Runs {...jobState} active={page === "runs"} requestedJob={page === "runs" ? query.get("job") : null}
             defaultKind={page === "runs" && ["preflight", "smoke"].includes(query.get("kind")) ? query.get("kind") : "demo"} /></div>
           {page === "history" && <RunHistory {...jobState} />}
           {page === "data" && <DataResources />}
-          <div hidden={page !== "settings"}><Settings settings={settings} error={settingsError} onSave={setSettings}
+          <div hidden={page !== "settings"}><Settings settings={settings} error={settingsError} retry={loadSettings} onSave={setSettings}
             showData={page === "settings" && query.get("section") === "data"} /></div>
           <div hidden={page !== "miner"}><Miner {...jobState} active={page === "miner"}
             requestedJob={page === "miner" ? query.get("run") : null} settings={settings} settingsError={settingsError}
