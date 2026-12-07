@@ -119,8 +119,11 @@ svg { display: block; }
 .sidebar {
   position: sticky;
   top: 0;
+  align-self: start;
+  isolation: isolate;
   height: 100dvh;
   overflow-y: auto;
+  overflow-x: hidden;
   display: flex;
   flex-direction: column;
   padding: var(--space-4) var(--space-3);
@@ -136,6 +139,9 @@ svg { display: block; }
 .nav-caption .icon { width: .75rem; height: .75rem; }
 .nav-caption[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 .sidebar nav { display: grid; gap: var(--space-3); }
+.sidebar :is(.sidebar-header, nav, .sidebar-footer) { flex: none; }
+.nav-group { min-width: 0; }
+.nav-group > div:not([hidden]) { display: grid; grid-auto-rows: max-content; }
 .sidebar nav a {
   display: flex;
   align-items: center;
@@ -574,4 +580,88 @@ select, input:not([type="radio"], [type="range"]), textarea { min-width: 0; max-
   .backtest-config-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .backtest-secondary-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .backtest-submit { bottom: 0; }
+}
+
+/* Experiment analysis */
+.experiment-library { margin-bottom: var(--space-4); }
+.experiment-library > label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); font-size: var(--text-sm); color: var(--muted); }
+.experiment-library input { flex: 0 1 19rem; max-width: 100%; }
+.experiment-options, .experiment-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); }
+.experiment-options { margin-top: var(--space-3); }
+.experiment-options a { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; min-width: 0; gap: var(--space-2); padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.experiment-options a:hover { background: var(--hover); }
+.experiment-options a[aria-current] { border-color: var(--accent); box-shadow: inset 3px 0 var(--accent); }
+.experiment-options small, .experiment-metrics small { display: block; color: var(--subtle); }
+.experiment-summary, .experiment-chart, .experiment-detail { min-width: 0; }
+.experiment-summary { border-block-start: 2px solid var(--accent); }
+.experiment-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: var(--space-4) 0; border-block: 1px solid var(--line); }
+.experiment-metrics > div { min-width: 0; padding: var(--space-3); }
+.experiment-metrics > div + div { border-inline-start: 1px solid var(--line); }
+.experiment-metrics dt, .experiment-metrics small { font-size: var(--text-xs); }
+.experiment-metrics dd { margin: var(--space-1) 0; font: var(--weight-bold) clamp(1.1rem, 2.25vw, 1.7rem)/1.25 var(--font-mono); letter-spacing: var(--tracking-tight); }
+#results [data-tone="good"] { color: var(--green); }
+#results [data-tone="risk"] { color: var(--warning); }
+.experiment-conclusion { padding: var(--space-2) var(--space-3); background: var(--soft); border-inline-start: 3px solid currentColor; }
+.experiment-conclusion[data-tone="risk"] { background: var(--warning-surface); }
+.experiment-conclusion p { margin-top: var(--space-1); font-size: var(--text-sm); }
+.experiment-detail h3, .experiment-chart h3 { margin: 0; font-size: var(--text-section); font-weight: var(--weight-medium); line-height: var(--leading-tight); }
+.experiment-chart { margin: 0 0 var(--space-4); --chart-label-width: 6.125rem; --chart-value-width: 4.5rem; }
+.experiment-chart figcaption p { margin-top: var(--space-1); font-size: var(--text-xs); }
+.experiment-bar-scale { position: relative; margin: var(--space-3) calc(var(--chart-value-width) + var(--space-2)) 0 calc(var(--chart-label-width) + var(--space-2)); height: 1.2rem; color: var(--subtle); font: var(--text-xs)/1.2 var(--font-mono); }
+.experiment-bar-scale span { position: absolute; translate: -50%; }
+.experiment-bar-group + .experiment-bar-group { margin-top: var(--space-3); padding-top: var(--space-2); border-top: 1px solid var(--line); }
+.experiment-bar-group > strong { display: block; margin-bottom: var(--space-1); font-size: var(--text-xs); color: var(--muted); }
+.experiment-bar-row { display: grid; grid-template-columns: var(--chart-label-width) minmax(0, 1fr) var(--chart-value-width); align-items: center; gap: var(--space-2); min-height: 1.75rem; font-size: var(--text-xs); }
+.experiment-bar-row b, .experiment-risk-row b { text-align: end; font-family: var(--font-mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.experiment-bar-track, .experiment-risk-track { position: relative; height: .85rem; background: var(--soft); }
+.experiment-bar-track::after, .experiment-risk-track::after { content: ""; position: absolute; inset-block: -.2rem; left: var(--zero, var(--threshold)); border-inline-start: 1px solid var(--line-strong); }
+.experiment-bar-track i, .experiment-risk-track i { position: absolute; inset-block: 0; background: currentColor; }
+.experiment-bar-track i[data-shade="baseline"] { color: var(--chart-reference); }
+.experiment-bar-track i[data-shade="experiment"] { color: var(--accent); }
+.experiment-bar-track i[data-shade="good"] { color: var(--green); }
+.experiment-bar-track i[data-shade="risk"] { color: var(--warning); }
+.experiment-detail p { font-size: var(--text-sm); }
+.experiment-detail .table-wrap { margin-top: var(--space-3); }
+.experiment-table table { min-width: max-content; border-collapse: separate; border-spacing: 0; }
+.experiment-table :is(td, thead tr:nth-child(2) th) { text-align: end; }
+.experiment-table td { font-family: var(--font-mono); }
+.experiment-table [scope="colgroup"] { text-align: center; }
+.experiment-table [scope="colgroup"] + th, .experiment-table thead tr:nth-child(2) th:nth-child(4), .experiment-table tbody td:nth-child(5) { border-inline-start: 1px solid var(--line); }
+.experiment-table :is([rowspan], [scope="row"]) { position: sticky; left: 0; z-index: 1; }
+.experiment-table [scope="row"] { background: var(--surface); }
+.experiment-table tbody tr:hover :is(th, td) { background: var(--hover); }
+.experiment-detail mark { background: var(--selected); color: var(--accent); padding: .1em .3em; }
+.experiment-inputs { padding-inline-start: var(--space-4); color: var(--muted); }
+.experiment-inputs small { display: block; overflow-wrap: anywhere; }
+.experiment-risk { display: grid; gap: var(--space-3); margin-top: var(--space-4); }
+.experiment-risk-row { display: grid; grid-template-columns: 4.5rem minmax(1rem, 1fr) 3.5rem max-content; align-items: center; gap: var(--space-2); font-size: var(--text-xs); }
+.experiment-risk-track::after { border-inline-start: 2px solid var(--ink); }
+.experiment-cost-line { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-5); }
+.experiment-cost-line b { color: var(--ink); font: var(--weight-bold) var(--text-section)/1.3 var(--font-mono); }
+
+@media (max-width: 62rem) {
+  .experiment-charts { grid-template-columns: minmax(0, 1fr); gap: 0; }
+}
+@media (max-width: 44rem) {
+  .experiment-options { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .experiment-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .experiment-metrics > div:nth-child(3) { border-inline-start: 0; }
+  .experiment-metrics > div:nth-child(n+3) { border-top: 1px solid var(--line); }
+}
+@media (max-width: 26rem) {
+  .experiment-chart { --chart-label-width: 5.5rem; }
+  .experiment-risk-row { grid-template-columns: 4rem minmax(0, 1fr) max-content; }
+  .experiment-risk-row .run-state { grid-column: 2 / -1; justify-self: end; }
+}
+@media print {
+  body:has(.app[data-page="results"]) { color-scheme: light; print-color-adjust: exact; }
+  .app[data-page="results"] { display: block; }
+  .app[data-page="results"] :is(.sidebar, .topbar, .experiment-library, .experiment-print) { display: none; }
+  .app[data-page="results"] .content { padding: 0; }
+  #results :is(.experiment-summary, .experiment-chart, tr) { break-inside: avoid; }
+  #results .experiment-charts { display: block; }
+  #results .table-wrap { overflow: visible; }
+  #results table { min-width: 0; white-space: normal; }
+  #results :is(th, td) { padding-inline: var(--space-1); }
+  #results .experiment-table :is([rowspan], [scope="row"]) { position: static; }
 }

@@ -2,6 +2,7 @@
 import argparse
 import csv
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -69,12 +70,54 @@ def read_series():
         return None
 
 
+def metric_delta(before, after):
+    if all(isinstance(value, (int, float)) and math.isfinite(value) for value in (before, after)):
+        return after - before
+    return None
+
+
+def comparison_metrics(variant):
+    core = variant["results"]["core"]["costs"]
+    augmented = variant["results"]["augmented"]["costs"]
+    years = sorted({year for costs in (core, augmented) for trial in costs.values()
+                    for year in trial.get("calendar_year_returns", {})})
+    fields = [("cumulative_return", "累计净收益"), ("max_drawdown", "最大回撤")]
+    fields.extend((year, f"{year} 年净收益") for year in years)
+    rows = []
+    for key, label in fields:
+        costs = {}
+        for cost in ("1", "2"):
+            values = [trial.get(key) if key in trial else trial.get("calendar_year_returns", {}).get(key)
+                      for trial in (core.get(cost, {}), augmented.get(cost, {}))]
+            costs[cost] = {"baseline": values[0], "experiment": values[1], "delta": metric_delta(*values)}
+        rows.append({"key": key, "label": label, "costs": costs})
+    return rows
+
+
+def holdout_cost_impact(trials):
+    by_cost = {trial.get("cost_multiplier"): trial for trial in trials}
+    standard, stress = by_cost.get(1, {}), by_cost.get(2, {})
+    before, after = (trial.get("cumulative_return") for trial in (standard, stress))
+    loss = metric_delta(after, before)
+    # The formal screening rule requires maximum drawdown > -0.08.
+    limit = 0.08
+    drawdown = {}
+    for cost, trial in ((1, standard), (2, stress)):
+        value = metric_delta(trial.get("max_drawdown"), 0)
+        drawdown[cost] = {"magnitude": value, "excess": max(0, value - limit) if value is not None else None}
+    return {"return_loss": loss, "retention": after / before if loss is not None and before > 0 else None,
+            "drawdown_worsening": metric_delta(stress.get("max_drawdown"), standard.get("max_drawdown")),
+            "drawdown_limit": limit, "drawdown": drawdown}
+
+
 def dashboard():
     summary = read_json("holdout", "summary.json")
     status = read_json("holdout", "status.json")
     holds = None
     if summary and status and status.get("status") == "completed_research_holdout":
-        holds = {"trials": summary.get("trials", []), "series": read_series(),
+        trials = summary.get("trials", [])
+        holds = {"trials": trials, "series": read_series(), "cost_impact": holdout_cost_impact(trials),
+                 "completed_at": status.get("completed_at"), "strategy": summary.get("selected_variant"),
                  "admitted": summary.get("formal_strategy_admitted"), "source": SOURCES["holdout"]}
     paired = read_json("paired", "replay_summary.json")
     paired_result = None
@@ -82,8 +125,16 @@ def dashboard():
         rows = paired.get("rounds", {}).get("feedback", {}).get("variants", [])
         best = next((row for row in rows if row.get("id") == "low_vol60_tsmean_120"), None)
         if best:
+            followup = read_json("followup", "decision.json")
+            if followup and followup.get("candidate") == best["id"]:
+                frozen = (read_json("followup", "summary.json") or {}).get("results", {})
+                followup = {**followup, "source": SOURCES["followup"],
+                            "training": {name: frozen.get(name, {}).get("training") for name in ("core", "augmented")}}
+            else:
+                followup = None
             paired_result = {"window": paired["window"], "training": paired["training_window"],
-                             "variant": best, "followup": read_json("followup", "decision.json"),
+                             "variant": best, "followup": followup, "comparison": comparison_metrics(best),
+                             "configurations": paired.get("configurations"), "inputs": paired.get("inputs", []),
                              "source": SOURCES["paired"]}
     search = read_json("search", "analysis.json")
     mechanism = read_json("mechanism", "frequency_counts.json")

@@ -137,6 +137,7 @@ function useJobs(page) {
 function App() {
   const [{page, query}, setRoute] = useState(readRoute);
   const [dashboard, setDashboard] = useState({});
+  const [dashboardLoaded, setDashboardLoaded] = useState(false);
   const [connectionError, setConnectionError] = useState(false);
   const [settings, setSettings] = useState(null);
   const [settingsError, setSettingsError] = useState("");
@@ -171,7 +172,10 @@ function App() {
       heading.current.focus({preventScroll: true});
     }
     window.addEventListener("hashchange", navigate);
-    request("/api/dashboard").then(setDashboard).catch(() => setConnectionError(true));
+    request("/api/dashboard").then((data) => {
+      setDashboard(data);
+      setDashboardLoaded(true);
+    }).catch(() => setConnectionError(true));
     return () => window.removeEventListener("hashchange", navigate);
   }, []);
   useEffect(() => { document.title = "AlphaX · " + pages[page]; }, [page]);
@@ -214,7 +218,7 @@ function App() {
   }, [theme]);
 
   return (
-    <div className="app" data-nav-collapsed={collapsed} data-compact={compact}>
+    <div className="app" data-page={page} data-nav-collapsed={collapsed} data-compact={compact}>
       <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); heading.current.focus(); }}>跳到主内容</a>
       <Sidebar page={page} collapsed={collapsed} setCollapsed={setCollapsed} running={running} connected={connected} />
       <main aria-label={pages[page]}>
@@ -235,7 +239,8 @@ function App() {
           <div hidden={page !== "overview"}><Overview data={dashboard} jobs={jobState.jobs}
             onLibrary={(id) => setFactorSource({id})} /></div>
           <div hidden={page !== "workflow"}><Workflow data={dashboard} /></div>
-          <div hidden={page !== "results"}><Results data={dashboard} /></div>
+          <div hidden={page !== "results"}><Results data={dashboardLoaded ? dashboard : null}
+            experiment={query.get("experiment")} connectionError={connectionError} /></div>
           <div hidden={page !== "runs"}><Runs {...jobState} requestedJob={page === "runs" ? query.get("job") : null}
             defaultKind={page === "runs" && query.get("kind") === "preflight" ? "preflight" : "demo"} /></div>
           {page === "history" && <RunHistory {...jobState} />}
