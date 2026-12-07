@@ -16,6 +16,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 import research
+import backtest_lab
 
 
 WEB = Path(__file__).resolve().parent
@@ -54,13 +55,14 @@ def read_series():
         files = [read_returns(directory / f"cost{cost}_returns.csv") for cost in (1, 2)]
         if [row["date"] for row in files[0]] != [row["date"] for row in files[1]]:
             return None
-        matched = 1.0
+        matched = stress_matched = 1.0
         points = []
         for standard, stress in zip(*files):
             matched *= 1 + float(standard["matched_index_net_return"])
+            stress_matched *= 1 + float(stress["matched_index_net_return"])
             points.append({
                 "date": standard["date"], "standard": float(standard["nav"]),
-                "stress": float(stress["nav"]), "benchmark": matched,
+                "stress": float(stress["nav"]), "benchmark": matched, "stressBenchmark": stress_matched,
             })
         return points
     except (OSError, ValueError, KeyError):
@@ -91,16 +93,9 @@ def dashboard():
 
 
 def commands(output):
-    panel = ML / "data/processed/sp500_features_label_dates.csv.gz"
-    calendar = ML / "data/processed/sp500_xnys_xcal_4_13_3.csv"
     return {
         "demo": [SOFTWARE, str(AC / "run_offline_example.py"), "--output-dir", str(output)],
         "smoke": ["make", "test-smoke", f"PYTHON={SOFTWARE}"],
-        "preflight": [
-            SOFTWARE, str(AC / "run_pipeline.py"), "--input", str(panel), "--calendar", str(calendar),
-            "--require-explicit-label-dates", "--allow-feature-warmup-sessions", "120",
-            "--output-dir", str(output), "--dry-run",
-        ],
     }
 
 
@@ -108,6 +103,7 @@ class Jobs:
     def __init__(self):
         self.lock = threading.Lock()
         self.entries = {}
+        self.processes = {}
 
     def list(self):
         with self.lock:
@@ -115,29 +111,23 @@ class Jobs:
                        for entry in reversed(self.entries.values())]
         for entry in entries:
             if entry["kind"] == "backtest":
-                entry["progress"] = self.pipeline_progress(entry["id"])
+                entry["backtest_progress"] = backtest_lab.progress(OUTPUTS / entry["id"] / "backtest")
+                entry["progress"] = entry["backtest_progress"]["lines"]
             if entry["kind"] == "miner" and entry["status"] == "passed":
                 entry["library"] = research.library_id(OUTPUTS / entry["id"] / "miner")
         return entries
 
-    @staticmethod
-    def pipeline_progress(uid):
-        try:
-            path = OUTPUTS / uid / "backtest/events.jsonl"
-            with path.open(encoding="utf-8") as stream:
-                lines = deque(stream, maxlen=200)
-            events = []
-            for line in lines:
-                if line.endswith("\n"):
-                    event = json.loads(line)
-                    if event.get("event") in {"step_started", "step_finished"}:
-                        label = "开始" if event["event"] == "step_started" else "结束"
-                        events.append(f"{label} {event.get('name', '')}")
-                    elif event.get("event") == "trader_frozen":
-                        events.append("策略配置已冻结")
-            return events
-        except (OSError, ValueError):
-            return []
+    def cancel_miner(self, uid):
+        with self.lock:
+            entry = self.entries.get(uid)
+            if not entry or entry["kind"] != "miner" or entry["status"] != "running":
+                raise RuntimeError("这项挖掘任务已经结束或不属于当前服务。")
+            process = self.processes.get(uid)
+            if process is not None and process.poll() is not None:
+                raise RuntimeError("这项挖掘任务已经结束。")
+            entry["cancel_requested"] = True
+            if process is not None:
+                process.terminate()
 
     def start(self, kind, payload=None, settings=None):
         with self.lock:
@@ -148,6 +138,16 @@ class Jobs:
             if kind in ("miner", "backtest"):
                 values, api_key = settings.snapshot()
                 command, env, redactions = research.prepare_job(kind, payload, output, values, api_key)
+            elif kind == "preflight":
+                values = settings.public()["values"]
+                command = [SOFTWARE, str(AC / "run_pipeline.py"),
+                           "--input", str(research.local_path(values["panel"])),
+                           "--calendar", str(research.local_path(values["calendar"])),
+                           "--require-explicit-label-dates", "--allow-feature-warmup-sessions", str(values["warmup_sessions"]),
+                           "--output-dir", str(output), "--dry-run",
+                           *research.option_args(values, (*research.DATE_KEYS, "admission_sessions", "min_train_sessions",
+                                                          "maintenance_days", "cost_rate", "configs"))]
+                env, redactions = {}, []
             else:
                 command, env, redactions = commands(output)[kind], {}, []
             if len(self.entries) == 20:
@@ -158,6 +158,11 @@ class Jobs:
                 "command": shlex.join(command),
                 "output": str(output.relative_to(ROOT)) if kind in ("demo", "miner", "backtest") else None,
             }
+            if kind == "miner":
+                entry["miner_progress"] = {"phase": "prepare"}
+                entry["cancel_requested"] = False
+            if kind == "backtest":
+                entry["name"] = payload.get("name", "策略回测").strip()
             self.entries[uid] = entry
         threading.Thread(target=self.run, args=(entry, command, env, redactions), daemon=True).start()
         return uid
@@ -169,32 +174,48 @@ class Jobs:
             return line
 
         code = 1
+        uid = entry["id"]
+        mining = entry["kind"] == "miner"
         try:
             with subprocess.Popen(command, cwd=ROOT, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   env={**os.environ, **env, "PYTHONUNBUFFERED": "1",
                                        "PYTHONDONTWRITEBYTECODE": "1"},
                                   encoding="utf-8", errors="replace") as process:
+                if mining:
+                    with self.lock:
+                        self.processes[uid] = process
+                        if entry["cancel_requested"]:
+                            process.terminate()
                 for line in process.stdout:
                     with self.lock:
+                        if mining and line.startswith("ALPHAX_MINER_PROGRESS "):
+                            try:
+                                progress = json.loads(line.removeprefix("ALPHAX_MINER_PROGRESS "))
+                            except ValueError:
+                                progress = None
+                            if isinstance(progress, dict) and progress.get("phase") in ("prepare", "generate", "evaluate", "publish"):
+                                entry["miner_progress"] = progress
+                                continue
                         entry["lines"].append(redact(line).rstrip()[:2000])
                 code = process.wait()
         except OSError as error:
             with self.lock:
                 entry["lines"].append(redact(str(error)))
         finally:
-            if entry["kind"] == "miner":
-                try:
-                    status = {"status": "passed" if code == 0 else "failed", "exit_code": code}
-                    (OUTPUTS / entry["id"] / "miner-status.json").write_text(
-                        json.dumps(status), encoding="utf-8")
-                except OSError as error:
-                    code = 1
-                    with self.lock:
-                        entry["lines"].append(str(error))
             with self.lock:
-                entry.update(status="passed" if code == 0 else "failed",
-                             exit_code=code, finished=time.time())
+                state = "passed" if code == 0 else "cancelled" if entry.get("cancel_requested") else "failed"
+                entry.update(status=state, exit_code=code, finished=time.time())
+                self.processes.pop(uid, None)
+                if mining or entry["kind"] == "backtest":
+                    try:
+                        status_path = OUTPUTS / uid / (entry["kind"] + "-status.json")
+                        payload = {key: value for key, value in entry.items() if key not in ("id", "kind", "lines")}
+                        payload["lines"] = list(entry["lines"])
+                        status_path.write_text(json.dumps(payload, ensure_ascii=False), encoding="utf-8")
+                    except OSError as error:
+                        entry.update(status="failed", exit_code=1)
+                        entry["lines"].append(redact(str(error)))
 
 
 class RequestHandler(BaseHTTPRequestHandler):
@@ -243,16 +264,56 @@ class RequestHandler(BaseHTTPRequestHandler):
             return self.send_json(self.jobs.list())
         if self.path == "/api/settings":
             return self.send_json(self.settings.public())
+        if self.path == "/api/data-status":
+            return self.send_json(research.data_status(self.settings.public()["values"]))
         if self.path == "/api/factors":
             return self.send_json(research.catalog(self.settings.public()["values"]))
         if self.path == "/api/backtests":
             return self.send_json(research.completed_backtests())
+        if self.path == "/api/backtest-history":
+            return self.send_json(backtest_lab.history())
+        if self.path == "/api/miner-history":
+            return self.send_json(research.completed_miner_jobs())
         path = urlsplit(self.path)
-        if path.path == "/api/backtest":
-            uid = parse_qs(path.query).get("id", [""])[0]
+        if path.path in ("/api/miner-study", "/api/miner-result", "/api/miner-daily", "/api/miner-correlation"):
+            params = parse_qs(path.query)
+            uid = params.get("id", [""])[0]
             if re.fullmatch(r"[0-9a-f]{12}", uid):
+                root = OUTPUTS / uid
+                status = research.miner_job_archive(root)
+                if path.path == "/api/miner-study":
+                    study = research.miner_study(root)
+                    if study is not None or status is not None:
+                        return self.send_json({**(study or {}), "job": status})
+                elif status and status["status"] == "passed":
+                    try:
+                        if path.path == "/api/miner-result":
+                            return self.send_json(research.miner_result(root))
+                        candidate = params.get("candidate", [""])[0]
+                        peer = params.get("peer", [""])[0]
+                        if path.path == "/api/miner-daily" and candidate:
+                            return self.send_json(research.miner_daily(root, candidate))
+                        if path.path == "/api/miner-correlation" and candidate and peer and candidate != peer:
+                            return self.send_json(research.miner_correlation(root, candidate, peer))
+                    except (OSError, ValueError, KeyError, TypeError):
+                        return self.send_json({"error": "挖掘产物缺失或格式无效。"}, 422)
+            return self.send_json({"error": "找不到对应的挖掘记录或结果。"}, 404)
+        if path.path in ("/api/backtest", "/api/backtest-study", "/api/backtest-positions"):
+            params = parse_qs(path.query)
+            uid = params.get("id", [""])[0]
+            if re.fullmatch(r"[0-9a-f]{12}", uid):
+                root = OUTPUTS / uid
                 try:
-                    result = research.backtest_result(OUTPUTS / uid / "backtest")
+                    if path.path == "/api/backtest-study":
+                        result = backtest_lab.study(root)
+                        if result is not None:
+                            result["progress"] = backtest_lab.progress(root / "backtest")
+                    elif path.path == "/api/backtest-positions":
+                        if research.read_json(root / "backtest/status.json", {}).get("status") != "completed":
+                            return self.send_json({"error": "回测尚未完成。"}, 404)
+                        result = backtest_lab.positions(root / "backtest", params.get("signal", [""])[0])
+                    else:
+                        result = research.backtest_result(root / "backtest")
                 except (OSError, ValueError, KeyError, TypeError):
                     return self.send_json({"error": "回测产物缺失或格式无效。"}, 422)
                 if result is not None:
@@ -262,13 +323,13 @@ class RequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.send_json({"error": "仅允许本地页面发起任务。"}, 403)
-        if self.path not in ("/api/jobs", "/api/settings"):
+        if self.path not in ("/api/jobs", "/api/settings", "/api/miner-plan", "/api/miner-cancel"):
             return self.send_json({"error": "接口不存在。"}, 404)
         if self.headers.get_content_type() != "application/json":
             return self.send_json({"error": "请使用 JSON 请求。"}, 415)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= 32768:
+            if not 0 < length <= (262144 if self.path == "/api/jobs" else 32768):
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
@@ -282,8 +343,22 @@ class RequestHandler(BaseHTTPRequestHandler):
                 return self.send_json({"error": str(error)}, 400)
             except OSError:
                 return self.send_json({"error": "无法保存本地设置。"}, 500)
+        if self.path == "/api/miner-plan":
+            try:
+                return self.send_json(research.miner_plan(self.settings.public()["values"], payload.get("controls", {})))
+            except (ValueError, OSError) as error:
+                return self.send_json({"error": str(error)}, 400)
+        if self.path == "/api/miner-cancel":
+            uid = payload.get("id")
+            if not isinstance(uid, str) or not re.fullmatch(r"[0-9a-f]{12}", uid):
+                return self.send_json({"error": "任务编号无效。"}, 400)
+            try:
+                self.jobs.cancel_miner(uid)
+                return self.send_json({"cancel_requested": True})
+            except (RuntimeError, OSError) as error:
+                return self.send_json({"error": str(error)}, 409)
         kind = payload.get("kind")
-        if not isinstance(kind, str) or kind not in (*commands(OUTPUTS), "miner", "backtest"):
+        if not isinstance(kind, str) or kind not in (*commands(OUTPUTS), "preflight", "miner", "backtest"):
             return self.send_json({"error": "任务类型无效。"}, 400)
         try:
             uid = self.jobs.start(kind, payload, self.settings)

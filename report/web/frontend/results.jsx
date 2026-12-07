@@ -3,9 +3,9 @@ import {Comparison, HoldoutTable} from "./dashboard";
 export default function Results({data}) {
   return (
     <section id="results" data-view>
-      <div className="page-heading"><div><h1>实验对照</h1><p>查看同样本基线、成本压力与后续检验。</p></div></div>
-      <article className="panel section-panel"><div className="panel-head"><div><h2>周频 XGBoost 配对</h2><p>定向反馈产生的低波动平滑因子作为第五项输入</p></div></div><div id="comparison"><Comparison pair={data.paired} /></div></article>
-      <article className="panel section-panel"><div className="panel-head"><div><h2>冻结四因子留出回放</h2><p>独立组合实验 · 485 个交易日</p></div></div><div id="holdout-table"><HoldoutTable holdout={data.holdout} /></div></article>
+      <div className="page-heading"><div><h1>实验对照</h1><p>比较加入一个新指标前后的表现，以及交易成本翻倍时的结果。</p></div></div>
+      <article className="panel section-panel"><div className="panel-head"><div><h2>原方案与加入新指标后的方案</h2><p>每周运行的 XGBoost 模型加入一个描述股价波动的指标。</p></div></div><div id="comparison"><Comparison pair={data.paired} /></div></article>
+      <article className="panel section-panel"><div className="panel-head"><div><h2>四因子策略的独立检验</h2><p>使用未参与训练的 485 个交易日。</p></div></div><div id="holdout-table"><HoldoutTable holdout={data.holdout} /></div></article>
     </section>
   );
 }

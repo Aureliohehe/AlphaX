@@ -9,21 +9,84 @@ import Settings from "./settings";
 import Miner from "./miner";
 import Factors from "./factors";
 import Backtest from "./backtest";
+import {DataResources, RunHistory} from "./resources";
 
 const icons = {
   overview: "M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z",
   miner: "M2 8a6 6 0 1 1 2 4.5M2 4v4h4",
   factors: "M3 2h10v12H3zM5 5h6M5 8h6M5 11h4",
   backtest: "M2 2v12h12M4 10l3-3 3 2 4-5",
-  workflow: "M2 8a6 6 0 1 1 2 4.5M2 4v4h4",
+  workflow: "M2 2h5v4H2zM9 10h5v4H9zM4.5 6v6H9",
   results: "M2 2v12h12M5 12V8m4 4V5m4 7V3",
   runs: "M2 3h12v10H2zM4 6l2 2-2 2m4 0h3",
+  history: "M8 2a6 6 0 1 1 0 12A6 6 0 0 1 8 2Zm0 3v3l2 1.5",
+  data: "M2.5 4c0-3 11-3 11 0s-11 3-11 0Zm0 0v8c0 3 11 3 11 0V4M2.5 8c0 3 11 3 11 0",
   settings: "M8 2v2m0 8v2M2 8h2m8 0h2M4 4l1 1m6 6 1 1m0-8-1 1m-6 6-1 1M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  layout: "M2 3h12v10H2zM6 3v10",
+  chevron: "m5 6 3 3 3-3",
 };
 
-function readPage() {
-  const destination = location.hash.slice(1);
-  return Object.hasOwn(pages, destination) ? destination : "overview";
+const navigation = [
+  ["工作台", ["overview"]],
+  ["因子研究", ["miner", "factors"]],
+  ["策略验证", ["backtest", "results", "workflow"]],
+  ["任务与资源", ["runs", "history", "data"]],
+  ["系统", ["settings"]],
+];
+
+function readRoute() {
+  const [destination, query] = location.hash.slice(1).split("?", 2);
+  return {page: Object.hasOwn(pages, destination) ? destination : "overview", query: new URLSearchParams(query)};
+}
+
+function Icon({name}) {
+  return <svg className="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25"
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={icons[name]} /></svg>;
+}
+
+function Sidebar({page, collapsed, setCollapsed, running, connected}) {
+  const [closed, setClosed] = useState({});
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setMobileOpen(false);
+    const group = navigation.find(([, links]) => links.includes(page))?.[0];
+    setClosed((current) => current[group] ? {...current, [group]: false} : current);
+  }, [page]);
+
+  return (
+    <aside className="sidebar" data-mobile-open={mobileOpen}>
+      <div className="sidebar-header">
+        <a className="brand" href="#overview" aria-label="AlphaX 研究总览">
+          <span className="brand-icon" aria-hidden="true">α</span>
+          <span className="brand-text">Alpha<span className="brand-x">X</span><small>量化研究工作台</small></span>
+        </a>
+        <button className="icon-button rail-toggle" type="button" aria-label={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+          title={collapsed ? "展开侧边栏" : "折叠侧边栏"} aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}><Icon name="layout" /></button>
+        <button className="icon-button mobile-nav-toggle" type="button" aria-label="工作台导航" aria-expanded={mobileOpen}
+          aria-controls="workbench-nav" onClick={() => setMobileOpen(!mobileOpen)}><Icon name="layout" /></button>
+      </div>
+      <nav id="workbench-nav" aria-label="工作台导航">
+        {navigation.map(([group, links], index) => {
+          const isOpen = collapsed || !closed[group];
+          const groupId = `nav-group-${index}`;
+          return <div className="nav-group" key={group}>
+            <button className="nav-caption" type="button" aria-expanded={isOpen} aria-controls={groupId}
+              onClick={() => setClosed((current) => ({...current, [group]: isOpen}))}>{group}<Icon name="chevron" /></button>
+            <div id={groupId} hidden={!isOpen}>
+              {links.map((id) => <a key={id} href={"#" + id} data-page={id} title={pages[id]}
+                aria-label={id === "runs" && running ? `${pages[id]}，${running} 项运行中` : pages[id]}
+                aria-current={page === id ? "page" : undefined} onClick={() => setMobileOpen(false)}>
+                <Icon name={id} /><span className="nav-label">{pages[id]}</span>
+                {id === "runs" && running > 0 && <span className="nav-count" aria-hidden="true">{running}</span>}
+              </a>)}
+            </div>
+          </div>;
+        })}
+      </nav>
+      <div className="sidebar-footer" data-connected={connected}><span aria-hidden="true" /><div>{connected ? "本地工作区" : "连接本地服务"}</div></div>
+    </aside>
+  );
 }
 
 function useJobs(page) {
@@ -43,9 +106,8 @@ function useJobs(page) {
   }, []);
 
   useEffect(() => {
-    if (!["runs", "miner", "backtest"].includes(page)) return;
     refresh();
-    const timer = setInterval(refresh, 1100);
+    const timer = setInterval(() => { if (!document.hidden) refresh(); }, ["runs", "history", "miner", "backtest"].includes(page) ? 1100 : 3500);
     return () => clearInterval(timer);
   }, [page, refresh]);
 
@@ -63,6 +125,7 @@ function useJobs(page) {
       // If polling started before the POST completed, fetch again after it settles.
       await pending.current;
       await refresh();
+      return id;
     } finally {
       submitting.current = false;
       setPosting(false);
@@ -72,7 +135,7 @@ function useJobs(page) {
 }
 
 function App() {
-  const [page, setPage] = useState(readPage);
+  const [{page, query}, setRoute] = useState(readRoute);
   const [dashboard, setDashboard] = useState({});
   const [connectionError, setConnectionError] = useState(false);
   const [settings, setSettings] = useState(null);
@@ -83,14 +146,29 @@ function App() {
   const [factorSource, setFactorSource] = useState(null);
   const catalogRequest = useRef(null);
   const settingsRequest = useRef(null);
-  const main = useRef(null);
+  const heading = useRef(null);
   const jobState = useJobs(page);
+  const running = jobState.jobs.filter(({status}) => status === "running").length;
+  const connected = !connectionError && !jobState.jobError;
+  const [collapsed, setCollapsed] = useState(() => {
+    try { return localStorage.getItem("alphax-nav-collapsed") === "true"; } catch { return false; }
+  });
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem("alphax-compact") === "true"; } catch { return false; }
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem("alphax-nav-collapsed", String(collapsed));
+      localStorage.setItem("alphax-compact", String(compact));
+    } catch { /* Storage is optional. */ }
+  }, [collapsed, compact]);
 
   useEffect(() => {
     function navigate() {
-      setPage(readPage());
+      setRoute(readRoute());
       window.scrollTo(0, 0);
-      main.current.focus({preventScroll: true});
+      heading.current.focus({preventScroll: true});
     }
     window.addEventListener("hashchange", navigate);
     request("/api/dashboard").then(setDashboard).catch(() => setConnectionError(true));
@@ -136,46 +214,43 @@ function App() {
   }, [theme]);
 
   return (
-    <div className="app">
-      <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="AlphaX 研究总览">
-          <span className="brand-icon" aria-hidden="true">α</span>
-          <span>Alpha<span className="brand-x">X</span><small>量化研究工作台</small></span>
-        </a>
-        <nav aria-label="工作台导航">
-          <p className="nav-caption">工作区</p>
-          {Object.entries(pages).map(([id, title]) => (
-            <a key={id} href={"#" + id} data-page={id} aria-current={page === id ? "page" : undefined}>
-              <svg className="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d={icons[id]} /></svg>
-              {title}
-            </a>
-          ))}
-        </nav>
-        <div className="sidebar-footer"><span aria-hidden="true" /><div>本地工作区<small>读取本机实验产物</small></div></div>
-      </aside>
-      <main ref={main} tabIndex={-1} aria-label={pages[page]}>
+    <div className="app" data-nav-collapsed={collapsed} data-compact={compact}>
+      <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); heading.current.focus(); }}>跳到主内容</a>
+      <Sidebar page={page} collapsed={collapsed} setCollapsed={setCollapsed} running={running} connected={connected} />
+      <main aria-label={pages[page]}>
         <header className="topbar">
-          <span className="breadcrumb">工作区 <span className="breadcrumb-divider">/</span> <strong id="breadcrumb">{pages[page]}</strong></span>
+          <span className="breadcrumb">{navigation.find(([, links]) => links.includes(page))[0]} <span className="breadcrumb-divider">/</span> <strong id="breadcrumb">{pages[page]}</strong></span>
           <div className="topbar-actions">
+            <a className="task-indicator" href="#history" data-running={running > 0}><i aria-hidden="true" />
+              <span role="status">{running ? `${running} 项运行中` : "任务空闲"}</span></a>
+            <button className="button secondary density-toggle" type="button" aria-pressed={compact}
+              onClick={() => setCompact(!compact)}>紧凑</button>
             <label className="theme-picker"><span>主题</span><select value={theme} onChange={(event) => setTheme(event.target.value)}>
               <option value="system">跟随系统</option><option value="light">浅色</option><option value="dark">深色</option>
             </select></label>
-            <a className="button primary" href="#runs"><span className="play" aria-hidden="true" />运行验证</a>
           </div>
         </header>
         {connectionError && <div className="notification" role="status">无法读取本地实验数据。请确认 AlphaX 服务正在运行。</div>}
-        <div className="content">
-          <div hidden={page !== "overview"}><Overview data={dashboard} /></div>
+        <div className="content" id="main-content" tabIndex={-1} ref={heading}>
+          <div hidden={page !== "overview"}><Overview data={dashboard} jobs={jobState.jobs}
+            onLibrary={(id) => setFactorSource({id})} /></div>
           <div hidden={page !== "workflow"}><Workflow data={dashboard} /></div>
           <div hidden={page !== "results"}><Results data={dashboard} /></div>
-          <div hidden={page !== "runs"}><Runs {...jobState} /></div>
-          <div hidden={page !== "settings"}><Settings settings={settings} error={settingsError} onSave={setSettings} /></div>
-          <div hidden={page !== "miner"}><Miner {...jobState} settings={settings} settingsError={settingsError}
+          <div hidden={page !== "runs"}><Runs {...jobState} requestedJob={page === "runs" ? query.get("job") : null}
+            defaultKind={page === "runs" && query.get("kind") === "preflight" ? "preflight" : "demo"} /></div>
+          {page === "history" && <RunHistory {...jobState} />}
+          {page === "data" && <DataResources />}
+          <div hidden={page !== "settings"}><Settings settings={settings} error={settingsError} onSave={setSettings}
+            showData={page === "settings" && query.get("section") === "data"} /></div>
+          <div hidden={page !== "miner"}><Miner {...jobState} active={page === "miner"}
+            requestedJob={page === "miner" ? query.get("run") : null} settings={settings} settingsError={settingsError}
             onLibrary={(id) => setFactorSource({id})} /></div>
           <div hidden={page !== "factors"}><Factors catalog={catalog} loading={catalogLoading} error={catalogError}
             reload={loadFactors} requestedSource={factorSource} /></div>
           <div hidden={page !== "backtest"}><Backtest {...jobState} active={page === "backtest"}
-            settings={settings} catalog={catalog} catalogError={catalogError} /></div>
+            requestedRun={page === "backtest" ? query.get("run") : null}
+            requestedLibrary={page === "backtest" ? query.get("library") : null}
+            settings={settings} settingsError={settingsError} catalog={catalog} catalogLoading={catalogLoading} catalogError={catalogError} /></div>
         </div>
       </main>
     </div>

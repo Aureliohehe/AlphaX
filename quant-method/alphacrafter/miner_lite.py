@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sqlite3
 from dataclasses import asdict
@@ -123,6 +124,11 @@ def main() -> None:
     parser = build_parser(base)
     args = parser.parse_args()
     research_brief = None
+
+    def progress(phase, **counts):
+        if research_brief:
+            print("ALPHAX_MINER_PROGRESS " + json.dumps({"phase": phase, **counts}), flush=True)
+
     if args.research_brief_file:
         if not args.llm_model or args.candidate_file:
             parser.error("--research-brief-file requires LLM generation")
@@ -132,7 +138,7 @@ def main() -> None:
             parser.error(str(exc))
         if not 1 <= len(research_brief) <= 4000:
             parser.error("Research brief must contain 1–4000 characters")
-        print("正在加载特征和构建训练窗口", flush=True)
+        progress("prepare")
     if args.factor_return_model:
         if not args.candidate_file or not args.as_of:
             parser.error("--factor-return-model requires --candidate-file and --as-of")
@@ -306,7 +312,7 @@ def main() -> None:
         if research_brief:
             market_context += "\nResearcher's hypothesis brief (subject to the approved operations and data cutoff): "
             market_context += json.dumps(research_brief, ensure_ascii=False)
-            print("正在请求 Agent 提出候选因子", flush=True)
+            progress("generate")
         if args.llm_mechanism_first:
             from medium_frequency import FACTOR_SEMANTICS
 
@@ -555,11 +561,25 @@ def main() -> None:
     }
     frozen_mechanisms = {entry["candidate_id"]: entry["mechanism"]
                          for entry in llm_candidate_audit if entry["status"] == "mechanism_frozen"}
+    if research_brief:
+        daily_dir = args.output_dir / "validation_daily"
+        daily_dir.mkdir(parents=True, exist_ok=True)
+        validation = dates[dates.between(*windows["validation"])]
+        comparison_days = validation.drop_duplicates().iloc[-60:]
+        comparison_mask = dates.isin(comparison_days)
+        session_counts = dates[comparison_mask].value_counts(sort=False)
+        (daily_dir / "comparison_sessions.json").write_text(json.dumps([
+            [str(day.date()), int(count)] for day, count in session_counts.items()
+        ]), encoding="utf-8")
+    progress("evaluate", evaluated=0, total=len(candidates))
     for index, candidate in enumerate(candidates, start=1):
-        if research_brief:
-            print(f"正在评估候选 {index}/{len(candidates)}", flush=True)
         score = evaluate_candidate_score(candidate, frame, dates)
-        horizon_metrics = evaluate_horizons(dates, score, targets, horizon_masks, frame["ticker"])
+        daily = {} if research_brief else None
+        horizon_metrics = evaluate_horizons(dates, score, targets, horizon_masks, frame["ticker"], validation_daily=daily)
+        if daily is not None:
+            digest = hashlib.sha256(candidate.candidate_id.encode()).hexdigest()
+            (daily_dir / f"{digest}.json").write_text(json.dumps(daily, allow_nan=True), encoding="utf-8")
+            np.savez_compressed(daily_dir / f"{digest}.npz", values=score.loc[comparison_mask].to_numpy(dtype=float))
         train = horizon_metrics["1"]["train"]
         valid = horizon_metrics["1"]["validation"]
         backtest = horizon_metrics["1"]["backtest"]
@@ -612,7 +632,10 @@ def main() -> None:
             "backtest": backtest,
             "horizons": horizon_metrics,
         }
+        if research_brief:
+            row["gate_failures"] = {f"{split}_{horizon}d": reasons for (horizon, split), reasons in failures.items()}
         results.append(row)
+        progress("evaluate", evaluated=index, total=len(candidates))
         if accepted_flag:
             current_accepted.append(
                 {
@@ -633,6 +656,7 @@ def main() -> None:
                 }
             )
 
+    progress("publish")
     accepted, maintenance = maintain_library(
         candidates, previous_factors, current_accepted, results, as_of, args.maintenance_interval_days,
         generated_candidate_count=generated_candidate_count,

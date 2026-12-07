@@ -159,6 +159,9 @@ class SearchTests(unittest.TestCase):
         self.assertEqual([task["per_agent_count"] for task in tasks], [4, 3, 3])
 
     def test_cli_passes_only_training_rows_to_search(self):
+        from contextlib import redirect_stdout
+        import hashlib
+        import io
         from miner_lite import main
         from .test_temporal import fixture_panel
         from miner_search import run_search as real_search
@@ -175,23 +178,42 @@ class SearchTests(unittest.TestCase):
             observed.append(result[1])
             return result
         with tempfile.TemporaryDirectory() as temp:
-            source, output = Path(temp) / "input.csv", Path(temp) / "out"
+            source, output, brief = (Path(temp) / name for name in ("input.csv", "out", "brief.txt"))
+            brief.write_text("Check fixture factor stability", encoding="utf-8")
             panel.to_csv(source, index=False)
             args = ["miner", "--input", str(source), "--output-dir", str(output),
                     "--train-start", day(0), "--train-end", day(59),
                     "--validation-start", day(60), "--validation-end", day(79),
                     "--backtest-start", day(80), "--backtest-end", day(99),
                     "--llm-model", "mock", "--search-rounds", "2", "--search-budget", "2",
-                    "--search-batch-size", "1"]
+                    "--search-batch-size", "1", "--research-brief-file", str(brief)]
             candidate = Candidate("x", "feature", ("feature_x",), "fixture")
+            stdout = io.StringIO()
             with patch("sys.argv", args), patch("miner_search.run_search", side_effect=inspect), patch(
                 "langgraph_miner.generate_langgraph_candidates", return_value=[candidate]
-            ):
+            ), redirect_stdout(stdout):
                 main()
             report = json.loads((output / "search_feedback.json").read_text())
             self.assertEqual(report, observed[0])
             registry = json.loads((output / "registry.json").read_text())
             self.assertEqual(registry["selection"]["paper_min_hit_deviation"], .1)
+            progress = [json.loads(line.split(" ", 1)[1]) for line in stdout.getvalue().splitlines()
+                        if line.startswith("ALPHAX_MINER_PROGRESS ")]
+            self.assertEqual([entry["phase"] for entry in progress], ["prepare", "generate", "evaluate", "evaluate", "publish"])
+            self.assertEqual(progress[-2], {"phase": "evaluate", "evaluated": 1, "total": 1})
+            digest = hashlib.sha256(b"x").hexdigest()
+            daily = json.loads((output / "validation_daily" / f"{digest}.json").read_text())
+            scored = output / "validation_daily"
+            recorded_sessions = json.loads((scored / "comparison_sessions.json").read_text())
+            self.assertEqual((recorded_sessions[0][0], recorded_sessions[-1][0]), (day(60), day(79)))
+            with np.load(scored / f"{digest}.npz", allow_pickle=False) as scores:
+                self.assertEqual(len(scores["values"]), sum(count for _, count in recorded_sessions))
+            result, = json.loads((output / "candidate_metrics.json").read_text())
+            for horizon, points in daily.items():
+                self.assertTrue(all(day(60) <= point["date"] <= day(79) for point in points))
+                self.assertTrue(all(abs(point["top"] - point["bottom"] - point["spread"]) < 1e-12 for point in points))
+                self.assertAlmostEqual(np.mean([point["rank_ic"] for point in points]),
+                                       result["horizons"][horizon]["validation"]["mean_daily_rank_ic"])
 
 
 if __name__ == "__main__":

@@ -39,6 +39,8 @@ def evaluate_score(
     target: pd.Series,
     mask: pd.Series,
     instruments: Optional[pd.Series] = None,
+    *,
+    daily: list | None = None,
 ) -> Metric:
     """Evaluate IC plus the paper's coverage and ranking-turnover controls."""
     assets = instruments if instruments is not None else pd.Series(dates.index, index=dates.index)
@@ -56,7 +58,7 @@ def evaluate_score(
     daily_ic: List[float] = []
     daily_rank_ic: List[float] = []
     spreads: List[float] = []
-    for _, group in values.groupby("date", sort=False):
+    for day, group in values.groupby("date", sort=False):
         if len(group) < 3 or group["score"].nunique() < 2 or group["target"].nunique() < 2:
             continue
         # Pearson IC on the original values, as required by the paper.
@@ -81,9 +83,13 @@ def evaluate_score(
         daily_rank_ic.append(float(np.dot(score_rank, target_rank) / rank_denominator))
         count = max(1, len(group) // 10)
         ordered = group.sort_values("score")
-        spreads.append(
-            float(ordered["target"].iloc[-count:].mean() - ordered["target"].iloc[:count].mean())
-        )
+        top = ordered["target"].iloc[-count:].mean()
+        bottom = ordered["target"].iloc[:count].mean()
+        spreads.append(float(top - bottom))
+        if daily is not None:
+            daily.append({"date": str(pd.Timestamp(day).date()), "ic": daily_ic[-1],
+                          "rank_ic": daily_rank_ic[-1], "spread": spreads[-1],
+                          "top": float(top), "bottom": float(bottom)})
 
     # Use percentile ranks so turnover is normalized to [0, 1], matching the
     # paper's L1 rank-change definition and its threshold of 0.4.
@@ -190,11 +196,15 @@ def evaluate_horizons(
     targets: dict[int, pd.Series],
     masks: dict[int, dict[str, pd.Series]],
     instruments: pd.Series,
+    *,
+    validation_daily: dict | None = None,
 ) -> dict[str, dict[str, dict[str, float]]]:
     """Evaluate the same horizon and split layout for candidates and the baseline."""
     return {
         str(horizon): {
-            split: metric_dict(evaluate_score(dates, score, targets[horizon], masks[horizon][split], instruments))
+            split: metric_dict(evaluate_score(dates, score, targets[horizon], masks[horizon][split], instruments,
+                                              daily=validation_daily.setdefault(str(horizon), [])
+                                              if validation_daily is not None and split == "validation" else None))
             for split in ("train", "validation", "backtest")
         }
         for horizon in EVALUATION_HORIZONS

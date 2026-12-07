@@ -2,6 +2,52 @@
 
 本地 Web 工作台有 8 个页面，提供系统设置、自然语言挖掘、因子检索和基于固定候选的全周期回测。项目另有 46 个研究与数据脚本入口，其中 42 个声明了 CLI 参数。数据准备、逐阶段诊断及多数专项实验通过 CLI 完成。
 
+## 按任务选择 CLI
+
+以下命令从仓库根目录运行。先选任务，再用对应脚本的 `--help` 查看参数。
+
+| 我想做什么 | 入口 | 先准备什么 |
+| --- | --- | --- |
+| 用合成数据跑通完整流程 | `run_offline_example.py` | 一个尚不存在的 `--output-dir` |
+| 跑美股滚动研究或预检 | `run_pipeline.py` | `--input` 特征面板、`--calendar` 日历、`--output-dir`；预检加 `--dry-run` |
+| 生成或验证因子 | `miner_lite.py` | 特征面板和输出目录。默认生成模板候选；传 `--candidate-file` 验证固定候选，或传 `--llm-model` 生成模型提案 |
+| 用 XGBoost 预测候选因子的收益 | `factor_return_model.py train` / `score` | 先训练模型，再用模型目录、周频面板、固定候选 JSON 和评分截点排序 |
+| 检验新因子对周频选股的增量 | `run_medium_frequency.py` | 完成的 Miner 产物和沪深 300 本地数据；启用 `--evaluate-strategies --compare-weekly-xgboost-additions` |
+
+### 常用命令
+
+```bash
+AC=quant-method/alphacrafter
+python "$AC/run_offline_example.py" --output-dir /tmp/alphax-offline
+```
+
+已准备美股特征面板和日历时，可以先检查默认训练、验证和留出日期能否生成运行计划。
+
+```bash
+python "$AC/run_pipeline.py" --input "$PANEL" --calendar "$CALENDAR" \
+  --output-dir /tmp/alphax-pipeline --dry-run
+```
+
+用 DeepSeek 提案。将 `PANEL`、`CALENDAR` 和 `BRIEF` 设为已有文件的路径，并在环境中配置 `DEEPSEEK_API_KEY`。
+
+```bash
+python "$AC/miner_lite.py" --input "$PANEL" --calendar "$CALENDAR" \
+  --llm-model deepseek-chat --research-brief-file "$BRIEF" \
+  --llm-count 12 --output-dir /tmp/alphax-miner
+```
+
+单轮提案用 `--llm-count` 控制数量。多轮提案用 `--search-rounds`、`--search-budget` 和 `--search-batch-size` 控制轮数、总预算和每轮预算。
+
+预测固定候选的未来 24 个月年化净收益。将 `MODEL_DIR`、`WEEKLY_PANEL`、`CALENDAR` 和 `CANDIDATES` 设为对应的沪深 300 产物路径。
+
+```bash
+python "$AC/factor_return_model.py" score --model-dir "$MODEL_DIR" \
+  --panel "$WEEKLY_PANEL" --calendar "$CALENDAR" --candidate-file "$CANDIDATES" \
+  --as-of 2026-01-01 --output-dir /tmp/alphax-factor-ranking
+```
+
+`score --as-of` 是排他的日期边界。兼容入口 `miner_lite.py --factor-return-model` 的 `--as-of` 包含指定日收盘。收益评分输出 `ranked_candidates.json`。周频配对回放输出 `replay_summary.json`，可通过 `--llm-weekly-xgboost-feedback` 交给下一轮 Miner。 [收益评分与训练](quant-method/alphacrafter/README.md#xgboost-因子收益评分) · [周频配对实验](quant-method/alphacrafter/README.md#周频四因子-xgboost-对照)
+
 ## Web 页面与 HTTP 接口
 
 | 页面 | 页面上可用的能力 |

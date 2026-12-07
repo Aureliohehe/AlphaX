@@ -2,7 +2,9 @@
 
 import csv
 from datetime import date, timedelta
+import gzip
 import hashlib
+from importlib.util import find_spec
 import json
 import math
 import os
@@ -42,6 +44,9 @@ DEFAULTS = {
 }
 DATE_KEYS = ("train_start", "initial_as_of", "selection_start", "selection_end", "holdout_start", "holdout_end")
 GRADES = ("strict", "research", "unadmitted", "unknown")
+MINER_OPTIONS = ("train_start", "initial_as_of", "admission_sessions", "min_train_sessions", "agents", "candidates", "rounds")
+MINER_METRICS = ("mean_daily_ic", "mean_daily_rank_ic", "icir", "rank_icir", "coverage", "turnover",
+                 "rank_ic_hit_ratio", "mean_top_bottom_decile_spread", "rows")
 
 
 def read_json(path, fallback):
@@ -110,7 +115,8 @@ class Settings:
 
     def public(self):
         with self.lock:
-            return {"values": dict(self.values), "has_key": bool(self.api_key or self.environment_key())}
+            return {"values": dict(self.values), "has_key": bool(self.api_key or self.environment_key()),
+                    "has_langgraph": find_spec("langgraph") is not None}
 
     def environment_key(self):
         return os.getenv("ALPHAX_LLM_API_KEY" if self.values["api_base"] else "DEEPSEEK_API_KEY")
@@ -146,6 +152,19 @@ class Settings:
 
 def local_path(value):
     return (ROOT / Path(value).expanduser()).resolve()
+
+
+def data_status(settings):
+    status = {}
+    for name in ("panel", "calendar", "library_root"):
+        value = settings[name]
+        try:
+            path = local_path(value)
+            available = path.is_dir() if name == "library_root" else path.is_file()
+        except (OSError, RuntimeError, ValueError):
+            available = False
+        status[name] = {"path": value, "available": available}
+    return status
 
 
 def number(value):
@@ -194,6 +213,7 @@ def factor_rows(directory):
     definitions = {row["candidate_id"]: row for row in pool_definitions + accepted_rows + candidates
                    if isinstance(row.get("candidate_id"), str) and row["candidate_id"]}
     evaluated = set()
+    directions = {row.get("candidate_id"): row.get("direction") for row in accepted_rows}
     try:
         with (directory / "candidate_metrics.csv").open(encoding="utf-8", newline="") as stream:
             for row in csv.DictReader(stream):
@@ -203,6 +223,10 @@ def factor_rows(directory):
                     accepted.add(candidate_id)
                 if row.get("split") == "validation" and row.get("horizon", "1") == "1":
                     metrics[candidate_id] = row
+                if row.get("split") == "train" and row.get("horizon", "1") == "1" and candidate_id not in directions:
+                    rank_ic = number(row.get("mean_daily_rank_ic"))
+                    if rank_ic is not None:
+                        directions[candidate_id] = 1 if rank_ic >= 0 else -1
     except (OSError, UnicodeError, csv.Error):
         pass
     for candidate_id, definition in definitions.items():
@@ -224,6 +248,8 @@ def factor_rows(directory):
             "expression": display if isinstance(display, str) else json.dumps(display, ensure_ascii=False),
             "hypothesis": str(definition.get("hypothesis", "")),
             "rank_ic": number(metrics.get(candidate_id, {}).get("mean_daily_rank_ic")),
+            "icir": number(metrics.get(candidate_id, {}).get("icir")),
+            "direction": directions.get(candidate_id) if directions.get(candidate_id) in (-1, 1) else None,
         }
 
 
@@ -251,19 +277,123 @@ def libraries(settings):
             if not factors:
                 continue
             name = str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)
-            yield library_id(path), name, factors
+            yield library_id(path), name, factors, path
 
 
 def catalog(settings):
-    return [{"id": uid, "name": name, "factors": [display for _, display in factors]}
-            for uid, name, factors in libraries(settings)]
+    from backtest_lab import source_windows
+
+    return [{"id": uid, "name": name, "factors": [display for _, display in factors], "windows": source_windows(path)}
+            for uid, name, factors, path in libraries(settings)]
 
 
 def option_args(values, names):
     return [part for name in names for part in ("--" + name.replace("_", "-"), str(values[name]))]
 
 
+def miner_plan(settings, overrides):
+    if not isinstance(overrides, dict) or set(overrides) - set(MINER_OPTIONS):
+        raise ValueError("研究参数无效。")
+    values = valid_settings(settings | overrides)
+    panel, calendar = local_path(values["panel"]), local_path(values["calendar"])
+    if not panel.is_file() or not calendar.is_file():
+        raise ValueError("未找到特征面板或交易日历，请检查系统设置。")
+    try:
+        with calendar.open(encoding="utf-8-sig", newline="") as stream:
+            sessions = sorted({date.fromisoformat(row["date"]) for row in csv.DictReader(stream)
+                               if values["train_start"] <= row["date"] <= values["initial_as_of"]})
+    except (KeyError, ValueError, OSError) as exc:
+        raise ValueError("交易日历必须包含 YYYY-MM-DD 格式的 date 列。") from exc
+    admission = values["admission_sessions"]
+    if len(sessions) < admission + values["min_train_sessions"]:
+        raise ValueError("交易日历在截点前的交易日不足以覆盖训练和准入窗口。")
+    features = None
+    if panel.suffix in (".csv", ".gz"):
+        try:
+            open_panel = gzip.open if panel.suffix == ".gz" else open
+            with open_panel(panel, "rt", encoding="utf-8-sig", newline="") as stream:
+                features = next(csv.reader(stream), [])
+        except (UnicodeError, OSError, csv.Error) as exc:
+            raise ValueError("无法读取特征面板字段。") from exc
+    return {"controls": {name: values[name] for name in MINER_OPTIONS}, "model": values["model"],
+            "panel": values["panel"], "calendar": values["calendar"], "features": features,
+            "train": [str(sessions[0]), str(sessions[-admission-1])],
+            "validation": [str(sessions[-admission]), str(sessions[-1])], "horizons": [1, 5],
+            "candidate_budget": values["candidates"] * values["rounds"]}
+
+
+def miner_job_archive(root):
+    status = read_json(root / "miner-status.json", {})
+    if status.get("status") not in ("passed", "failed", "cancelled"):
+        return None
+    return {**status, "id": root.name, "kind": "miner"}
+
+
+def completed_miner_jobs():
+    entries = []
+    for path in OUTPUTS.glob("*/miner-status.json"):
+        entry = miner_job_archive(path.parent)
+        if entry is not None:
+            entries.append({key: entry.get(key) for key in ("id", "kind", "status", "started", "finished")})
+    return sorted(entries, key=lambda row: (row["started"] or row["finished"] or 0, row["id"]), reverse=True)
+
+
+def miner_study(root):
+    return read_json(root / "miner-study.json", None)
+
+
+def miner_result(root):
+    directory = root / "miner"
+    measures = {row["candidate_id"]: row for row in rows(directory / "candidate_metrics.json")}
+    result = []
+    for _, factor in factor_rows(directory):
+        measure = measures.get(factor["id"], {})
+        factor["direction"] = measure.get("direction_from_train")
+        factor["failures"] = measure.get("gate_failures", {})
+        factor["metrics"] = {horizon: {key: number(parts.get("validation", {}).get(key)) for key in MINER_METRICS}
+                             for horizon, parts in measure.get("horizons", {}).items()}
+        result.append(factor)
+    return {"library": library_id(directory), "factors": result}
+
+
+def miner_daily(root, candidate):
+    digest = hashlib.sha256(candidate.encode()).hexdigest()
+    daily = read_json(root / "miner" / "validation_daily" / f"{digest}.json", {})
+    return {key: [{"date": row["date"], **{metric: number(row.get(metric)) for metric in ("ic", "rank_ic", "spread", "top", "bottom")}}
+                  for row in values] for key, values in daily.items()}
+
+
+def miner_correlation(root, left, right):
+    import numpy as np
+    import pandas as pd
+
+    directory = root / "miner" / "validation_daily"
+    sessions = read_json(directory / "comparison_sessions.json", [])
+    paths = [directory / (hashlib.sha256(name.encode()).hexdigest() + ".npz") for name in (left, right)]
+    if not sessions or not all(path.is_file() for path in paths):
+        return None
+    size = sum(count for _, count in sessions)
+    with np.load(paths[0], allow_pickle=False) as first, np.load(paths[1], allow_pickle=False) as second:
+        a, b = first["values"], second["values"]
+    if a.shape != (size,) or b.shape != (size,):
+        raise ValueError("因子值与相关性窗口的行数不匹配。")
+    offset = 0
+    correlations = []
+    for _, count in sessions:
+        end = offset + count
+        valid = pd.DataFrame({"left": a[offset:end], "right": b[offset:end]}).replace([np.inf, -np.inf], np.nan).dropna()
+        if len(valid) >= 3 and valid.nunique().gt(1).all():
+            ranks = valid.rank()
+            correlations.append(float(ranks["left"].corr(ranks["right"])))
+        offset = end
+    return {"start": sessions[0][0], "end": sessions[-1][0], "sessions": len(correlations),
+            "correlation": number(np.mean(correlations)) if correlations else None}
+
+
 def prepare_job(kind, payload, output, settings, api_key):
+    if kind == "backtest":
+        from backtest_lab import prepare
+        return prepare(payload, output, settings)
     panel = local_path(settings["panel"])
     calendar = local_path(settings["calendar"])
     if not panel.is_file() or not calendar.is_file():
@@ -275,73 +405,39 @@ def prepare_job(kind, payload, output, settings, api_key):
             raise ValueError("请输入 1–4000 字的研究假设。")
         if not api_key:
             raise ValueError("请先在系统设置中配置 LLM API 密钥。")
-        try:
-            with calendar.open(encoding="utf-8-sig", newline="") as stream:
-                sessions = sorted({date.fromisoformat(row["date"]) for row in csv.DictReader(stream)
-                                   if settings["train_start"] <= row["date"] <= settings["initial_as_of"]})
-        except (KeyError, ValueError, OSError) as exc:
-            raise ValueError("交易日历必须包含 YYYY-MM-DD 格式的 date 列。") from exc
-        admission = settings["admission_sessions"]
-        if len(sessions) < admission + settings["min_train_sessions"]:
-            raise ValueError("交易日历在截点前的交易日不足以覆盖训练和准入窗口。")
+        if find_spec("langgraph") is None:
+            raise ValueError("当前工作台环境缺少 LangGraph。请使用项目的 LLM 环境启动服务。")
+        plan = miner_plan(settings, payload.get("controls", {}))
+        controls = plan["controls"]
         output.mkdir(parents=True)
         brief_file = output / "research-brief.txt"
         brief_file.write_text(brief.strip() + "\n", encoding="utf-8")
-        cutoff = sessions[-1]
-        future = cutoff + timedelta(days=1)
+        cutoff = plan["validation"][1]
+        future = date.fromisoformat(cutoff) + timedelta(days=1)
+        with (output / "miner-study.json").open("x", encoding="utf-8") as stream:
+            json.dump({"plan": {key: value for key, value in plan.items() if key != "features"},
+                       "brief": brief.strip()}, stream, ensure_ascii=False)
         command = [sys.executable, str(AC / "miner_lite.py"), *shared,
                    "--output-dir", str(output / "miner"), "--as-of", str(cutoff),
-                   "--train-start", settings["train_start"], "--train-end", str(sessions[-admission-1]),
-                   "--validation-start", str(sessions[-admission]), "--validation-end", str(cutoff),
+                   "--train-start", controls["train_start"], "--train-end", plan["train"][1],
+                   "--validation-start", plan["validation"][0], "--validation-end", cutoff,
                    "--backtest-start", str(future), "--backtest-end", str(future),
-                   "--llm-model", settings["model"], "--llm-agents", str(settings["agents"]),
-                   "--llm-count", str(settings["candidates"]), "--search-rounds", str(settings["rounds"]),
-                   "--search-budget", str(settings["candidates"] * settings["rounds"]),
-                   "--search-batch-size", str(settings["candidates"]),
+                   "--llm-model", settings["model"], "--llm-agents", str(controls["agents"]),
+                   "--llm-count", str(controls["candidates"]), "--search-rounds", str(controls["rounds"]),
+                   "--search-budget", str(plan["candidate_budget"]),
+                   "--search-batch-size", str(controls["candidates"]),
                    "--research-brief-file", str(brief_file)]
         if settings["api_base"]:
             env = {"ALPHAX_LLM_API_BASE": settings["api_base"], "ALPHAX_LLM_API_KEY": api_key}
         else:
             env = {"ALPHAX_LLM_API_BASE": "", "DEEPSEEK_API_KEY": api_key}
         return command, env, [api_key]
-    selected_library = payload.get("library")
-    grade = payload.get("grade", "")
-    if not isinstance(selected_library, str) or not isinstance(grade, str) or grade not in ("", *GRADES):
-        raise ValueError("请选择有效的因子来源和质量范围。")
-    name, factors = next(((name, factors) for uid, name, factors in libraries(settings)
-                          if uid == selected_library), ("", []))
-    candidates = [candidate for candidate, display in factors if not grade or display["grade"] == grade]
-    if not candidates:
-        raise ValueError("此来源和质量范围下没有可提交的因子。")
-    output.mkdir(parents=True)
-    candidate_file = output / "fixed-candidates.json"
-    candidate_file.write_text(json.dumps(candidates, ensure_ascii=False, allow_nan=True), encoding="utf-8")
-    source = {"name": name, "grade": grade, "count": len(candidates)}
-    (output / "factor-source.json").write_text(json.dumps(source, ensure_ascii=False), encoding="utf-8")
-    command = [sys.executable, str(AC / "run_pipeline.py"), *shared,
-               "--candidate-file", str(candidate_file), "--output-dir", str(output / "backtest"),
-               "--allow-feature-warmup-sessions", str(settings["warmup_sessions"]),
-               *option_args(settings, (*DATE_KEYS, "admission_sessions", "min_train_sessions",
-                                        "maintenance_days", "cost_rate", "configs"))]
-    return command, {}, []
+    raise ValueError("不支持的研究任务。")
 
 
 def backtest_result(path):
-    if read_json(path / "status.json", {}).get("status") != "completed":
-        return None
-    summary = read_json(path / "summary.json", {})
-    if not isinstance(summary.get("holdout"), dict):
-        return None
-    points = []
-    nav = benchmark = 1.0
-    with (path / "trader/holdout_returns.csv").open(encoding="utf-8", newline="") as stream:
-        for row in csv.DictReader(stream):
-            nav *= 1 + float(row["net_return"])
-            benchmark *= 1 + float(row["benchmark_return"])
-            points.append({"date": row["date"], "nav": nav, "benchmark": benchmark})
-    return {"metrics": summary["holdout"], "selected_config": summary.get("selected_config"),
-            "invested_days": summary.get("holdout_invested_days"), "series": points,
-            "source": read_json(path.parent / "factor-source.json", {})}
+    from backtest_lab import result
+    return result(path)
 
 
 def completed_backtests():

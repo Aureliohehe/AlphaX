@@ -72,6 +72,33 @@ Algoseek 的供应商文档列出逐日 S&P 500 成分、包含退市股票的�
 
 授权导出规范化后，可用 `build_research_bundle.py` 生成正式门禁所需的成分表、特征面板和待审查哈希，并归档输入来源和缺标情况。正式对照还需要在首次因子库截止日之前冻结两组候选和协议，并选定一个此前未用于策略或候选选择的留出窗口。 [授权数据接入](PIPELINE.md#从授权数据导出构建输入包) · [独立候选对照](PIPELINE.md#独立复跑和候选对照)
 
+### 公开成分样本验收
+
+2026-12-05 用 FirstRate Data 的公开演示查询 2026-02-06 和 2026-02-09 两个交易日的成分快照。两日各有 503 个唯一代码，快照差集仅显示 Ciena（CIEN）加入、Dayforce（DAY）退出，与 S&P DJI 公告一致。NYSE 的退市通知显示 DAY 在 2 月 4 日已暂停交易，早于 2 月 9 日退出指数。构建数据包时，2 月 4、5、6 日仍应保留 DAY 的成分行，并依据交易所通知标记无成交。 [公开演示](https://firstratedata.com/fundamental-data/sp500-index-components/) · [S&P DJI 调整公告](https://press.spglobal.com/2026-02-04-Ciena-Set-to-Join-S-P-500-Arrowhead-Pharmaceuticals-to-Join-S-P-MidCap-400-ADT-and-OneSpaWorld-Holdings-to-Join-S-P-SmallCap-600) · [NYSE 退市通知](https://www.sec.gov/Archives/edgar/data/1725057/000087666126000087/ruleprovisionnotice.htm)
+
+两个交易日的快照还都返回了其后才启用的三个代码。这个样本的成分变动日期通过了抽查，交易代码的历史有效期则需要单独映射。
+
+| 演示返回 | 2026 年 2 月代码 | 后续代码生效日 |
+| --- | --- | --- |
+| BNY | BK | 2026-05-21。[BNY 公告](https://www.bny.com/corporate/global/en/about-us/newsroom/press-release/bny-announces-planned-change-of-stock-ticker-symbol-to-bny-130465.html) |
+| VMRK | EQR | 2026-08-18。[合并完成公告](https://investors.vivmarkresidential.com/sec-filings/all-sec-filings/content/0001140361-26-033377/ef20080318_8k.htm) |
+| SKYD | PSKY | 2026-10-06。[SEC 申报](https://www.sec.gov/Archives/edgar/data/2041610/000110465926113913/tm2626659d7_8k.htm) |
+
+本地历史成分表在这两个日期与公告的增删一致，且使用上述三个当时代码。原始行情和 Yahoo 补取文件均缺 DAY 报价，CIEN 仅在补取目录中有样本周报价。正式输入仍缺一套能以稳定标识连接历史代码、行情和公司行动的授权导出，故本次验收停在样本核对。
+
+### 行情与证券主表样本验收
+
+下载 Algoseek 产品页的公开行情预览，以 `TradeDate,SecId` 对齐两种日线产品。两份样本都是 2023-08-02 的相同 100 个证券。用 `Open,High,Low,Close,CloseAdj,MarketHoursVolume` 构造 AlphaX 行情列，并调用现有构建器的价量校验。 [复权日线](https://algoseek.com/dataset/us-equities-daily-ohlc-adjusted/) · [行业标准复权日线](https://algoseek.com/dataset/us-equities-industry-standard-daily-ohlc-adjusted/)
+
+| 日线样本 | 价量缺失行 | 完整行中开盘或收盘超出最高最低区间 | 通过价量校验 |
+| --- | ---: | ---: | ---: |
+| Daily OHLC Adjusted | 6 | 24 | 70/100 |
+| Industry Standard Daily OHLC Adjusted | 0 | 0 | 100/100 |
+
+两种口径在都有开盘价的 98 行中有 27 行开盘价不同，正式研究需固定产品和字段口径。证券主表预览与这批行情只有 3 个 `SecId` 交集，三条历史代码的生效区间均覆盖行情日。指数成分预览只有证券代码和名称，缺少日期与指数标识，无法拼出对应会话的成员表。 [证券主表](https://algoseek.com/dataset/us-equities-security-master-file/) · [指数成分预览](https://algoseek.com/dataset/us-equities-index-components/)
+
+优先用行业标准日线的授权样本做同窗验收。导出需覆盖同一索引和日期的历史成分、可连接的证券主表、行情、公司行动与退市记录，并注明使用的复权口径。公开预览的结果仅确认了本次样本的字段与价量检查，正式研究数据包仍待完整导出和审查。
+
 ### 2026-02-02 至 2026-02-13 公开样本覆盖复核
 
 复核 `research-data-inbox/public-sample-2026-02/download_manifest.json` 清单中 20 份本地文件的字节数和 SHA-256。成分预览在 10 个交易日每天各有 503 个唯一代码，共 5,030 条成员记录，唯一成分变动仍为 2 月 9 日 CIEN 加入、DAY 退出。样本日历另含 5 个后续交易日，满足构建器的日期填充长度。

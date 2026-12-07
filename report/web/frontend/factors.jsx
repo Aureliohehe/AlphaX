@@ -56,18 +56,22 @@ export default function Factors({catalog, loading, error, reload, requestedSourc
 
   return (
     <section id="factors" data-view>
-      <div className="page-heading"><div><h1>因子库</h1><p>按来源、质量和表达式浏览本机 Miner 产物。</p></div><button className="button secondary" type="button" disabled={loading} onClick={reload}>刷新因子库</button></div>
+      <div className="page-heading"><div><h1>因子库</h1><p>查看已找到的指标及筛选结果，也可以按名称或研究问题查找。</p></div><button className="button secondary" type="button" disabled={loading} onClick={reload}>刷新因子库</button></div>
       <article className="panel section-panel">
         <div className="form-grid">
-          <label>搜索因子<input type="search" value={search} onChange={filter(setSearch)} placeholder="名称、表达式或研究假设" /></label>
+          <label>搜索因子<input type="search" value={search} onChange={filter(setSearch)} placeholder="名称、公式或研究问题" /></label>
           <label>实验来源<select value={source} onChange={filter(setSource)}><option value="">全部来源</option><LibraryOptions catalog={catalog} /></select></label>
-          <label>质量分级<select value={grade} onChange={filter(setGrade)}><option value="">全部等级</option>{gradeOptions}</select></label>
+          <label>筛选结果<select value={grade} onChange={filter(setGrade)}><option value="">全部结果</option>{gradeOptions}</select></label>
         </div>
-        <p className="form-hint">分级沿用来源实验的准入结果。Rank IC 显示来源实验的 1 日验证期指标。</p>
-        <p id="factor-state" role="status" data-invalid={Boolean(error)}>{error || (loading ? "正在读取因子产物…" : "找到 " + integer(matches.length) + " 条因子记录")}</p>
-        <div id="factor-table">{matches.length ? <Table headers={["因子", "质量", "表达式", "研究假设", "Rank IC", "来源"]}
+        <details className="disclosure">
+          <summary>怎么看筛选结果和 Rank IC？</summary>
+          <p className="form-hint">筛选结果沿用各次实验的标准。Rank IC 衡量因子给股票排出的顺序，和这些股票次日实际收益排名有多接近。正值表示大体同向，负值表示大体反向。</p>
+        </details>
+        <p id="factor-state" role="status" data-invalid={Boolean(error)}>{error || (loading ? "正在读取因子…" : "找到 " + integer(matches.length) + " 条因子记录")}</p>
+        <div id="factor-table">{matches.length ? <Table headers={["因子", "筛选结果", "公式", "研究问题", "Rank IC", "来源"]}
           rows={matches.slice(currentPage * pageSize, (currentPage + 1) * pageSize)} /> :
-          !loading && !error && <p className="empty">没有匹配的因子。检查扫描目录或调整筛选条件。</p>}</div>
+          !loading && !error && (catalog.length ? <p className="empty">没有符合条件的因子，试试换个关键词或筛选条件。</p> :
+            <p className="empty">因子库还没有记录。<a className="text-link" href="#miner">去选一个问题开始挖掘</a></p>)}</div>
         {pageCount > 1 && <div className="form-actions">
           <button className="button secondary" type="button" disabled={currentPage === 0} onClick={() => setPage(currentPage - 1)}>上一页</button>
           <span>{currentPage + 1} / {pageCount}</span>
