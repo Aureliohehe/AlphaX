@@ -13,6 +13,7 @@ import research
 import backtest_lab
 import execution
 import workflow
+from agent_sessions import AgentSessions, PREFIX as AGENT_PREFIX
 
 
 WEB = Path(__file__).resolve().parent
@@ -141,22 +142,28 @@ class RequestHandler(BaseHTTPRequestHandler):
     jobs = execution.Jobs()
     resources = execution.Resources()
     settings = None
+    agent_sessions = None
     assets = {
         "/": ("index.html", "text/html; charset=utf-8"),
         "/workbench.js": ("workbench.js", "text/javascript; charset=utf-8"),
         "/style.css": ("style.css", "text/css; charset=utf-8"),
     }
 
-    def send_bytes(self, payload, content_type, status=200):
+    def send_bytes(self, payload, content_type, status=200, *, filename=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(payload)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if filename is not None:
+            self.send_header("Content-Disposition", f'attachment; filename="{filename}"')
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'")
-        self.end_headers()
-        self.wfile.write(payload)
+        try:
+            self.end_headers()
+            self.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            pass  # A browser navigation can close the response before it is rendered.
 
     def send_json(self, payload, status=200):
         self.send_bytes(json.dumps(payload, ensure_ascii=False).encode("utf-8"),
@@ -203,6 +210,8 @@ class RequestHandler(BaseHTTPRequestHandler):
         if self.path == "/api/workflow":
             return self.send_json(workflow.index(RUNS, SOURCES))
         path = urlsplit(self.path)
+        if path.path == AGENT_PREFIX or path.path.startswith(AGENT_PREFIX + "/"):
+            return self.agent_sessions.handle(self, path)
         if path.path in ("/api/jobs/detail", "/api/jobs/log", "/api/jobs/log-query"):
             parameters = parse_qs(path.query)
             uid = parameters.get("id", [""])[0]
@@ -284,19 +293,23 @@ class RequestHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.local_request() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             return self.send_json({"error": "仅允许本地页面发起任务。"}, 403)
-        if self.path not in ("/api/jobs", "/api/settings", "/api/miner-plan", "/api/miner-cancel", "/api/jobs/cancel"):
+        path = urlsplit(self.path)
+        agent = path.path == AGENT_PREFIX or path.path.startswith(AGENT_PREFIX + "/")
+        if not agent and self.path not in ("/api/jobs", "/api/settings", "/api/miner-plan", "/api/miner-cancel", "/api/jobs/cancel"):
             return self.send_json({"error": "接口不存在。"}, 404)
         if self.headers.get_content_type() != "application/json":
             return self.send_json({"error": "请使用 JSON 请求。"}, 415)
         try:
             length = int(self.headers.get("Content-Length", "0"))
-            if not 0 < length <= (262144 if self.path == "/api/jobs" else 32768):
+            if not 0 < length <= (262144 if self.path == "/api/jobs" or agent else 32768):
                 raise ValueError
             payload = json.loads(self.rfile.read(length))
             if not isinstance(payload, dict):
                 raise ValueError
         except (ValueError, TypeError):
             return self.send_json({"error": "JSON 请求无效。"}, 400)
+        if agent:
+            return self.agent_sessions.handle(self, path, payload)
         if self.path == "/api/settings":
             try:
                 return self.send_json(self.settings.save(payload))
@@ -335,10 +348,12 @@ class RequestHandler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--research-store", type=Path, default=OUTPUTS / ".research")
     args = parser.parse_args()
     if not (STATIC / "workbench.js").is_file():
         parser.error("Build the React app first: cd report/web && npm ci && npm run build")
     RequestHandler.settings = research.Settings(OUTPUTS / "settings.json")
+    RequestHandler.agent_sessions = AgentSessions(args.research_store, RequestHandler.settings, RequestHandler.jobs)
     def interrupt(*_):
         raise KeyboardInterrupt
 
@@ -348,6 +363,7 @@ def main():
         try:
             server.serve_forever()
         except KeyboardInterrupt:
+            RequestHandler.agent_sessions.shutdown()
             RequestHandler.jobs.shutdown()
 
 

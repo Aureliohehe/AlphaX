@@ -90,12 +90,21 @@ class ResearchSessions:
             db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (session_id, encode(scope), encode(model), utc_now()))
         return session_id
 
-    def _session(self, session_id):
+    def list_sessions(self):
+        with self._db() as db:
+            rows = db.execute("SELECT * FROM sessions ORDER BY created_at DESC, id DESC").fetchall()
+        return [self._session_record(row) for row in rows]
+
+    @staticmethod
+    def _session_record(row):
+        return dict(row) | {"scope": json.loads(row["scope"]), "model": json.loads(row["model"])}
+
+    def session(self, session_id):
         with self._db() as db:
             row = db.execute("SELECT * FROM sessions WHERE id = ?", (session_id,)).fetchone()
         if row is None:
             raise ValueError("Unknown research session")
-        return dict(row) | {"scope": json.loads(row["scope"]), "model": json.loads(row["model"])}
+        return self._session_record(row)
 
     def _directory(self, session_id):
         directory = self.root / "sessions" / session_id
@@ -146,11 +155,38 @@ class ResearchSessions:
         data["answer"] = data["messages"][-1]["content"] if row["status"] == "completed" else None
         return data
 
+    def turn(self, session_id, request_id):
+        with self._db() as db:
+            row = db.execute("SELECT * FROM turns WHERE session_id=? AND request_id=?",
+                             (session_id, request_id)).fetchone()
+        return self._turn(row) if row is not None else None
+
+    def has_running_turn(self, session_id):
+        with self._db() as db:
+            return db.execute("SELECT 1 FROM turns WHERE session_id=? AND status='running' LIMIT 1",
+                              (session_id,)).fetchone() is not None
+
+    def turn_events(self, session_id, request_id, after=0):
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT e.id,e.kind,e.data FROM events e JOIN turns t ON t.id=e.turn_id
+                   WHERE t.session_id=? AND t.request_id=? AND e.id>? ORDER BY e.id""",
+                (session_id, request_id, after),
+            ).fetchall()
+        return [{"id": row["id"], "kind": row["kind"], "data": json.loads(row["data"])} for row in rows]
+
+    def recover_turns(self, session_id):
+        try:
+            with lock_run(self._directory(session_id)):
+                self._interrupt_turns(session_id)
+        except RunLockBusy:
+            pass
+
     def send(self, session_id: str, request_id: str, prompt: str, *, model=None, on_event=None,
              is_cancelled=lambda: False) -> dict:
         if not request_id.strip() or len(request_id) > 128 or not prompt.strip() or len(prompt.encode()) > _HISTORY_BYTES:
             raise ValueError("Provide a request ID of at most 128 characters and a message of at most 32 KiB")
-        session = self._session(session_id)
+        session = self.session(session_id)
         try:
             with lock_run(self._directory(session_id)):
                 self._interrupt_turns(session_id)
@@ -284,7 +320,7 @@ class ResearchSessions:
     def _evaluation_summary(row, result):
         return {"evaluation_id": row["id"], "status": "completed" if result is not None else row["status"],
                 "attempts": row["attempts"], "reason": None if result is not None else row["reason"],
-                "result": result}
+                "pair": json.loads(row["pair"]), "result": result}
 
     def get_evaluation(self, session_id, evaluation_id):
         row = self._evaluation(session_id, evaluation_id)
@@ -303,7 +339,7 @@ class ResearchSessions:
         return self._evaluation_summary(row, result)
 
     def evaluate(self, session_id, evaluation_id, evaluator):
-        session = self._session(session_id)
+        session = self.session(session_id)
         self._evaluation(session_id, evaluation_id)
         directory = self._evaluation_directory(session_id, evaluation_id)
         directory.mkdir(parents=True, exist_ok=True)
@@ -328,12 +364,8 @@ class ResearchSessions:
         return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
 
     def show(self, session_id):
-        session = self._session(session_id)
-        try:
-            with lock_run(self._directory(session_id)):
-                self._interrupt_turns(session_id)
-        except RunLockBusy:
-            pass
+        session = self.session(session_id)
+        self.recover_turns(session_id)
         with self._db() as db:
             turns = []
             for row in db.execute("SELECT * FROM turns WHERE session_id=? ORDER BY id", (session_id,)):

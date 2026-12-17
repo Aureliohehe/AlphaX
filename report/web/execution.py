@@ -322,16 +322,26 @@ class Jobs:
         timer.daemon = True
         timer.start()
 
-    def start(self, kind, payload, settings):
+    def start(self, kind, payload, settings, *, pair_store=None):
         with self.lock:
             if self.closing:
                 raise RuntimeError("执行服务正在关闭。")
+            pair = None
+            if kind == "pair-evaluation":
+                pair = {key: payload[key] for key in ("session_id", "evaluation_id")}
+                for entry in self.entries.values():
+                    if entry.get("pair") == pair and entry["status"] == "running":
+                        return entry["id"]
             if any(entry["status"] == "running" for entry in self.entries.values()):
                 raise RuntimeError("已有任务在运行，请等待完成。")
             uid = secrets.token_hex(6)
             output = research.OUTPUTS / uid
             values, api_key = settings.snapshot()
-            if kind in ("miner", "backtest"):
+            if pair is not None:
+                command = [sys.executable, str(research.AC / "run_research_session.py"),
+                           "--store", str(pair_store), "evaluate", pair["session_id"], pair["evaluation_id"]]
+                env, redactions = {}, [api_key] if api_key else []
+            elif kind in ("miner", "backtest"):
                 command, env, redactions = research.prepare_job(kind, payload, output, values, api_key)
             else:
                 if kind == "preflight" and not all(research.local_path(values[key]).is_file() for key in ("panel", "calendar")):
@@ -349,6 +359,8 @@ class Jobs:
             }
             if kind == "miner":
                 entry["miner_progress"] = {"phase": "prepare"}
+            if pair is not None:
+                entry["pair"] = pair
             if kind == "backtest":
                 entry["name"] = payload.get("name", "策略回测").strip()
             write_status(directory / "status.json", self.metadata(entry))

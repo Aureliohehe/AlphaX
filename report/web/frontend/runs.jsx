@@ -21,6 +21,7 @@ function phase(job) {
   if (job.kind === "miner") return minerStages[job.miner_progress?.phase];
   if (job.kind === "backtest") return pipelineStages[job.backtest_progress?.phase];
   if (job.kind === "demo") return pipelineStages[job.demo_progress];
+  if (job.kind === "pair-evaluation") return "计算同样本因子指标";
   return job.kind === "smoke" ? "执行集成诊断" : "检查本地数据与配置";
 }
 

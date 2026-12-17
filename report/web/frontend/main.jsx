@@ -7,6 +7,7 @@ import Results from "./results";
 import Runs from "./runs";
 import Settings from "./settings";
 import Miner from "./miner";
+import ResearchAgent from "./research-agent";
 import Factors from "./factors";
 import Backtest from "./backtest";
 import {DataResources, RunHistory} from "./resources";
@@ -14,6 +15,7 @@ import {DataResources, RunHistory} from "./resources";
 const icons = {
   overview: "M2 2h5v5H2zM9 2h5v5H9zM2 9h5v5H2zM9 9h5v5H9z",
   miner: "M2 8a6 6 0 1 1 2 4.5M2 4v4h4",
+  agent: "M2 3h12v8H7l-3 3v-3H2zM5 7h6",
   factors: "M3 2h10v12H3zM5 5h6M5 8h6M5 11h4",
   backtest: "M2 2v12h12M4 10l3-3 3 2 4-5",
   workflow: "M2 2h5v4H2zM9 10h5v4H9zM4.5 6v6H9",
@@ -28,7 +30,7 @@ const icons = {
 
 const navigation = [
   ["工作台", ["overview", "workflow"]],
-  ["因子研究", ["miner", "factors"]],
+  ["因子研究", ["agent", "miner", "factors"]],
   ["策略验证", ["backtest", "results"]],
   ["任务与资源", ["runs", "history", "data"]],
   ["系统", ["settings"]],
@@ -215,7 +217,7 @@ function App() {
       .finally(() => { settingsRequest.current = null; });
   }, []);
   useEffect(() => {
-    if (!settings && ["settings", "miner", "backtest"].includes(page)) loadSettings();
+    if (!settings && ["settings", "agent", "miner", "backtest"].includes(page)) loadSettings();
   }, [page, settings, loadSettings]);
 
   const loadFactors = useCallback(() => {
@@ -300,6 +302,8 @@ function App() {
           <div hidden={page !== "miner"}><Miner {...jobState} active={page === "miner"}
             requestedJob={page === "miner" ? query.get("run") : null} settings={settings} settingsError={settingsError}
             onLibrary={(id) => setFactorSource({id})} /></div>
+          {page === "agent" && <ResearchAgent sessionId={query.get("session")} settings={settings}
+            settingsError={settingsError} retrySettings={loadSettings} />}
           <div hidden={page !== "factors"}><Factors catalog={catalog} loading={catalogLoading} error={catalogError}
             reload={loadFactors} requestedSource={requestedFactorSource} /></div>
           <div hidden={page !== "backtest"}><Backtest {...jobState} active={page === "backtest"}

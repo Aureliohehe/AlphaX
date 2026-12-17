@@ -1,13 +1,13 @@
 import {useId, useLayoutEffect, useRef} from "react";
 
 export const pages = {
-  overview: "研究总览", miner: "因子挖掘", factors: "因子库", backtest: "策略回测",
+  overview: "研究总览", agent: "研究 Agent", miner: "因子挖掘", factors: "因子库", backtest: "策略回测",
   workflow: "研究工作流", results: "实验对照", runs: "运行中心", history: "运行记录",
   data: "数据管理", settings: "系统设置",
 };
 export const conditions = {
   demo: "离线流程演示", smoke: "核心功能诊断", preflight: "美股数据完整性检查",
-  miner: "因子挖掘", backtest: "独立回测",
+  miner: "因子挖掘", backtest: "独立回测", "pair-evaluation": "因子配对评估",
 };
 export const statusNames = {running: "运行中", stopping: "正在停止", passed: "已完成", failed: "运行失败",
   cancelled: "已停止", interrupted: "未归档终态"};

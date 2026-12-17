@@ -71,6 +71,92 @@
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme-changing] { --state-duration: 0ms; }
 
+.agent-layout {
+  display: grid;
+  grid-template-columns: minmax(10rem, .55fr) minmax(0, 2fr);
+  align-items: start;
+  gap: var(--space-4);
+}
+.agent-layout[data-session="true"] {
+  grid-template-columns: minmax(10rem, .65fr) minmax(0, 2fr) minmax(17rem, 1.25fr);
+}
+.agent-layout > * { min-width: 0; }
+.agent-layout > .panel { padding: var(--panel-padding); }
+.agent-layout :is(h2, h3, h4, p, ul, dl) { margin: 0; }
+.agent-layout :is(h2, h3) { font-size: var(--text-section); }
+.agent-sessions header, .agent-evaluation header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.agent-sessions ul { list-style: none; padding: 0; margin-block-start: var(--space-3); }
+.agent-sessions header + p { margin-block-start: var(--space-3); color: var(--muted); }
+.agent-sessions li + li { margin-block-start: var(--space-1); }
+.agent-sessions li a {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  color: var(--ink);
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.agent-sessions li a:hover, .agent-sessions li a[aria-current] { border-color: var(--line); background: var(--paper); }
+.agent-sessions small, .agent-chat-head p, .agent-source dt, .agent-tool small, .agent-experiment-id { color: var(--muted); }
+.agent-experiment-id code { color: var(--muted); font-size: var(--text-xs); }
+.agent-chat, .agent-create, .agent-composer, .agent-chat-head, .agent-experiments, .agent-evaluation {
+  display: grid;
+  gap: var(--space-3);
+}
+.agent-chat-head, .agent-evaluation { overflow-wrap: anywhere; }
+.agent-source { display: grid; gap: var(--space-2); }
+.agent-source div { display: grid; grid-template-columns: 3.5rem minmax(0, 1fr); gap: var(--space-2); }
+.agent-source dd { margin: 0; overflow-wrap: anywhere; }
+.agent-form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.agent-form-grid label { display: grid; gap: var(--space-1); }
+.agent-layout :is(input, select, textarea) { width: 100%; min-width: 0; }
+.agent-create > button { justify-self: start; }
+.agent-thread { display: grid; gap: var(--space-4); }
+.agent-turn { display: grid; gap: var(--space-3); }
+.agent-prompt, .agent-reply { padding: var(--space-3); border-radius: var(--radius); }
+.agent-prompt { background: var(--paper); }
+.agent-reply { border: 1px solid var(--line); display: grid; gap: var(--space-2); }
+.agent-turn p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-composer, .agent-evaluation { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
+.agent-composer textarea { resize: vertical; }
+.agent-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.agent-code {
+  margin-block: var(--space-2);
+  padding: var(--space-2);
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  line-height: var(--leading);
+  font-size: var(--text-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 20rem;
+  overflow: auto;
+}
+.agent-layout summary { cursor: pointer; }
+.agent-tool small { margin-inline-start: var(--space-2); }
+.agent-horizon { overflow-x: auto; }
+.agent-horizon table { width: 100%; font-variant-numeric: tabular-nums; font-size: var(--text-xs); }
+.agent-horizon th, .agent-horizon td { text-align: right; padding-inline: var(--space-1); }
+.agent-horizon th:first-child { text-align: left; }
+@media (max-width: 75rem) {
+  .agent-layout[data-session="true"] { grid-template-columns: minmax(10rem, .6fr) minmax(0, 2fr); }
+  .agent-experiments { grid-column: 2; }
+}
+@media (max-width: 52rem) {
+  .agent-layout, .agent-layout[data-session="true"] { grid-template-columns: minmax(0, 1fr); }
+  .agent-experiments { grid-column: 1; }
+  .agent-sessions ul { max-height: 10rem; overflow-y: auto; }
+}
+
 /* Resolve the same semantic variables for both explicit and system themes. */
 :root {
   --paper: light-dark(#f6f5f1, var(--warm-950));
