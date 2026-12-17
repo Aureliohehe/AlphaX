@@ -16,13 +16,14 @@ import research
 sys.path.insert(0, str(research.AC))
 from alphax.agent_model import ChatCompletionsModel
 from alphax.checkpoint import RunLockBusy
+from alphax.research_branches import MAIN_BRANCH, UnknownBranch
 from alphax.research_session import ResearchSessions
 from research_pair import prepare_scope
 
 
 PREFIX = "/api/research/sessions"
 _ROUTE = re.compile(
-    rf"{PREFIX}(?:/([0-9a-f]{{32}})(?:/(turns|events|cancel|evaluations/([0-9a-f]{{64}})(/result)?))?)?"
+    rf"{PREFIX}(?:/([0-9a-f]{{32}})(?:/(turns|events|cancel|branches|evaluations/([0-9a-f]{{64}})(/result)?))?)?"
 )
 
 
@@ -36,6 +37,7 @@ class RequestError(ValueError):
 class ActiveTurn:
     request_id: str
     prompt: str
+    branch_id: str
     cancel: Event = field(default_factory=Event)
     draft: str = ""
     model_call: int = 0
@@ -43,7 +45,7 @@ class ActiveTurn:
     error: str | None = None
 
     def snapshot(self):
-        return {"request_id": self.request_id, "prompt": self.prompt, "draft": self.draft,
+        return {"request_id": self.request_id, "prompt": self.prompt, "draft": self.draft, "branch_id": self.branch_id,
                 "model_call": self.model_call, "cancel_requested": self.cancel.is_set(),
                 "status": "running" if self.running else "failed", "reason": self.error}
 
@@ -94,9 +96,9 @@ class AgentSessions:
                               Path.cwd())
         return {"session_id": self.sessions.create(scope, {"name": values["model"], "base_url": values["api_base"]})}
 
-    def detail(self, session_id):
+    def detail(self, session_id, branch_id=MAIN_BRANCH):
         session = self.session(session_id)
-        snapshot = self.sessions.show(session_id)
+        snapshot = self.sessions.show(session_id, branch_id)
         evaluations = snapshot["evaluations"]
         if evaluations:
             jobs = {}
@@ -108,8 +110,26 @@ class AgentSessions:
                     })
             evaluations = [evaluation | {"job": jobs.get(evaluation["evaluation_id"])} for evaluation in evaluations]
         _, issue = self.credentials(session)
+        activity = self.activity(session_id)
+        compaction = snapshot["compaction"]
         return self.summary(session) | {"turns": snapshot["turns"], "evaluations": evaluations,
-                                        "activity": self.activity(session_id), "credential_issue": issue}
+                                        "branch": snapshot["branch"], "branches": snapshot["branches"],
+                                        "compaction": compaction, "credential_issue": issue,
+                                        "busy": bool(activity and activity["status"] == "running")
+                                        or self.sessions.has_running_turn(session_id),
+                                        "activity": activity if activity and activity["branch_id"] == branch_id else None}
+
+    def fork(self, session_id, payload):
+        self.session(session_id)
+        with self.lock:
+            active = self.active.get(session_id)
+            if active is not None and active.running:
+                raise RequestError("请等这一轮研究结束后再创建分支。", 409)
+            try:
+                return self.sessions.fork(session_id, payload.get("branch_id", MAIN_BRANCH),
+                                          payload.get("from_turn_id"), payload.get("name"))
+            except RunLockBusy as error:
+                raise RequestError("请等这一轮研究结束后再创建分支。", 409) from error
 
     @staticmethod
     def request_id(payload):
@@ -124,19 +144,21 @@ class AgentSessions:
         if not isinstance(prompt, str) or not prompt.strip() or len(prompt.encode()) > 32 * 1024:
             raise ValueError("请输入 32 KiB 以内的研究问题。")
         session = self.session(session_id)
+        branch_id = payload.get("branch_id", MAIN_BRANCH)
+        self.sessions.branch(session_id, branch_id)
         with self.lock:
             if self.closing:
                 raise RequestError("研究服务正在关闭。", 409)
             self.sessions.recover_turns(session_id)
             previous = self.sessions.turn(session_id, request_id)
             if previous is not None:
-                if previous["prompt"] != prompt:
-                    raise RequestError("该请求编号已用于另一条消息。", 409)
+                if previous["prompt"] != prompt or previous["branch_id"] != branch_id:
+                    raise RequestError("该请求编号已用于另一条消息或分支。", 409)
                 return previous
             active = self.active.get(session_id)
             if active is not None and active.request_id == request_id:
-                if active.prompt != prompt:
-                    raise RequestError("该请求编号已用于另一条消息。", 409)
+                if active.prompt != prompt or active.branch_id != branch_id:
+                    raise RequestError("该请求编号已用于另一条消息或分支。", 409)
                 return active.snapshot()
             if (active is not None and active.running) or self.sessions.has_running_turn(session_id):
                 raise RequestError("此会话已有一轮在运行。", 409)
@@ -147,7 +169,7 @@ class AgentSessions:
             model = ChatCompletionsModel(config["name"], config["base_url"], key) if config["base_url"] else (
                 ChatCompletionsModel.deepseek(config["name"], key)
             )
-            active = ActiveTurn(request_id, prompt)
+            active = ActiveTurn(request_id, prompt, branch_id)
             self.active[session_id] = active
             Thread(target=self.run_turn, args=(session_id, active, model), daemon=True).start()
             return active.snapshot()
@@ -166,7 +188,7 @@ class AgentSessions:
         issue = "研究请求未能启动。请重新发送。"
         try:
             result = self.sessions.send(session_id, active.request_id, active.prompt, model=model,
-                                        on_event=observe, is_cancelled=active.cancel.is_set)
+                                        branch_id=active.branch_id, on_event=observe, is_cancelled=active.cancel.is_set)
             if result["status"] != "running":
                 issue = None
         except RunLockBusy:
@@ -227,7 +249,7 @@ class AgentSessions:
                 if session_id is None:
                     return handler.send_json([self.summary(session) for session in self.sessions.list_sessions()])
                 if action is None:
-                    return handler.send_json(self.detail(session_id))
+                    return handler.send_json(self.detail(session_id, parse_qs(path.query).get("branch", [MAIN_BRANCH])[0]))
                 if action == "events":
                     return self.stream(handler, session_id, parse_qs(path.query))
                 if download:
@@ -243,6 +265,8 @@ class AgentSessions:
                 if action == "turns":
                     turn = self.start(session_id, payload)
                     return handler.send_json(turn, 202 if turn["status"] == "running" else 200)
+                if action == "branches":
+                    return handler.send_json(self.fork(session_id, payload), 201)
                 if action == "cancel":
                     return handler.send_json(self.cancel(session_id, self.request_id(payload)))
                 if evaluation_id and not download:
@@ -250,6 +274,8 @@ class AgentSessions:
                     return handler.send_json(evaluation, 202 if evaluation["status"] == "running" else 200)
         except RequestError as error:
             return handler.send_json({"error": str(error)}, error.status)
+        except UnknownBranch:
+            return handler.send_json({"error": "找不到这个会话分支。"}, 404)
         except RuntimeError as error:
             return handler.send_json({"error": str(error)}, 409)
         except ValueError as error:
@@ -264,7 +290,8 @@ class AgentSessions:
         cursor = max(int(handler.headers.get("Last-Event-ID") or 0), int(query.get("after", ["0"])[0]))
         if not 0 <= cursor < 2**63:
             raise ValueError("事件序号无效。")
-        if self.sessions.turn(session_id, request_id) is None and self.activity(session_id, request_id) is None:
+        turn = self.sessions.turn(session_id, request_id) or self.activity(session_id, request_id)
+        if turn is None or turn["branch_id"] != query.get("branch", [MAIN_BRANCH])[0]:
             raise RequestError("找不到这轮对话。", 404)
         handler.send_response(200)
         handler.send_header("Content-Type", "text/event-stream; charset=utf-8")

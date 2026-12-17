@@ -252,6 +252,16 @@ python run_research_session.py --store ./research-local send "$SESSION_ID" \
 
 `evaluate` 将同一批有效股票和日期上的训练期指标发布到独立的 `result.json`。结果同时记录两条表达式各自在训练窗的覆盖率。重复执行已发布的实验会返回同一个产物。重新打开会话使用相同的存储目录和会话 ID。重试同一条消息沿用原请求 ID，新问题使用新请求 ID。
 
+旧会话自动迁移为 `main` 分支。用 `show` 查找已完成的轮次 ID，再从该轮派生分支。不同分支共用会话范围和实验引用，各自保留后续对话。进入长会话时，服务自动压缩早期历史并保留原文和证据引用。
+
+```bash
+python run_research_session.py --store ./research-local fork "$SESSION_ID" --turn-id "$TURN_ID" --name "长窗口对照"
+python run_research_session.py --store ./research-local branches "$SESSION_ID"
+python run_research_session.py --store ./research-local show "$SESSION_ID" --branch "$BRANCH_ID"
+python run_research_session.py --store ./research-local send "$SESSION_ID" --branch "$BRANCH_ID" \
+  --request-id long-window --message '沿这个分支检验更长的窗口。'
+```
+
 ### Miner 长期研究记忆
 
 给已有的 `miner_lite.py` 命令追加 `--memory-db PATH --research-market us --memory-universe STOCK_POOL` 即可启用。每次成功运行会把因子 AST、假设及训练和准入期评估追加到 SQLite，多轮 LLM 搜索还会保存逐折反馈。留出期结果不写入记忆。模板和固定 JSON 运行可以积累证据，LLM 运行会在生成提案前检索并把结果交给 Agent。每个 prompt 默认最多收到 6 条，支持 `--memory-limit` 调整。输出目录的 `memory_recall.json` 保存实际提供给 Agent 的证据 ID、定向分发和本轮写入记录的 ID。

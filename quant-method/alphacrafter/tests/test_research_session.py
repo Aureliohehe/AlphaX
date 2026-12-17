@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -18,6 +19,7 @@ import pandas as pd
 from alphax.checkpoint import RunLockBusy
 from alphax.miner_memory import MinerMemory
 from alphax.research_agent import Message, ModelReply, ToolCall
+from alphax.research_context import SUMMARY_PROMPT
 from alphax.research_session import ResearchSessions
 from research_pair import evaluate_pair, prepare_scope
 
@@ -54,6 +56,20 @@ def scripted(*replies):
 
 def answer(text):
     return ModelReply(Message("assistant", text), "stop")
+
+
+def with_summary(reply, summary=None):
+    def respond(messages, tools, control):
+        if messages[0].content == SUMMARY_PROMPT:
+            if isinstance(summary, Exception):
+                raise summary
+            yield answer(json.dumps(summary if summary is not None else {
+                "objective": "Study low volatility", "constraints": "Training-only evidence",
+                "decisions": "Keep the control", "open_questions": "Check alternative windows",
+            }))
+        else:
+            yield from reply(messages, tools, control)
+    return respond
 
 
 class ResearchSessionTests(unittest.TestCase):
@@ -237,11 +253,96 @@ class ResearchSessionTests(unittest.TestCase):
 
     def test_history_keeps_at_most_eight_turns_within_byte_budget(self):
         for index in range(10):
-            self.sessions.send(self.session_id, str(index), f"turn-{index}", model=scripted(answer("ok")))
-        self.assertEqual([message.content for message in self.sessions._history(self.session_id)[::2]],
-                         [f"turn-{i}" for i in range(2, 10)])
-        self.sessions.send(self.session_id, "large", "小" * 6000, model=scripted(answer("界" * 6000)))
-        self.assertEqual(self.sessions._history(self.session_id), ())
+            self.sessions.send(self.session_id, str(index), f"turn-{index}", model=with_summary(scripted(answer("ok"))))
+
+        def inspect(messages):
+            self.assertIn("Compacted conversation history", messages[1].content)
+            self.assertEqual([message.content for message in messages[2:-1:2]], [f"turn-{i}" for i in range(2, 10)])
+            return answer("界" * 6000)
+
+        self.sessions.send(self.session_id, "large", "小" * 6000, model=with_summary(scripted(inspect)))
+
+        def after_large(messages):
+            self.assertEqual([message.role for message in messages], ["system", "user", "user"])
+            self.assertNotIn("小" * 6000, messages[1].content)
+            return answer("ok")
+
+        self.sessions.send(self.session_id, "after-large", "Follow up", model=with_summary(scripted(after_large)))
+
+    def test_compaction_keeps_original_goal_references_and_degrades_on_bad_summary(self):
+        evaluation_id = self.queue()
+        for index in range(1, 9):
+            self.sessions.send(self.session_id, str(index), f"Plan {index}", model=scripted(answer("Recorded")))
+        original = self.sessions.show(self.session_id)["turns"][0]
+
+        def check_summary(messages):
+            data = json.loads(messages[1].content.split(": ", 1)[1])
+            self.assertEqual(data["anchors"][0], {"turn_id": original["id"], "user": "Compare factors"})
+            self.assertIn({"kind": "evaluation", "id": evaluation_id}, data["references"])
+            return answer("Continued")
+
+        self.sessions.send(self.session_id, "bad-summary", "Continue", model=with_summary(
+            scripted(check_summary), summary={"objective": "Invalid shape"},
+        ))
+        saved = self.sessions.show(self.session_id)
+        self.assertEqual(saved["compaction"]["context"]["mode"], "local")
+        self.assertEqual(saved["turns"][0], original)
+        self.sessions.send(self.session_id, "timeout-summary", "Continue again", model=with_summary(
+            scripted(check_summary), summary=TimeoutError("summary timeout"),
+        ))
+        self.assertEqual(self.sessions.show(self.session_id)["compaction"]["covered_turns"], 2)
+
+    def test_branches_keep_ancestors_and_isolate_context_and_summary_after_restart(self):
+        for index in range(10):
+            self.sessions.send(self.session_id, f"main-{index}", f"main prompt {index}",
+                               model=with_summary(scripted(answer(f"main reply {index}"))))
+        main = self.sessions.show(self.session_id)
+        root_turn = main["turns"][0]["id"]
+        a = self.sessions.fork(self.session_id, "main", root_turn, "窗口 A")["id"]
+        b = self.sessions.fork(self.session_id, "main", root_turn, "窗口 B")["id"]
+        later = self.sessions.fork(self.session_id, "main", main["turns"][-1]["id"])["id"]
+        self.assertIsNone(self.sessions.show(self.session_id, a)["compaction"])
+        self.assertEqual(self.sessions.show(self.session_id, later)["compaction"], main["compaction"])
+        self.sessions.send(self.session_id, "request-a", "Change window to 20", branch_id=a, model=scripted(answer("A")))
+        self.sessions.send(self.session_id, "request-b", "Change window to 40", branch_id=b, model=scripted(answer("B")))
+        restarted = ResearchSessions(self.store)
+        history_a = restarted.show(self.session_id, a)["turns"]
+        history_b = restarted.show(self.session_id, b)["turns"]
+        self.assertEqual(history_a[0], history_b[0])
+        self.assertEqual([x["answer"] for x in history_a], ["main reply 0", "A"])
+        self.assertEqual([x["answer"] for x in history_b], ["main reply 0", "B"])
+        self.assertEqual(history_a[-1]["parent_turn_id"], root_turn)
+        with self.assertRaisesRegex(ValueError, "completed turn on the source branch"):
+            restarted.fork(self.session_id, b, history_a[-1]["id"])
+        with self.assertRaisesRegex(ValueError, "different user input or branch"):
+            restarted.send(self.session_id, "request-a", "Change window to 20", branch_id=b)
+
+        def inspect(messages):
+            self.assertEqual([message.content for message in messages[1:]],
+                             ["main prompt 0", "main reply 0", "Change window to 40", "B", "Continue"])
+            return answer("B continued")
+
+        restarted.send(self.session_id, "b-continue", "Continue", branch_id=b, model=scripted(inspect))
+        self.assertEqual(restarted.show(self.session_id, a)["turns"], history_a)
+        command = [sys.executable, str(HERE / "run_research_session.py"), "--store", str(self.store)]
+        output = subprocess.check_output([*command, "show", self.session_id, "--branch", b], text=True, timeout=15)
+        self.assertEqual(json.loads(output)["turns"][-1]["answer"], "B continued")
+
+    def test_migrates_legacy_turns_without_changing_messages_or_evaluations(self):
+        evaluation_id = self.queue()
+        self.sessions.send(self.session_id, "second", "Old follow-up", model=scripted(answer("Old answer")))
+        before = self.sessions.show(self.session_id)
+        db = sqlite3.connect(self.store / "sessions.sqlite3")
+        try:
+            db.executescript("DROP TABLE context_checkpoints; DROP TABLE turn_lineage; "
+                             "DROP TABLE branches; PRAGMA user_version=0;")
+        finally:
+            db.close()
+        migrated = ResearchSessions(self.store)
+        after = migrated.show(self.session_id)
+        self.assertEqual(after["turns"], before["turns"])
+        self.assertEqual(after["evaluations"][0]["evaluation_id"], evaluation_id)
+        self.assertEqual(migrated.branches(self.session_id)[0]["head_turn_id"], before["turns"][1]["id"])
 
     def test_create_never_accepts_credentials_as_store_configuration(self):
         base = {"name": "test-model", "base_url": ""}

@@ -9,6 +9,7 @@ from pathlib import Path
 import sqlite3
 
 from alphax.research_session import ResearchSessions
+from alphax.research_branches import MAIN_BRANCH
 from research_pair import evaluate_pair, prepare_scope
 
 
@@ -24,11 +25,20 @@ def main():
     send.add_argument("session_id")
     send.add_argument("--request-id", required=True)
     send.add_argument("--message", required=True)
+    send.add_argument("--branch", default=MAIN_BRANCH)
     evaluate = commands.add_parser("evaluate", help="Execute or read a registered pair diagnostic")
     evaluate.add_argument("session_id")
     evaluate.add_argument("evaluation_id")
     show = commands.add_parser("show", help="Read the session, messages, tool events and experiments")
     show.add_argument("session_id")
+    show.add_argument("--branch", default=MAIN_BRANCH)
+    branches = commands.add_parser("branches", help="List branches in a session")
+    branches.add_argument("session_id")
+    fork = commands.add_parser("fork", help="Create a branch from a completed turn")
+    fork.add_argument("session_id")
+    fork.add_argument("--branch", default=MAIN_BRANCH, help="Source branch")
+    fork.add_argument("--turn-id", type=int, required=True)
+    fork.add_argument("--name")
     args = parser.parse_args()
     try:
         sessions = ResearchSessions(args.store)
@@ -36,11 +46,15 @@ def main():
             scope = prepare_scope(json.loads(args.scope.read_text(encoding="utf-8")), args.scope.resolve().parent)
             output = {"session_id": sessions.create(scope, {"name": args.model, "base_url": args.base_url})}
         elif args.command == "send":
-            output = sessions.send(args.session_id, args.request_id, args.message)
+            output = sessions.send(args.session_id, args.request_id, args.message, branch_id=args.branch)
         elif args.command == "evaluate":
             output = sessions.evaluate(args.session_id, args.evaluation_id, evaluate_pair)
+        elif args.command == "branches":
+            output = {"branches": sessions.branches(args.session_id)}
+        elif args.command == "fork":
+            output = sessions.fork(args.session_id, args.branch, args.turn_id, args.name)
         else:
-            output = sessions.show(args.session_id)
+            output = sessions.show(args.session_id, branch_id=args.branch)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(2, f"{error}\n")
     except KeyboardInterrupt:

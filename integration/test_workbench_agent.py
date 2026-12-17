@@ -300,3 +300,22 @@ class WorkbenchAgentTests(unittest.TestCase):
                 records = list(events(stream))
             self.assertEqual(json.loads(records[-1]["data"])["status"], "interrupted")
             self.assertEqual(web.get(session)["turns"][0]["status"], "interrupted")
+
+    def test_branch_requests_restore_only_their_own_history(self):
+        with WorkbenchFixture() as web:
+            session = web.create()
+            web.get(session + "/turns", {"request_id": "root", "prompt": "公共低波假设"})
+            root = web.observe_turn(session, "root")["turns"][0]["id"]
+            a = web.get(session + "/branches", {"from_turn_id": root, "name": "窗口 20"})["id"]
+            b = web.get(session + "/branches", {"from_turn_id": root, "name": "窗口 40"})["id"]
+            for branch, request_id, prompt in [(a, "a", "试验窗口 20"), (b, "b", "试验窗口 40")]:
+                web.get(session + "/turns", {"request_id": request_id, "prompt": prompt, "branch_id": branch})
+                with web.req(session + f"/events?request_id={request_id}&branch={branch}") as stream:
+                    self.assertEqual(json.loads(list(events(stream))[-1]["data"])["status"], "completed")
+            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs)
+            self.assertEqual([turn["request_id"] for turn in web.get(session + f"?branch={a}")["turns"]], ["root", "a"])
+            self.assertEqual([turn["request_id"] for turn in web.get(session + f"?branch={b}")["turns"]], ["root", "b"])
+            self.assertEqual(len(web.get(session + f"?branch={b}")["evaluations"]), 1)
+            with self.assertRaises(HTTPError) as error:
+                web.req(session + f"/events?request_id=a&branch={b}")
+            self.assertEqual(error.exception.code, 404)

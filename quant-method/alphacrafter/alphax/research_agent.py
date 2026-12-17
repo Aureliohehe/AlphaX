@@ -9,6 +9,7 @@ from time import monotonic
 from typing import Callable, Iterable, Literal, Protocol
 
 from .factor_dsl import EXPRESSION_OPS, expression_features, parse_expression, render_expression
+from .research_context import research_prompt
 
 
 @dataclass(frozen=True)
@@ -107,7 +108,7 @@ class Model(Protocol):
 @dataclass(frozen=True)
 class AgentEvent:
     kind: Literal["run_started", "model_started", "text_delta", "model_finished",
-                  "tool_started", "tool_finished", "run_finished"]
+                  "tool_started", "tool_finished", "run_finished", "context_compacted"]
     data: dict
 
 
@@ -170,7 +171,7 @@ def _tool_result(tool: Tool | None, call: ToolCall) -> dict:
     return {"ok": True, "result": result}
 
 
-def _model_reply(model, messages, tools, control, emit) -> ModelReply:
+def read_model_reply(model, messages, tools, control, emit) -> ModelReply:
     stream = iter(model(messages, tools, control))
     try:
         reply = None
@@ -203,6 +204,7 @@ def run_agent(
     limits: RunLimits = RunLimits(),
     is_cancelled: Callable[[], bool] = lambda: False,
     on_event: Callable[[AgentEvent], None] | None = None,
+    system_prompt: str | None = None,
 ) -> RunResult:
     """Run a user turn. Return complete message groups for use in a later turn."""
     history = list(messages)
@@ -212,13 +214,7 @@ def run_agent(
     by_name = {tool.name: tool for tool in tool_set}
     if len(by_name) != len(tool_set):
         raise ValueError("Tool names must be unique")
-    system = Message(
-        "system",
-        f"You are an AlphaX factor researcher. The information cutoff is {context.as_of.isoformat()}. "
-        "Use the supplied tools to discover approved fields and validate candidate ASTs. "
-        "Use only available evidence and report the hypothesis and validated expression. "
-        "Expression validation does not measure performance or admit factors. " + context.instructions,
-    )
+    system = Message("system", system_prompt if system_prompt is not None else research_prompt(context, tool_set))
     control = RunControl(monotonic() + limits.seconds, is_cancelled)
     model_count = tool_count = 0
     status: Status = "completed"
@@ -237,7 +233,7 @@ def run_agent(
             emit("model_started", number=model_count + 1)
             control.checkpoint()
             model_count += 1
-            reply = _model_reply(model, (system, *history), tool_set, control, emit)
+            reply = read_model_reply(model, (system, *history), tool_set, control, emit)
             emit("model_finished", finish_reason=reply.finish_reason, usage=reply.usage, message=asdict(reply.message))
             control.checkpoint()
             message = reply.message

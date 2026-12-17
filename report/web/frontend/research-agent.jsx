@@ -10,7 +10,11 @@ const toolNames = {
   list_features: "查询可用字段", validate_expression: "校验因子", recall_evidence: "查询历史证据",
   submit_pair_evaluation: "登记配对实验", get_pair_evaluation: "读取实验结果",
 };
-const sessionLink = (id) => `#agent?session=${encodeURIComponent(id)}`;
+function sessionLink(id, branch = "main") {
+  const query = new URLSearchParams({session: id});
+  if (branch !== "main") query.set("branch", branch);
+  return `#agent?${query}`;
+}
 const period = (days) => days.join(" 至 ");
 function signedDifference(value) {
   const text = format(value, 3);
@@ -74,18 +78,37 @@ function ToolTrace({events}) {
   });
 }
 
-function Turn({turn, events, draft}) {
+function Turn({turn, events, draft, onFork, busy}) {
   return <article className="agent-turn">
     <div className="agent-prompt"><strong>你</strong><p>{turn.prompt}</p></div>
     <div className="agent-reply">
       <strong>研究 Agent</strong>
       <ToolTrace events={events} />
       {turn.status === "completed" && <p>{turn.answer}</p>}
+      {turn.status === "completed" && <button type="button" className="button secondary agent-fork-link"
+        disabled={busy} onClick={() => onFork(turn.id)}>从此轮创建分支</button>}
       {turn.status === "running" && (draft ? <p>{draft}</p> : <small role="status">正在处理…</small>)}
       {turn.status !== "running" && turn.status !== "completed" &&
         <p className="form-error">{statuses[turn.status] || turn.status}{turn.reason && ` · ${turn.reason}`}</p>}
     </div>
   </article>;
+}
+
+const noteNames = {
+  objective: "研究目标", constraints: "已有约束", decisions: "研究决策", open_questions: "未完成事项",
+};
+
+function Compaction({record}) {
+  return <details className="agent-compaction">
+    <summary>历史摘要 · 已压缩 {record.covered_turns} 轮{record.context.mode === "local" && " · 本地摘要"}</summary>
+    <dl className="agent-source">
+      {Object.entries(noteNames).filter(([key]) => record.context.notes[key]).map(([key, title]) =>
+        <div key={key}><dt>{title}</dt><dd>{record.context.notes[key]}</dd></div>)}
+      {record.context.references.length > 0 && <div><dt>证据引用</dt>
+        <dd>{record.context.references.map(({kind, id}) => <code className="agent-reference" key={kind + id}>{id}</code>)}</dd>
+      </div>}
+    </dl>
+  </details>;
 }
 
 function Horizon({label, result}) {
@@ -158,7 +181,7 @@ function Evaluation({evaluation, session, reload}) {
   </article>;
 }
 
-function Conversation({sessionId}) {
+function Conversation({sessionId, branchId}) {
   const url = `${api}/${sessionId}`;
   const [session, setSession] = useState(null);
   const [loadError, setLoadError] = useState("");
@@ -168,6 +191,10 @@ function Conversation({sessionId}) {
   const [cancelling, setCancelling] = useState(false);
   const [accepted, setAccepted] = useState(null);
   const [live, setLive] = useState(null);
+  const [forkTurn, setForkTurn] = useState(null);
+  const [forkName, setForkName] = useState("");
+  const [forking, setForking] = useState(false);
+  const [forkError, setForkError] = useState("");
   const pending = useRef(null);
   const generation = useRef(0);
   const latest = useRef(null);
@@ -175,7 +202,7 @@ function Conversation({sessionId}) {
   const reload = useCallback(async () => {
     const current = ++generation.current;
     try {
-      const data = await request(url);
+      const data = await request(`${url}?${new URLSearchParams({branch: branchId})}`);
       if (generation.current === current) {
         setSession(data);
         setLoadError("");
@@ -183,7 +210,7 @@ function Conversation({sessionId}) {
     } catch (error) {
       if (generation.current === current) setLoadError(error.message);
     }
-  }, [url]);
+  }, [url, branchId]);
 
   useEffect(() => {
     reload();
@@ -200,17 +227,18 @@ function Conversation({sessionId}) {
   const evaluating = session?.evaluations.some(({status, job}) => status === "running" ||
     status !== "completed" && job?.status === "running");
 
+  const polling = evaluating || session?.busy && !requestId;
   useEffect(() => {
-    if (!evaluating) return;
+    if (!polling) return;
     const timer = setInterval(reload, 1000);
     return () => clearInterval(timer);
-  }, [evaluating, reload]);
+  }, [polling, reload]);
 
   useEffect(() => {
     if (!requestId) return;
     const snapshot = latest.current;
     const cursor = snapshot?.turns.find(({request_id}) => request_id === requestId)?.events.at(-1)?.id || 0;
-    const source = new EventSource(`${url}/events?${new URLSearchParams({request_id: requestId, after: cursor})}`);
+    const source = new EventSource(`${url}/events?${new URLSearchParams({request_id: requestId, after: cursor, branch: branchId})}`);
     setLive({id: requestId, records: [], draft: "", cancel_requested: false});
     source.addEventListener("record", (event) => {
       const record = JSON.parse(event.data);
@@ -229,15 +257,17 @@ function Conversation({sessionId}) {
     });
     source.onerror = reload;
     return () => source.close();
-  }, [requestId, reload, url]);
+  }, [requestId, reload, url, branchId]);
 
   async function send(event) {
     event.preventDefault();
     const content = prompt.trim();
-    if (!content || current || sending) return;
+    if (!content || current || session?.busy || sending) return;
     setSending(true);
     setActionError("");
-    if (pending.current?.prompt !== content) pending.current = {request_id: crypto.randomUUID(), prompt: content};
+    if (pending.current?.prompt !== content) {
+      pending.current = {request_id: crypto.randomUUID(), prompt: content, branch_id: branchId};
+    }
     try {
       const turn = await postJson(url + "/turns", pending.current);
       setAccepted(turn);
@@ -263,18 +293,43 @@ function Conversation({sessionId}) {
     }
   }
 
+  async function fork(event) {
+    event.preventDefault();
+    setForking(true);
+    setForkError("");
+    try {
+      const branch = await postJson(url + "/branches", {
+        branch_id: branchId, from_turn_id: forkTurn, name: forkName.trim() || null,
+      });
+      location.hash = sessionLink(sessionId, branch.id);
+    } catch (error) {
+      setForkError(error.message);
+    } finally {
+      setForking(false);
+    }
+  }
+
   if (!session) return loadError ? <PageState title="无法读取会话" description={loadError} kind="error">
     <button className="button secondary" onClick={reload}>重试</button>
+    {branchId !== "main" && <a href={sessionLink(sessionId)}>打开主分支</a>}
   </PageState> : <PageState title="正在读取会话…" />;
 
   const liveTurn = live?.id === requestId ? live : null;
   const webOwned = requestId && (activity?.request_id === requestId || accepted?.request_id === requestId);
   const stopping = cancelling || liveTurn?.cancel_requested || webOwned && activity?.cancel_requested;
+  const busy = Boolean(current || session.busy || sending || forking);
   return <>
     <section className="panel agent-chat">
       <header className="agent-chat-head">
         <h2>{session.scope.universe}</h2>
         <p>{session.model} · 截止 {session.scope.as_of}</p>
+        <label className="agent-branch-select">会话分支
+          <select value={branchId} onChange={(event) => { location.hash = sessionLink(sessionId, event.target.value); }}>
+            {session.branches.map((branch) => <option key={branch.id} value={branch.id}>
+              {branch.id === "main" ? "主分支" : branch.name}
+            </option>)}
+          </select>
+        </label>
         <details><summary>研究范围</summary>
           <dl className="agent-source">
             <div><dt>市场</dt><dd>{session.scope.market === "us" ? "美国" : "中国"}</dd></div>
@@ -283,6 +338,7 @@ function Conversation({sessionId}) {
             <div><dt>日历</dt><dd>{session.scope.calendar}</dd></div>
           </dl>
         </details>
+        {session.compaction && <Compaction record={session.compaction} />}
       </header>
       <div className="agent-thread">
         {!turns.length && <p>输入想检验的因子假设，例如比较低波因子的两个计算窗口。</p>}
@@ -290,17 +346,31 @@ function Conversation({sessionId}) {
           const matching = live?.id === turn.request_id ? live : null;
           const records = new Map((turn.events || []).map((event) => [event.id, event]));
           matching?.records.forEach((event) => records.set(event.id, event));
-          return <Turn key={turn.request_id} turn={turn}
-            events={[...records.values()].sort((a, b) => a.id - b.id)} draft={matching?.draft || ""} />;
+          return <div className="agent-turn-entry" key={turn.request_id}>
+            <Turn turn={turn} events={[...records.values()].sort((a, b) => a.id - b.id)}
+              draft={matching?.draft || ""} busy={busy} onFork={(id) => {
+                setForkTurn(id); setForkName(""); setForkError("");
+              }} />
+            {forkTurn === turn.id && <form className="agent-fork-form" onSubmit={fork}>
+              <label>分支名称<input autoFocus maxLength={80} value={forkName}
+                onChange={(event) => setForkName(event.target.value)} placeholder="留空则自动命名" /></label>
+              {forkError && <p className="form-error" role="alert">{forkError}</p>}
+              <div className="agent-actions">
+                <button className="button primary" disabled={busy}>创建分支</button>
+                <button type="button" className="button secondary" onClick={() => setForkTurn(null)}>返回</button>
+              </div>
+            </form>}
+          </div>;
         })}
       </div>
       <form className="agent-composer" onSubmit={send}>
         {session.credential_issue && <p role="status">{session.credential_issue} <a href="#settings">系统设置</a></p>}
+        {session.busy && !current && <p role="status">本会话的另一条分支正在运行。</p>}
         {(actionError || loadError) && <p role="alert" className="form-error">{actionError || loadError}</p>}
         <label htmlFor="agent-prompt">研究问题</label>
         <textarea id="agent-prompt" rows={3} value={prompt} onChange={(event) => setPrompt(event.target.value)} />
         <div className="agent-actions">
-          <button className="button primary" disabled={Boolean(current || sending || session.credential_issue || !prompt.trim())}>
+          <button className="button primary" disabled={Boolean(busy || session.credential_issue || !prompt.trim())}>
             {sending ? "正在发送…" : "发送"}</button>
           {webOwned && <button type="button" className="button secondary" disabled={Boolean(stopping)} onClick={cancel}>
             {stopping ? "正在取消" : "取消回复"}</button>}
@@ -316,7 +386,7 @@ function Conversation({sessionId}) {
   </>;
 }
 
-export default function ResearchAgent({sessionId, settings, settingsError, retrySettings}) {
+export default function ResearchAgent({sessionId, branchId, settings, settingsError, retrySettings}) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState("");
   const reloadList = useCallback(() => request(api).then((data) => {
@@ -341,7 +411,7 @@ export default function ResearchAgent({sessionId, settings, settingsError, retry
           </a>
         </li>)}</ul>}
       </nav>
-      {sessionId ? <Conversation key={sessionId} sessionId={sessionId} /> : settings ?
+      {sessionId ? <Conversation key={sessionId + branchId} sessionId={sessionId} branchId={branchId} /> : settings ?
         <CreateSession settings={settings} onCreate={created} /> : settingsError ?
           <PageState title="无法读取系统设置" kind="error" description={settingsError}>
             <button className="button secondary" onClick={retrySettings}>重试</button>

@@ -127,6 +127,12 @@
 .agent-turn p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .agent-composer, .agent-evaluation { padding-block-start: var(--space-3); border-block-start: 1px solid var(--line); }
 .agent-composer textarea { resize: vertical; }
+.agent-branch-select, .agent-fork-form, .agent-turn-entry { display: grid; gap: var(--space-2); }
+.agent-branch-select { max-width: 22rem; }
+.agent-fork-link { justify-self: start; }
+.agent-fork-form, .agent-compaction { padding: var(--space-2); border: 1px solid var(--line); border-radius: var(--radius); }
+.agent-compaction .agent-source { margin-block-start: var(--space-2); }
+.agent-reference { display: block; font-size: var(--text-xs); overflow-wrap: anywhere; }
 .agent-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .agent-code {
   margin-block: var(--space-2);

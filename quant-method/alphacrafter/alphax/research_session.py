@@ -17,6 +17,8 @@ from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
 from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, Tool, ToolCall, research_tools, run_agent
+from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
+from .research_context import HISTORY_BYTES, compact_history, research_prompt, split_history, summary_message
 
 
 _SCHEMA = """
@@ -39,8 +41,6 @@ CREATE TABLE IF NOT EXISTS evaluations(
 );
 """
 
-_HISTORY_TURNS = 8
-_HISTORY_BYTES = 32 * 1024
 _PAIR_VERSION = 1
 
 
@@ -61,6 +61,7 @@ class ResearchSessions:
         self.root.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
             db.executescript(_SCHEMA)
+            migrate(db)
 
     @contextmanager
     def _db(self):
@@ -87,7 +88,10 @@ class ResearchSessions:
         model = {"name": model["name"].strip(), "base_url": base_url}
         session_id = uuid4().hex
         with self._db() as db:
-            db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (session_id, encode(scope), encode(model), utc_now()))
+            created_at = utc_now()
+            db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (session_id, encode(scope), encode(model), created_at))
+            db.execute("INSERT INTO branches VALUES (?, ?, ?, NULL, NULL, ?)",
+                       (session_id, MAIN_BRANCH, MAIN_BRANCH, created_at))
         return session_id
 
     def list_sessions(self):
@@ -125,27 +129,62 @@ class ResearchSessions:
                 (turn["id"], encode({"status": "interrupted", "reason": reason})) for turn in turns
             ))
 
-    def _history(self, session_id):
+    def branches(self, session_id):
+        self.session(session_id)
         with self._db() as db:
-            rows = db.execute(
-                """SELECT messages FROM turns WHERE session_id = ? AND status = 'completed'
-                   ORDER BY id DESC LIMIT ?""", (session_id, _HISTORY_TURNS),
-            ).fetchall()
-        budget = _HISTORY_BYTES
-        turns = []
-        for row in rows:
-            budget -= len(row["messages"].encode("utf-8"))
-            if budget < 0:
-                break
-            turns.append(json.loads(row["messages"]))
-        return tuple(_message(message) for turn in reversed(turns) for message in turn)
+            return branches(db, session_id)
 
-    def _existing_turn(self, session_id, request_id, prompt):
+    def branch(self, session_id, branch_id):
         with self._db() as db:
-            row = db.execute("SELECT * FROM turns WHERE session_id = ? AND request_id = ?",
+            return branch(db, session_id, branch_id)
+
+    def fork(self, session_id, source_branch_id, from_turn_id, name=None):
+        self.session(session_id)
+        if (type(from_turn_id) is not int or from_turn_id <= 0
+                or (name is not None and (not isinstance(name, str) or not name.strip() or len(name.strip()) > 80))):
+            raise ValueError("Provide a completed turn ID and an optional branch name of up to 80 characters")
+        with lock_run(self._directory(session_id)), self._db() as db:
+            source = branch(db, session_id, source_branch_id)
+            visible = lineage(db, session_id, source["head_turn_id"])
+            if from_turn_id not in {row["id"] for row in visible}:
+                raise ValueError("Fork point must be a completed turn on the source branch")
+            identifier = uuid4().hex
+            label = name.strip() if name else f"分支 {identifier[:6]}"
+            db.execute("INSERT INTO branches VALUES (?, ?, ?, ?, ?, ?)",
+                       (session_id, identifier, label, from_turn_id, source_branch_id, utc_now()))
+            return branch(db, session_id, identifier)
+
+    def _context_history(self, session_id, rows, model, cancelled, observe):
+        omitted, recent = split_history(rows)
+        history = tuple(_message(message) for row in recent for message in json.loads(row["messages"]))
+        if not omitted or cancelled():
+            return history
+        covered = omitted[-1]["id"]
+        with self._db() as db:
+            saved = checkpoint(db, session_id, {row["id"] for row in omitted})
+        if saved is None or saved["through_turn_id"] != covered:
+            previous = saved["context"] if saved else None
+            first = saved["covered_turns"] if saved else 0
+            context = compact_history(omitted[first:], previous, model, cancelled)
+            if cancelled():
+                return history
+            with self._db() as db:
+                db.execute("INSERT INTO context_checkpoints VALUES (?, ?, ?, ?, ?)",
+                           (session_id, covered, len(omitted), encode(context), utc_now()))
+            observe(AgentEvent("context_compacted", {"through_turn_id": covered,
+                                                     "covered_turns": len(omitted), "mode": context["mode"],
+                                                     "usage": context["usage"]}))
+        else:
+            context = saved["context"]
+        return (summary_message(context), *history)
+
+    def _existing_turn(self, session_id, request_id, prompt, branch_id):
+        with self._db() as db:
+            row = db.execute("""SELECT t.*,l.branch_id,l.parent_turn_id FROM turns t JOIN turn_lineage l ON l.turn_id=t.id
+                                WHERE t.session_id=? AND t.request_id=?""",
                              (session_id, request_id)).fetchone()
-        if row is not None and row["prompt"] != prompt:
-            raise ValueError("Request ID already belongs to different user input")
+        if row is not None and (row["prompt"] != prompt or row["branch_id"] != branch_id):
+            raise ValueError("Request ID already belongs to different user input or branch")
         return row
 
     @staticmethod
@@ -157,7 +196,8 @@ class ResearchSessions:
 
     def turn(self, session_id, request_id):
         with self._db() as db:
-            row = db.execute("SELECT * FROM turns WHERE session_id=? AND request_id=?",
+            row = db.execute("""SELECT t.*,l.branch_id,l.parent_turn_id FROM turns t JOIN turn_lineage l ON l.turn_id=t.id
+                                WHERE t.session_id=? AND t.request_id=?""",
                              (session_id, request_id)).fetchone()
         return self._turn(row) if row is not None else None
 
@@ -182,33 +222,35 @@ class ResearchSessions:
         except RunLockBusy:
             pass
 
-    def send(self, session_id: str, request_id: str, prompt: str, *, model=None, on_event=None,
+    def send(self, session_id: str, request_id: str, prompt: str, *, branch_id=MAIN_BRANCH, model=None, on_event=None,
              is_cancelled=lambda: False) -> dict:
-        if not request_id.strip() or len(request_id) > 128 or not prompt.strip() or len(prompt.encode()) > _HISTORY_BYTES:
+        if not request_id.strip() or len(request_id) > 128 or not prompt.strip() or len(prompt.encode()) > HISTORY_BYTES:
             raise ValueError("Provide a request ID of at most 128 characters and a message of at most 32 KiB")
         session = self.session(session_id)
         try:
             with lock_run(self._directory(session_id)):
                 self._interrupt_turns(session_id)
-                existing = self._existing_turn(session_id, request_id, prompt)
+                existing = self._existing_turn(session_id, request_id, prompt, branch_id)
                 if existing is not None:
                     return self._turn(existing)
-                return self._send_new(session, request_id, prompt, model, on_event, is_cancelled)
+                return self._send_new(session, request_id, prompt, branch_id, model, on_event, is_cancelled)
         except RunLockBusy:
-            existing = self._existing_turn(session_id, request_id, prompt)
+            existing = self._existing_turn(session_id, request_id, prompt, branch_id)
             if existing is None:
                 raise
             return self._turn(existing)
 
-    def _send_new(self, session, request_id, prompt, model, on_event, is_cancelled):
+    def _send_new(self, session, request_id, prompt, branch_id, model, on_event, is_cancelled):
         session_id = session["id"]
-        history = self._history(session_id)
         with self._db() as db:
+            head = branch(db, session_id, branch_id)["head_turn_id"]
+            rows = lineage(db, session_id, head)
             cursor = db.execute(
                 """INSERT INTO turns(session_id,request_id,prompt,status,started_at)
                    VALUES(?,?,?,'running',?)""", (session_id, request_id, prompt, utc_now()),
             )
             turn_id = cursor.lastrowid
+            db.execute("INSERT INTO turn_lineage VALUES (?,?,?,?)", (turn_id, session_id, branch_id, head))
 
         def observe(event):
             if event.kind not in ("text_delta", "run_finished"):
@@ -219,6 +261,9 @@ class ResearchSessions:
                 on_event(event)
 
         try:
+            if model is None:
+                model = _configured_model(session["model"])
+            history = self._context_history(session_id, rows, model, is_cancelled, observe)
             scope = session["scope"]
             start, end = scope["windows"]["train"]
             context = ResearchContext(
@@ -227,11 +272,10 @@ class ResearchSessions:
                 "Pair evaluations use mature training labels only. "
                 "A queued experiment has no metrics until it is executed. Cite its ID when reporting actual results.",
             )
-            result = run_agent(
-                _configured_model(session["model"]) if model is None else model,
-                (*history, Message("user", prompt)), context,
-                tools=self._tools(session_id, scope, context), on_event=observe, is_cancelled=is_cancelled,
-            )
+            tools = self._tools(session_id, scope, context)
+            result = run_agent(model, (*history, Message("user", prompt)), context, tools=tools,
+                               system_prompt=research_prompt(context, tools),
+                               on_event=observe, is_cancelled=is_cancelled)
             messages = [asdict(message) for message in result.messages[len(history):]]
             terminal = self._finish_turn(turn_id, result.status, result.reason, messages,
                                          model_calls=result.model_calls, tool_calls=result.tool_calls)
@@ -242,7 +286,7 @@ class ResearchSessions:
             raise
         if on_event is not None:
             on_event(terminal)
-        return self._turn(self._existing_turn(session_id, request_id, prompt))
+        return self._turn(self._existing_turn(session_id, request_id, prompt, branch_id))
 
     def _finish_turn(self, turn_id, status, reason, messages, **counts):
         payload = {"status": status, "reason": reason, **counts}
@@ -363,12 +407,21 @@ class ResearchSessions:
             row = self._evaluation(session_id, evaluation_id)
         return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
 
-    def show(self, session_id):
+    def show(self, session_id, branch_id=MAIN_BRANCH):
         session = self.session(session_id)
         self.recover_turns(session_id)
         with self._db() as db:
+            selected = branch(db, session_id, branch_id)
+            paths = branches(db, session_id)
+            completed = lineage(db, session_id, selected["head_turn_id"])
+            omitted, _ = split_history(completed)
+            saved = checkpoint(db, session_id, {row["id"] for row in omitted})
+            attempts = db.execute(
+                """SELECT t.*,l.branch_id,l.parent_turn_id FROM turns t JOIN turn_lineage l ON l.turn_id=t.id
+                   WHERE t.session_id=? AND l.branch_id=? AND t.status!='completed'""", (session_id, branch_id),
+            ).fetchall()
             turns = []
-            for row in db.execute("SELECT * FROM turns WHERE session_id=? ORDER BY id", (session_id,)):
+            for row in sorted([*completed, *attempts], key=lambda item: item["id"]):
                 turn = self._turn(row)
                 turn["events"] = [
                     {"id": event["id"], "kind": event["kind"], "data": json.loads(event["data"])}
@@ -378,6 +431,6 @@ class ResearchSessions:
             evaluation_ids = [row["id"] for row in db.execute(
                 "SELECT id FROM evaluations WHERE session_id=? ORDER BY rowid", (session_id,),
             )]
-        return session | {"turns": turns, "evaluations": [
+        return session | {"branch": selected, "branches": paths, "compaction": saved, "turns": turns, "evaluations": [
             self.get_evaluation(session_id, evaluation_id) for evaluation_id in evaluation_ids
         ]}

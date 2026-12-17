@@ -302,7 +302,7 @@ function App() {
           <div hidden={page !== "miner"}><Miner {...jobState} active={page === "miner"}
             requestedJob={page === "miner" ? query.get("run") : null} settings={settings} settingsError={settingsError}
             onLibrary={(id) => setFactorSource({id})} /></div>
-          {page === "agent" && <ResearchAgent sessionId={query.get("session")} settings={settings}
+          {page === "agent" && <ResearchAgent sessionId={query.get("session")} branchId={query.get("branch") || "main"} settings={settings}
             settingsError={settingsError} retrySettings={loadSettings} />}
           <div hidden={page !== "factors"}><Factors catalog={catalog} loading={catalogLoading} error={catalogError}
             reload={loadFactors} requestedSource={requestedFactorSource} /></div>
