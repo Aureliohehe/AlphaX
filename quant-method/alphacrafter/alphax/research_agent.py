@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import date
 from time import monotonic
 from typing import Callable, Iterable, Literal, Protocol
@@ -54,6 +54,7 @@ class Tool:
 class ResearchContext:
     as_of: date
     features: tuple[str, ...]
+    instructions: str = ""
 
 
 @dataclass(frozen=True)
@@ -216,7 +217,7 @@ def run_agent(
         f"You are an AlphaX factor researcher. The information cutoff is {context.as_of.isoformat()}. "
         "Use the supplied tools to discover approved fields and validate candidate ASTs. "
         "Use only available evidence and report the hypothesis and validated expression. "
-        "Expression validation does not measure performance or admit factors.",
+        "Expression validation does not measure performance or admit factors. " + context.instructions,
     )
     control = RunControl(monotonic() + limits.seconds, is_cancelled)
     model_count = tool_count = 0
@@ -237,7 +238,7 @@ def run_agent(
             control.checkpoint()
             model_count += 1
             reply = _model_reply(model, (system, *history), tool_set, control, emit)
-            emit("model_finished", finish_reason=reply.finish_reason, usage=reply.usage)
+            emit("model_finished", finish_reason=reply.finish_reason, usage=reply.usage, message=asdict(reply.message))
             control.checkpoint()
             message = reply.message
             calls = message.tool_calls

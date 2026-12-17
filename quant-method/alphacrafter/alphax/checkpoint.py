@@ -7,6 +7,10 @@ from pathlib import Path
 from uuid import uuid4
 
 
+class RunLockBusy(ValueError):
+    """A different process holds the execution lock."""
+
+
 @contextmanager
 def lock_run(directory: Path):
     """Hold a nonblocking directory lock for the lifetime of an execution."""
@@ -17,7 +21,7 @@ def lock_run(directory: Path):
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:
-            raise ValueError(f"Another process is already writing to this run: {directory}") from exc
+            raise RunLockBusy(f"Another process is already writing to this run: {directory}") from exc
         yield fd
     finally:
         # An active child inherits the descriptor and keeps the lock if its

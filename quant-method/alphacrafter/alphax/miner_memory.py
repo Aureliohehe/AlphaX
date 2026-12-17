@@ -92,14 +92,17 @@ def hypothesis_details(iteration_note, mechanism):
 
 
 class MinerMemory:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, *, read_only=False):
         self.path = path
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(self._connect()) as connection:
-            connection.executescript(SCHEMA)
+        self.read_only = read_only
+        if not read_only:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with closing(self._connect()) as connection:
+                connection.executescript(SCHEMA)
 
     def _connect(self):
-        connection = sqlite3.connect(self.path, timeout=30)
+        location = self.path.resolve().as_uri() + "?mode=ro" if self.read_only else self.path
+        connection = sqlite3.connect(location, timeout=30, uri=self.read_only)
         connection.execute("PRAGMA foreign_keys = ON")
         connection.row_factory = sqlite3.Row
         return connection
@@ -138,7 +141,7 @@ class MinerMemory:
                 )
         return run_id
 
-    def recall(self, metadata, available, controls, limit):
+    def recall(self, metadata, available, controls, limit, *, training_only=False):
         """Use only compatible evidence available before this session and inside its training cutoff."""
         as_of = metadata["as_of"]
         train_end = min(as_of, metadata["windows"]["train"][1])
@@ -158,6 +161,8 @@ class MinerMemory:
                             for cid, ast in controls.items()}
         ranked = []
         for row in rows:
+            if training_only and row["kind"] not in ("train", "search_fold"):
+                continue
             horizon = str(row["horizon"])
             if metadata["target_sources"].get(horizon + "d") != row["target"]:
                 continue

@@ -220,6 +220,38 @@ print(result.answer or result.reason)
 
 自定义端点可使用 `ChatCompletionsModel(model, base_url, api_key)`，端点须支持 Chat Completions 的流式函数调用。可运行 `make test-alphacrafter` 在无网络请求的测试用例中复现工具校验失败后修正表达式的过程。
 
+### 本地研究会话与配对评估
+
+用 `run_research_session.py` 将单 Agent 对话和实验记录保存在同一个本地目录。先写研究范围文件 `scope.json`，路径相对于该文件。股票池以面板各交易日包含的证券为准，`universe` 用于识别该股票池和匹配研究记忆。面板须包含 `target_open_close`、`target_open_close_5d` 和对应的显式标签结束日，训练窗口端点与截止日须出现在参考交易日历中。可选的 `memory_db` 指向已有 Miner 研究记忆文件，供会话只读检索。
+
+```json
+{
+  "market": "us",
+  "universe": "sp500-membership",
+  "panel": "features.csv.gz",
+  "calendar": "calendar.csv",
+  "train_start": "2022-01-03",
+  "train_end": "2022-12-29",
+  "as_of": "2022-12-30"
+}
+```
+
+下面的命令适用于 `quant-method/alphacrafter` 目录。默认模型凭据读取 `DEEPSEEK_API_KEY`。创建会话时可传入 `--model` 和 `--base-url` 使用兼容端点，凭据改读 `ALPHAX_LLM_API_KEY`。
+
+```bash
+python run_research_session.py --store ./research-local create --scope scope.json
+# 将 create 输出中的 session_id 赋给 SESSION_ID
+python run_research_session.py --store ./research-local send "$SESSION_ID" \
+  --request-id first --message '校验两个低波因子窗口并登记配对评估，请返回实验 ID。'
+python run_research_session.py --store ./research-local show "$SESSION_ID"
+# 将 evaluations 中的 evaluation_id 赋给 EVALUATION_ID
+python run_research_session.py --store ./research-local evaluate "$SESSION_ID" "$EVALUATION_ID"
+python run_research_session.py --store ./research-local send "$SESSION_ID" \
+  --request-id followup --message "读取实验 $EVALUATION_ID，解释 1 日和 5 日的表现差异。"
+```
+
+`evaluate` 将同一批有效股票和日期上的训练期指标发布到独立的 `result.json`。结果同时记录两条表达式各自在训练窗的覆盖率。重复执行已发布的实验会返回同一个产物。重新打开会话使用相同的存储目录和会话 ID。重试同一条消息沿用原请求 ID，新问题使用新请求 ID。
+
 ### Miner 长期研究记忆
 
 给已有的 `miner_lite.py` 命令追加 `--memory-db PATH --research-market us --memory-universe STOCK_POOL` 即可启用。每次成功运行会把因子 AST、假设及训练和准入期评估追加到 SQLite，多轮 LLM 搜索还会保存逐折反馈。留出期结果不写入记忆。模板和固定 JSON 运行可以积累证据，LLM 运行会在生成提案前检索并把结果交给 Agent。每个 prompt 默认最多收到 6 条，支持 `--memory-limit` 调整。输出目录的 `memory_recall.json` 保存实际提供给 Agent 的证据 ID、定向分发和本轮写入记录的 ID。

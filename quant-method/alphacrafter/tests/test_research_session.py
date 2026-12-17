@@ -1,0 +1,362 @@
+"""Exercise durable research conversations and matched-sample diagnostics."""
+
+from concurrent.futures import ThreadPoolExecutor
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+from threading import Event, Thread
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+import pandas as pd
+
+from alphax.checkpoint import RunLockBusy
+from alphax.miner_memory import MinerMemory
+from alphax.research_agent import Message, ModelReply, ToolCall
+from alphax.research_session import ResearchSessions
+from research_pair import evaluate_pair, prepare_scope
+
+
+HERE = Path(__file__).resolve().parents[1]
+
+
+def low_vol(window):
+    return {"op": "negate", "input": {"op": "ts_std", "feature": "return_5d", "window": window}}
+
+
+PAIR = {"control": low_vol(2), "variant": low_vol(5)}
+
+
+class ProcessStopped(BaseException):
+    pass
+
+
+def calling(*calls):
+    return ModelReply(Message("assistant", "", tuple(
+        ToolCall(str(index), name, json.dumps(arguments)) for index, (name, arguments) in enumerate(calls)
+    )), "tool_calls")
+
+
+def scripted(*replies):
+    sequence = iter(replies)
+
+    def model(messages, _tools, _control):
+        reply = next(sequence)
+        yield reply(messages) if callable(reply) else reply
+
+    return model
+
+
+def answer(text):
+    return ModelReply(Message("assistant", text), "stop")
+
+
+class ResearchSessionTests(unittest.TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.dates = pd.bdate_range("2022-01-03", periods=30)
+        rng = np.random.default_rng(98)
+        rows = []
+        for i, day in enumerate(self.dates):
+            for asset in range(5):
+                row = {"date": day, "ticker": f"{asset:03d}", "return_5d": rng.normal(0, (asset + 1) / 100)}
+                if asset == 0 and i == 8:
+                    row["return_5d"] = np.nan
+                for horizon, name in ((1, "target_open_close"), (5, "target_open_close_5d")):
+                    row[f"label_end_{horizon}d"] = self.dates[i + horizon] if i + horizon < len(self.dates) else pd.NaT
+                    row[name] = asset * .001 + rng.normal(0, .002) if i + horizon < len(self.dates) else np.nan
+                rows.append(row)
+        self.panel = pd.DataFrame(rows)
+        self.panel.to_csv(self.root / "panel.csv", index=False)
+        pd.DataFrame({"date": self.dates}).to_csv(self.root / "calendar.csv", index=False)
+        self.config = {
+            "market": "us", "universe": "synthetic", "panel": "panel.csv", "calendar": "calendar.csv",
+            "as_of": self.day(24), "train_start": self.day(0), "train_end": self.day(18),
+        }
+        self.store = self.root / "store"
+        self.sessions = ResearchSessions(self.store)
+        self.scope = prepare_scope(self.config, self.root)
+        self.session_id = self.sessions.create(self.scope, {"name": "test-model", "base_url": ""})
+
+    def day(self, index):
+        return self.dates[index].date().isoformat()
+
+    def queue(self, request="first", pair=PAIR):
+        def queued(messages):
+            return answer(json.loads(messages[-1].content)["result"]["evaluation_id"])
+
+        run = self.sessions.send(self.session_id, request, "Compare factors", model=scripted(
+            calling(("submit_pair_evaluation", pair)), queued,
+        ))
+        self.assertEqual(run["status"], "completed", run)
+        return run["answer"]
+
+    def test_same_pair_is_reused_and_common_rows_are_independent_of_window_missingness(self):
+        identifier = self.queue()
+        with_shorthand = PAIR | {"variant": {"op": "negate", "input": PAIR["variant"]["input"], "note": "discard"}}
+        self.assertEqual(self.queue("same-pair", with_shorthand), identifier)
+        result = self.sessions.evaluate(self.session_id, identifier, evaluate_pair)
+        self.assertEqual(result["status"], "completed")
+        self.assertEqual(result["attempts"], 1)
+        self.assertEqual(json.loads(Path(result["artifact"]).read_text()), result["result"])
+        self.assertEqual(len(self.sessions.show(self.session_id)["evaluations"]), 1)
+
+        diagnostics = result["result"]["horizons"]
+        for horizon in (1, 5):
+            report = diagnostics[f"{horizon}d"]
+            last_signal = 18 - horizon
+            self.assertEqual(report["sample"], {
+                "eligible_rows": (last_signal + 1) * 5,
+                "matched_rows": (last_signal - 3) * 5 - 5,
+                "paired_rows": (last_signal - 3) * 5 - 5,
+                "paired_sessions": last_signal - 3,
+                "last_label_end": self.day(18),
+            })
+            self.assertGreater(report["native_coverage"]["control"], report["native_coverage"]["variant"])
+            difference = report["variant"]["rank_ic"] - report["control"]["rank_ic"]
+            self.assertAlmostEqual(report["variant_minus_control"]["rank_ic"], difference)
+
+        def reuse_error(*_):
+            self.fail("Published evaluation was recomputed")
+
+        self.assertEqual(self.sessions.evaluate(self.session_id, identifier, reuse_error), result)
+
+    def test_target_values_beyond_the_training_cutoff_cannot_change_results(self):
+        source = self.panel.copy()
+        for horizon, name in ((1, "target_open_close"), (5, "target_open_close_5d")):
+            source.loc[source[f"label_end_{horizon}d"] > self.dates[18], name] = 100_000
+        source.to_csv(self.root / "mutated.csv", index=False)
+        modified = prepare_scope(self.config | {"panel": "mutated.csv"}, self.root)
+        self.assertEqual(evaluate_pair(self.scope, PAIR)["horizons"], evaluate_pair(modified, PAIR)["horizons"])
+
+    def test_reports_absent_common_sample_and_rejects_input_drift(self):
+        identifier = self.queue(pair=PAIR | {"variant": low_vol(250)})
+        report = self.sessions.evaluate(self.session_id, identifier, evaluate_pair)["result"]["horizons"]["5d"]
+        self.assertEqual(report["sample"]["paired_rows"], 0)
+        self.assertIsNotNone(report["reason"])
+        self.assertTrue(all(value is None for value in report["variant_minus_control"].values()))
+
+        fresh = self.queue("fresh")
+        with (self.root / "panel.csv").open("a") as file:
+            file.write("\n")
+        with self.assertRaisesRegex(ValueError, "Pinned panel fingerprint changed"):
+            self.sessions.evaluate(self.session_id, fresh, evaluate_pair)
+        self.assertEqual(self.sessions.get_evaluation(self.session_id, fresh)["status"], "failed")
+
+    def test_memory_filters_availability_training_window_kind_and_fields(self):
+        path = self.root / "memory.sqlite3"
+        db = MinerMemory(path)
+        metadata = self.scope | {
+            "as_of": self.day(21),
+            "windows": {"train": [self.day(0), self.day(20)], "validation": [self.day(1), self.day(2)]},
+        }
+        template = {
+            "ast": PAIR["control"], "control_id": None, "details": {}, "candidate_id": "test",
+            "horizon": 1, "kind": "train", "evaluation_end": self.day(12),
+            "evidence": {"direction": 1, "failure_reasons": [], "metrics": {"mean_daily_rank_ic": .12, "rank_icir": .3}},
+        }
+        with patch("alphax.miner_memory.utc_now", return_value=self.day(23) + "T12:00:00+00:00"):
+            db.record(metadata, "fixture", [
+                template | {"hypothesis": "visible"},
+                template | {"hypothesis": "later evaluation", "evaluation_end": self.day(19)},
+                template | {"hypothesis": "validation", "kind": "validation", "evaluation_end": self.day(2)},
+                template | {"hypothesis": "unavailable feature", "ast": {"op": "feature", "feature": "future_field"}},
+            ])
+        with patch("alphax.miner_memory.utc_now", return_value=self.day(24) + "T12:00:00+00:00"):
+            db.record(metadata, "fixture", [template | {"hypothesis": "unavailable when sampled"}])
+        session_id = self.sessions.create(
+            prepare_scope(self.config | {"memory_db": path.name}, self.root),
+            {"name": "offline", "base_url": ""},
+        )
+
+        def inspect(messages):
+            evidence, invalid = (json.loads(message.content) for message in messages[-2:])
+            self.assertEqual([item["hypothesis"] for item in evidence["result"]["evidence"]], ["visible"])
+            self.assertEqual(invalid["error"]["code"], "invalid_arguments")
+            return answer("Evidence checked")
+
+        run = self.sessions.send(session_id, "evidence", "Find evidence", model=scripted(calling(
+            ("recall_evidence", {}),
+            ("submit_pair_evaluation", PAIR | {"variant": {"op": "feature", "feature": "target_open_close"}}),
+        ), inspect))
+        self.assertEqual(run["answer"], "Evidence checked")
+        self.assertEqual(self.sessions.show(session_id)["evaluations"], [])
+
+    def test_live_run_rejects_other_requests_and_same_id_returns_existing_run(self):
+        entered, release = Event(), Event()
+
+        def paused(_messages, _tools, _control):
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("Fixture timed out")
+            yield answer("Completed once")
+
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            run = workers.submit(self.sessions.send, self.session_id, "id", "Same message", model=paused)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = ResearchSessions(self.store)
+                self.assertEqual(second.send(self.session_id, "id", "Same message")["status"], "running")
+                with self.assertRaisesRegex(ValueError, "different user input"):
+                    second.send(self.session_id, "id", "Different")
+                with self.assertRaises(RunLockBusy):
+                    second.send(self.session_id, "new", "Different")
+            finally:
+                release.set()
+            self.assertEqual(run.result()["answer"], "Completed once")
+        self.assertEqual(second.send(self.session_id, "id", "Same message")["answer"], "Completed once")
+
+    def test_restart_marks_interrupted_and_projects_only_complete_turns(self):
+        self.sessions.send(self.session_id, "complete", "Keep me", model=scripted(answer("Complete answer")))
+
+        def stop(_messages):
+            raise ProcessStopped
+
+        with self.assertRaises(ProcessStopped):
+            self.sessions.send(self.session_id, "broken", "Partial question", model=scripted(
+                calling(("list_features", {})), stop,
+            ))
+        second = ResearchSessions(self.store)
+        broken = second.show(self.session_id)["turns"][1]
+        self.assertEqual(broken["status"], "interrupted")
+        self.assertIn("tool_finished", [event["kind"] for event in broken["events"]])
+
+        def inspect(messages):
+            self.assertEqual([msg.content for msg in messages[1:]], ["Keep me", "Complete answer", "Follow up"])
+            return answer("Restored")
+
+        result = second.send(self.session_id, "resume", "Follow up", model=scripted(inspect))
+        self.assertEqual(result["answer"], "Restored")
+
+    def test_history_keeps_at_most_eight_turns_within_byte_budget(self):
+        for index in range(10):
+            self.sessions.send(self.session_id, str(index), f"turn-{index}", model=scripted(answer("ok")))
+        self.assertEqual([message.content for message in self.sessions._history(self.session_id)[::2]],
+                         [f"turn-{i}" for i in range(2, 10)])
+        self.sessions.send(self.session_id, "large", "小" * 6000, model=scripted(answer("界" * 6000)))
+        self.assertEqual(self.sessions._history(self.session_id), ())
+
+    def test_create_never_accepts_credentials_as_store_configuration(self):
+        base = {"name": "test-model", "base_url": ""}
+        for config in (base | {"api_key": "secret"}, base | {"base_url": "https://secret@example.test"}):
+            with self.subTest(config=config), self.assertRaises(ValueError):
+                self.sessions.create(self.scope, config)
+
+    def test_evaluation_excludes_concurrent_writers_and_recovers_after_interruption(self):
+        entered, release = Event(), Event()
+        identifier = self.queue()
+
+        def dies(_scope, _pair):
+            entered.set()
+            if not release.wait(10):
+                raise RuntimeError("Fixture timed out")
+            raise ProcessStopped
+
+        with ThreadPoolExecutor(max_workers=1) as workers:
+            run = workers.submit(self.sessions.evaluate, self.session_id, identifier, dies)
+            try:
+                self.assertTrue(entered.wait(5))
+                second = ResearchSessions(self.store)
+                self.assertEqual(second.get_evaluation(self.session_id, identifier)["status"], "running")
+                with self.assertRaises(RunLockBusy):
+                    second.evaluate(self.session_id, identifier, evaluate_pair)
+            finally:
+                release.set()
+            with self.assertRaises(ProcessStopped):
+                run.result()
+        abandoned = second.get_evaluation(self.session_id, identifier)
+        self.assertEqual((abandoned["status"], abandoned["result"]), ("interrupted", None))
+        finished = second.evaluate(self.session_id, identifier, evaluate_pair)
+        self.assertEqual((finished["status"], finished["attempts"]), ("completed", 2))
+        self.assertEqual(list(Path(finished["artifact"]).parent.glob("*.json")), [Path(finished["artifact"])])
+
+    def test_published_result_recovers_if_process_stops_before_sqlite_completion(self):
+        identifier = self.queue()
+        update = self.sessions._evaluation_state
+
+        def stop_on_commit(session_id, evaluation_id, status, reason=None):
+            if status == "completed":
+                raise ProcessStopped
+            update(session_id, evaluation_id, status, reason)
+
+        with patch.object(self.sessions, "_evaluation_state", side_effect=stop_on_commit):
+            with self.assertRaises(ProcessStopped):
+                self.sessions.evaluate(self.session_id, identifier, evaluate_pair)
+        second = ResearchSessions(self.store)
+        self.assertEqual(second.get_evaluation(self.session_id, identifier)["status"], "completed")
+        with patch("research_pair.evaluate_pair", side_effect=AssertionError) as invalid:
+            result = second.evaluate(self.session_id, identifier, invalid)
+        self.assertEqual(result["attempts"], 1)
+        invalid.assert_not_called()
+
+    def test_cli_round_trip_uses_published_metrics_after_process_restart(self):
+        observed = []
+        replies = []
+
+        class Provider(BaseHTTPRequestHandler):
+            def do_POST(self):
+                payload = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                observed.append(payload)
+                turn = replies.pop(0)(payload["messages"])
+                encoded = json.dumps({"choices": [turn]}, ensure_ascii=False).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(b"data: " + encoded + b"\n\ndata: [DONE]\n\n")
+
+            def log_message(self, *_args):
+                pass
+
+        def call(name, args):
+            return {"finish_reason": "tool_calls", "delta": {"tool_calls": [{
+                "index": 0, "type": "function", "id": name, "function": {"name": name, "arguments": json.dumps(args)},
+            }]}}
+
+        def stop(text):
+            return {"finish_reason": "stop", "delta": {"content": text}}
+
+        def cli(*args):
+            process = subprocess.run(
+                [sys.executable, str(HERE / "run_research_session.py"), "--store", str(self.store), *args],
+                capture_output=True, text=True, check=True, timeout=20,
+                env=os.environ | {"ALPHAX_LLM_API_KEY": "offline-key"},
+            )
+            return json.loads(process.stdout)
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                scope = self.root / "scope.json"
+                scope.write_text(json.dumps(self.config), encoding="utf-8")
+                session_id = cli("create", "--scope", str(scope), "--base-url",
+                                 f"http://127.0.0.1:{server.server_port}")["session_id"]
+                replies.extend((
+                    lambda _: call("validate_expression", {"expression": PAIR["variant"]}),
+                    lambda _: call("submit_pair_evaluation", PAIR),
+                    lambda messages: stop(json.loads(messages[-1]["content"])["result"]["evaluation_id"]),
+                ))
+                initial = cli("send", session_id, "--request-id", "first", "--message", "Compare volatility windows")
+                evaluation_id = initial["answer"]
+                evaluation = cli("evaluate", session_id, evaluation_id)["result"]
+                replies.extend((
+                    lambda _: call("get_pair_evaluation", {"evaluation": {"id": evaluation_id}}),
+                    lambda messages: stop(messages[-1]["content"]),
+                ))
+                followup = cli("send", session_id, "--request-id", "followup", "--message", "Show the original result")
+                readback = json.loads(followup["answer"])["result"]["result"]
+                self.assertEqual(readback, evaluation)
+                sessions = cli("show", session_id)
+                self.assertEqual([turn["status"] for turn in sessions["turns"]], ["completed", "completed"])
+                self.assertIn(evaluation_id, observed[3]["messages"][-2]["content"])
+                self.assertNotIn("offline-key", json.dumps(sessions))
+            finally:
+                server.shutdown()
+                thread.join()

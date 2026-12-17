@@ -262,6 +262,26 @@ def parse_expression(
     return expression
 
 
+def canonical_expression(value: object, available: Optional[Iterable[str]] = None) -> Dict[str, object]:
+    """Keep only the normalized fields that affect expression evaluation."""
+    def canonical(node):
+        op = node["op"]
+        if op == "feature":
+            return {"op": op, "feature": node["feature"]}
+        if op == "ts_corr":
+            return {"op": op, "features": node["features"], "window": node["window"]}
+        if op.startswith("ts_"):
+            result = {"op": op, "feature": node["feature"], "window": node["window"]}
+            if op == "ts_quantile":
+                result["quantile"] = float(node["quantile"])
+            return result
+        if op in {"rank", "negate", "abs", "log"}:
+            return {"op": op, "input": canonical(node["input"])}
+        return {"op": op, "inputs": [canonical(child) for child in node["inputs"]]}
+
+    return canonical(parse_expression(value, available))
+
+
 def candidate_from_dict(value: Dict[str, object]) -> Candidate:
     """Validate both the legacy candidate schema and the safe AST schema."""
     expression_value = value.get("expression")
