@@ -201,6 +201,25 @@ python3 quant-method/alphacrafter/miner_lite.py \
 
 默认不调用外部模型，使用可复现的模板生成器。API key 只从环境变量读取，不会写入输出文件。因子库现在保存每次再验证的 `validation_history`，注册表保存 `run_history` 和淘汰因子的最后失败指标。
 
+### 单 Agent 研究入口
+
+在核心环境中可通过 Python 运行一次研究对话。调用方提供信息截止日和已筛选的可用字段。Agent 可以查询这些字段、用因子 DSL 校验表达式，再根据工具结果修正提案。通过 `on_event` 可观察文本增量、工具调用及结果。返回的 `messages` 可在追加下一条用户消息后继续使用，因子评估和准入仍由 Miner 执行。
+
+```python
+from datetime import date
+from os import environ
+
+from alphax.agent_model import ChatCompletionsModel
+from alphax.research_agent import Message, ResearchContext, run_agent
+
+model = ChatCompletionsModel.deepseek("deepseek-flash", environ["DEEPSEEK_API_KEY"])
+context = ResearchContext(date(2022, 12, 30), ("return_5d", "volatility_20d"))
+result = run_agent(model, [Message("user", "提出并校验一个低波因子的窗口变体。")], context)
+print(result.answer or result.reason)
+```
+
+自定义端点可使用 `ChatCompletionsModel(model, base_url, api_key)`，端点须支持 Chat Completions 的流式函数调用。可运行 `make test-alphacrafter` 在无网络请求的测试用例中复现工具校验失败后修正表达式的过程。
+
 ### Miner 长期研究记忆
 
 给已有的 `miner_lite.py` 命令追加 `--memory-db PATH --research-market us --memory-universe STOCK_POOL` 即可启用。每次成功运行会把因子 AST、假设及训练和准入期评估追加到 SQLite，多轮 LLM 搜索还会保存逐折反馈。留出期结果不写入记忆。模板和固定 JSON 运行可以积累证据，LLM 运行会在生成提案前检索并把结果交给 Agent。每个 prompt 默认最多收到 6 条，支持 `--memory-limit` 调整。输出目录的 `memory_recall.json` 保存实际提供给 Agent 的证据 ID、定向分发和本轮写入记录的 ID。
