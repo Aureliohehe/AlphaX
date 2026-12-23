@@ -2,73 +2,48 @@
 
 [![Python 3.10–3.13](https://img.shields.io/badge/Python-3.10%E2%80%933.13-3776AB?logo=python&logoColor=white)](pyproject.toml)
 [![Tests](https://github.com/Aureliohehe/AlphaX/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Aureliohehe/AlphaX/actions/workflows/tests.yml)
-[![License: not specified](<https://img.shields.io/badge/License-not%20specified-lightgrey>)](#许可证)
 
-AlphaX 是一个面向 Alpha 因子挖掘的多 Agent 量化研究框架，将大模型生成的研究假设转化为可验证、可追溯、可持续迭代的量化实验。
+**AlphaX 是一个可复跑的量化因子研究框架，也提供本地 Web 工作台。** 它将研究假设转化为可计算的因子表达式，按历史决策时点筛选候选，在验证期冻结交易规则，并在后续留出区间评估。安装核心依赖后，可用内置合成数据跑通全链路，无需行情文件或模型密钥。
 
-框架围绕「假设生成 → 候选筛选 → 增量评估 → 研究反馈」构建研究闭环，并结合历史时点约束与样本外验证，降低重复试错、过拟合和前视偏差的风险。
+[快速开始](#快速开始) · [运行截图](#运行截图) · [真实数据研究](#真实数据研究) · [部署与持久化](#部署与持久化) · [测试与贡献](#测试与贡献)
 
-## 核心特性
+## 核心功能
 
-- **多 Agent 协同挖掘（Multi-Agent Mining）**：基于 LangGraph 编排不同研究角色，分配候选因子预算。由大模型提出研究假设与因子表达式，通过程序化校验、去重和历史数据检验完成候选筛选。
-- **因子增量评估与反馈迭代（Feedback Loop）**：基于XGBoost 交易实验，对比加入候选因子前后的策略表现，评估其增量贡献。将收益、风险及失败原因反馈给下一轮 Miner，推动研究假设持续修订与演化。
-- **持久化研究记忆（Research Memory，可选）**：基于 SQLite 保存历史训练结果与因子准入证据。Miner 在生成新提案时检索当前研究时点可用的历史记录，复用已有研究经验，减少低效的重复探索。
-- **历史时点约束与样本外验证（PIT & Out-of-Sample Validation）**：在模拟历史决策时，仅使用当时已可获取的数据与因子。在较早的验证区间确定交易规则，并保持规则固定，在后续留出区间评估策略表现，降低前视偏差与过拟合风险。
-- **结构化因子研究（Research Skill）**：以结构化方式记录因子变更、研究动机与预期效果，使每轮研究迭代具备明确的实验依据与可追溯的变更记录。
+| 功能 | 实际能力 |
+| --- | --- |
+| 因子挖掘 | 使用内置模板、固定候选 JSON 或 LangGraph 编排的多 Agent 模型提案。Miner 校验表达式、去重，按 1 日和 5 日标签计算 IC、Rank IC、覆盖率和换手等指标。 |
+| 时点控制与策略验证 | 筛选时使用当日可见的因子快照和已兑现的标签。Trader 在验证期选择并冻结规则，在留出期按固定配置评估。没有符合条件的交易配置时可保持现金。 |
+| 研究 Agent 与记忆 | 工作台和 CLI 支持持久化会话、从已完成的回复派生分支，以及由研究者启动的配对评估。Miner 可用 SQLite 保存和检索研究证据。 |
+| 增量实验 | 沪深 300 周频 XGBoost 研究在相同样本与成交规则下比较四因子基线和逐项加入候选后的表现。回放结果可供后续提案使用，回放结束日须不晚于新一轮的信息截止日。 |
+| 本地工作台 | 浏览因子库、配置挖掘和独立回测、查看运行日志和历史结果。研究总览支持切换净值、回撤和超额收益，并导出当前曲线。 |
 
-系统架构
+## 运行截图
 
-```mermaid
-flowchart TB
-    Data["行情、交易日历与特征"] --> Miner["Miner：提出并筛选因子"]
-    Proposal["模板、固定候选或 LangGraph + LLM"] --> Miner
-    Memory["可选 SQLite 研究记忆"] <-->|"读取已有证据、保存检验结果"| Miner
+以下画面来自本地启动的 AlphaX 工作台。离线示例和历史归档分别使用内置合成数据和已有实验产物。
 
-    subgraph Pipeline["滚动研究主线"]
-        Snapshots["带生效日期的因子快照"] --> Screener["Screener：按历史时点给股票打分"]
-        Screener --> Trader["Trader：验证并冻结交易规则"]
-        Trader --> Holdout["留出期回放：净收益、风险与交易记录"]
-    end
+**运行中心** · 从页面启动离线流程，任务完成后可查看退出码、日志及产物路径。示例收益只用于验证流程。
 
-    subgraph Weekly["沪深 300 周频 XGBoost 反馈研究"]
-        Scores["周频选股评分：四因子基线 vs. 加入一个候选因子<br/>两组使用同一批训练和评分样本"] --> Replay["用相同成交规则做配对回放<br/>标准成本与双倍佣金、滑点"]
-        Replay --> Feedback["记录净收益、回撤、换手及逐年差异<br/>replay_summary.json"]
-    end
+![AlphaX 运行中心显示离线流程已完成、退出码为 0 以及执行日志](docs/images/workbench-offline-run.png)
 
-    Miner --> Snapshots
-    Data --> Screener
-    Data --> Scores
-    Miner -->|"每次检验一个候选"| Scores
-    Feedback -.->|"校验数据截止日后，供下一轮修订"| Miner
-```
+**研究总览** · 加载已有沪深 300 冻结实验，展示两档成本、匹配指数净值与因子增量复核。
 
-周频研究使用 `--llm-weekly-xgboost-feedback` 将回放证据导入下一轮 Miner。回放结束日须不晚于新一轮的信息截止日。Miner 据此修订候选、跳过已测表达式，然后用新候选再次做配对回放。实现细节见[周频 XGBoost 对照与反馈](quant-method/alphacrafter/README.md#周频四因子-xgboost-对照)。
+![AlphaX 研究总览显示四因子回测净值曲线、回撤门槛和增量实验](docs/images/workbench-research-overview.png)
 
-### 代表性结果
+**因子挖掘** · 选择波动率模板后，页面展示候选表达式预览与研究配置。启动模型挖掘还需配置数据、LangGraph 和模型凭据。
 
-**沪深 300 四因子组合**在 2022–2023 年确定配置，冻结后用 2024–2025 年的 485 个交易日评估。两档结果均已扣除交易成本。
-
-| 指标                       | 标准成本 | 两倍佣金与滑点 |
-| -------------------------- | -------: | -------------: |
-| 累计净收益                 |  +28.87% |        +28.09% |
-| 年化净收益                 |  +14.08% |        +13.73% |
-| 夏普比率（无风险利率为 0） |     1.17 |           1.14 |
-| 最大回撤                   |  −8.27% |        −8.34% |
-
-标准成本下，策略累计净收益比匹配仓位和费用的指数参考高 **0.23 个百分点**。两档回撤均超过 8% 上限，策略未通过正式准入。冻结规则、账本复核和数据限制见[四因子留出实验](docs/alphacrafter/POSITIVE_HOLDOUT.md)。
-
-| 想做什么                | 入口                                                                                                                | 所需输入                                  |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
-| 跑一次离线示例          | [quant-method/alphacrafter/run_offline_example.py](quant-method/alphacrafter/run_offline_example.py)                 | 脚本自动生成示例数据                      |
-| 运行美股滚动研究        | [quant-method/alphacrafter/run_pipeline.py](quant-method/alphacrafter/run_pipeline.py)                               | S&P 500 特征面板与交易日历                |
-| 用模型挖掘因子          | [quant-method/alphacrafter/miner_lite.py](quant-method/alphacrafter/miner_lite.py)                                   | 特征面板、交易日历、LangGraph 和模型密钥  |
-| 重放沪深 300 四因子实验 | [quant-method/alphacrafter/run_frozen_positive_holdout.py](quant-method/alphacrafter/run_frozen_positive_holdout.py) | 沪深 300 行情、历史成分、日历和开发期缓存 |
-
-<a id="1-配置环境"></a>
+![AlphaX 因子挖掘页展示波动率研究模板、候选表达式和研究配置](docs/images/workbench-factor-mining.png)
 
 ## 快速开始
 
-先用合成数据体验一次完整流程。脚本运行无需联网、真实行情或 API 密钥。首次克隆和安装依赖通常需要联网，所需时间取决于下载速度。命令适用于 Bash 或 Zsh。若系统的 `python3` 不在 3.10–3.13 范围内，请改用受支持的解释器创建环境，例如 `python3.13 -m venv .venv`。
+<a id="1-配置环境"></a>
+
+| 场景 | 环境要求 |
+| --- | --- |
+| 离线 CLI | Python 3.10–3.13、pip。首次安装依赖需要能够访问包索引或已准备好的本地镜像。 |
+| Web 工作台 | 核心 Python 环境、Node.js 18+、npm 和浏览器。构建使用 esbuild，运行时由 Python 提供静态文件。 |
+| 可选环境 | LLM 锁文件以 Linux x86_64 / Python 3.13 验证，Qlib 与 XGBoost 锁文件的参考环境为 Linux x86_64 / Python 3.12。详见[依赖说明](requirements/README.md#可选运行依赖与静态检查)。 |
+
+以下命令适用于 Bash 或 Zsh。已检出仓库时，从仓库根目录的虚拟环境命令开始。若系统 `python3` 版本不符合范围，请换用受支持的解释器，例如 `python3.13`。
 
 ```bash
 git clone https://github.com/Aureliohehe/AlphaX.git
@@ -79,38 +54,74 @@ source .venv/bin/activate
 python -m pip install --require-hashes -r requirements/core.lock
 python -m pip install --no-deps --no-build-isolation -e .
 python -m pip check
-
-DEMO_RUN="quant-method/machine-learn/data/qlib/offline_example_$(date +%Y%m%d-%H%M%S)"
-python quant-method/alphacrafter/run_offline_example.py --output-dir "$DEMO_RUN"
-python -m json.tool "$DEMO_RUN/pipeline/summary.json"
 ```
 
-在输出目录的 `pipeline/` 子目录中，先看 `status.json` 是否为 `completed`。打开 `summary.json`，`holdout` 是留出期的收益和风险指标，`holdout_invested_days` 是持仓天数。`trader/selection.json` 记录冻结的交易规则，`manifest.json` 记录输入与配置。示例数据预先构造了可预测关系，收益用于验证流程和结算。
-
-也可以从[本地研究工作台](report/web/README.md)的「运行中心」启动离线演示，或在「因子挖掘」页选一个 Alpha158 风格的研究问题开始。
-
-## 完整研究复现
-
-以下命令从仓库根目录运行。每段独立指定环境和数据路径，可以在新终端单独执行。第 1、2、4 步使用快速开始中创建的核心环境。
-
-### 1. 准备 S&P 500 数据
-
-已有特征面板及对应日历时，可直接运行下一步。Git 仓库包含成分快照和行情清单。完整行情和特征缓存保存在本地，压缩后的特征面板可能超过 1 GB。
+### 运行离线 CLI
 
 ```bash
-source .venv/bin/activate
+DEMO_RUN="$(mktemp -d)/offline-example"
+python quant-method/alphacrafter/run_offline_example.py --output-dir "$DEMO_RUN"
+python -m json.tool "$DEMO_RUN/pipeline/status.json"
+```
+
+成功时 `status.json` 显示 `"status": "completed"`。在同一 `pipeline/` 目录中可查看以下产物。
+
+| 产物 | 内容 |
+| --- | --- |
+| `manifest.json`、`artifacts.json`、`logs/` | 实验输入、配置、产物索引和分阶段日志 |
+| `rounds.csv`、`snapshots/` | 因子准入轮次和按日可见的因子库 |
+| `screener_holdout/predictions.csv` | 留出期逐日股票评分 |
+| `trader/selection.json` | 验证期冻结的交易规则 |
+| `summary.json`、`trader/holdout_returns.csv` | 留出评估汇总和逐日收益 |
+
+### 启动 Web 工作台
+
+在已激活核心环境的终端中构建并启动工作台。
+
+```bash
+npm --prefix report/web ci
+npm --prefix report/web run build
+python report/web/server.py
+```
+
+打开 <http://127.0.0.1:8765>，进入 **运行中心 → 离线流程演示 → 启动任务**。结果保存在 `report/web/.runs/`。全新检出的研究总览需要本地历史实验归档才能显示对应曲线，空白归档不影响离线演示。更多页面与设置见[工作台指南](report/web/README.md)。
+
+## 系统架构
+
+```mermaid
+flowchart LR
+    Data["行情、成分股与交易日历"] --> Features["特征面板与显式标签结束日"]
+    Features --> Miner["Miner · 候选评估与准入"]
+    Candidates["模板、固定 JSON 或 LangGraph 提案"] --> Miner
+    Miner <-->|"可选"| Memory["SQLite 研究记忆"]
+    Miner --> Snapshots["带生效日的因子快照"]
+    Snapshots --> Screener["Screener · 历史时点评分"]
+    Features --> Screener
+    Screener --> Trader["Trader · 验证期选择并冻结规则"]
+    Trader --> Holdout["留出评估 · 净收益、风险与交易账本"]
+    Web["React 工作台"] --> Server["本机 Python HTTP 服务"]
+    Server -->|"启动和监控本地任务"| Miner
+    Holdout -->|"读取可用实验产物"| Server
+```
+
+核心计算使用 **Python、NumPy、pandas 和 SciPy**。界面使用 **React 与 esbuild**，由 Python 标准库 HTTP 服务托管。**LangGraph、LiteLLM、Qlib、XGBoost** 按需安装。Qlib 持仓回测、美股主线日内模拟和沪深 300 跨日持仓各自采用独立的成交口径。详见[计算架构与时点约束](docs/ARCHITECTURE.md)。
+
+## 真实数据研究
+
+### S&P 500 滚动流水线
+
+已有特征面板及匹配日历时，可跳过下载与特征构建。行情、特征缓存和完整实验产物通常保存在本地。现有完整压缩特征面板约 1.6 GB，构建时还需为原始数据和中间文件预留空间。
+
+```bash
 PANEL=quant-method/machine-learn/data/processed/sp500_features_label_dates.csv.gz
 
 python quant-method/machine-learn/download_market_data.py --workers 8
 python quant-method/machine-learn/build_features.py --output "$PANEL"
 ```
 
-下载结果位于 `quant-method/machine-learn/data/raw/sp500/`。特征构建会同时输出 `.calendar.csv` 和 `.manifest.json`。默认日历由行情日期合并而成，个股名单来自固定快照。严格的 PIT 研究还需要核验历史成员及交易日历，详见[美股数据来源审计](docs/alphacrafter/DATA_PROVENANCE_AUDIT.md)。
-
-### 2. 运行滚动因子流水线
+特征构建会同时输出 `"$PANEL.calendar.csv"` 和 `"$PANEL.manifest.json"`。先预检，再用新输出目录提交实验。
 
 ```bash
-source .venv/bin/activate
 PANEL=quant-method/machine-learn/data/processed/sp500_features_label_dates.csv.gz
 CALENDAR="$PANEL.calendar.csv"
 RUN="quant-method/machine-learn/data/qlib/pipeline_$(date +%Y%m%d-%H%M%S)"
@@ -123,32 +134,13 @@ python quant-method/alphacrafter/run_pipeline.py \
   --output-dir "$RUN" --dry-run
 ```
 
-预检会检查数据覆盖并打印执行计划。通过后，重跑上面的代码块，去掉最后的 `--dry-run` 即可启动正式实验。完整实验会多次读入面板。默认使用模板生成候选，也可用 `--candidate-file` 载入固定候选 JSON。
+使用现有面板已验证上面的预检命令。通过后去掉 `--dry-run` 启动真实数据实验。默认使用模板生成候选，也可用 `--candidate-file` 提供固定 JSON。数据超过或短于默认窗口时，按实际覆盖调整实验日期。固定成分快照存在历史成分偏差，生成的日历来自行情日期。正式研究应使用审查过的历史成分、特征面板及参考日历，并用 `--formal-research` 检查数据包。详见[流水线](docs/alphacrafter/PIPELINE.md)与[数据来源审计](docs/alphacrafter/DATA_PROVENANCE_AUDIT.md)。
 
-| 产物                                             | 查看什么                                         |
-| ------------------------------------------------ | ------------------------------------------------ |
-| `status.json`、`logs/`                       | 实验状态和失败原因                               |
-| `rounds.csv`、`snapshots/`                   | 各轮通过筛选的因子及生效日期                     |
-| `screener_holdout/predictions.csv`             | 留出区间内每天的股票评分                         |
-| `trader/selection.json`                        | 验证期选定并固定的交易规则，无可用规则时保持空仓 |
-| `summary.json`、`trader/holdout_returns.csv` | 留出区间的汇总指标和逐日收益                     |
+### 用模型挖掘因子
 
-[流水线参数、时点规则与故障排查](docs/alphacrafter/PIPELINE.md)
-
-团队复跑可先用离线参考实验核对产物。正式美股研究可用 `--formal-research` 检查带审查记录的历史成分、行情特征与日历，候选对照需提前冻结分组和留出窗口。 [数据门禁与复跑流程](docs/alphacrafter/PIPELINE.md#正式研究的数据门禁)
-
-### 3. 用 DeepSeek 和 LangGraph 挖因子
-
-使用 Python 3.13 创建独立环境。此例用已准备好的特征面板和日历。如果终端尚未配置 `DEEPSEEK_API_KEY`，命令会提示输入密钥。
+按[依赖说明](requirements/README.md#可选运行依赖与静态检查)创建并激活独立的 Python 3.13 LLM 环境。先准备特征面板、交易日历和模型凭据，再从仓库根目录运行。下例基于仓库的 DeepSeek 入口，线上模型调用本次未验证。
 
 ```bash
-python3.13 -m venv .venv-llm
-source .venv-llm/bin/activate
-python -m pip install --require-hashes -r requirements/core.lock
-python -m pip install --no-build-isolation --require-hashes -r requirements/llm.lock
-python -m pip install --no-deps --no-build-isolation -e '.[llm]'
-python -m pip check
-
 if [ -z "${DEEPSEEK_API_KEY:-}" ]; then
   printf 'DeepSeek API Key: '
   read -rs DEEPSEEK_API_KEY
@@ -164,72 +156,93 @@ python quant-method/alphacrafter/miner_lite.py \
   --input "$PANEL" \
   --calendar "$CALENDAR" \
   --require-explicit-label-dates \
-  --llm-model deepseek-chat \
-  --llm-agents 3 \
-  --llm-count 12 \
+  --llm-model deepseek-chat --llm-agents 3 --llm-count 12 \
   --output-dir "$RUN"
 ```
 
-结果见 `candidate_metrics.csv`、`accepted_factors.json` 和 `llm_candidate_audit.json`。启用研究记忆需提供 `--memory-db`、`--research-market` 和 `--memory-universe`。试用外部研究 Skill 时可传入 `--llm-factor-mine-skill-dir <本地检出目录>`。下面是一次修改因子的迭代记录示例：
+查看 `candidate_metrics.csv`、`accepted_factors.json` 和 `llm_candidate_audit.json`。可用 `--memory-db`、`--research-market` 和 `--memory-universe` 启用研究记忆，用 `--llm-factor-mine-skill-dir` 指定本地研究 Skill，或用 `--llm-weekly-xgboost-feedback` 导入已有增量回放。会话、指标与反馈参数见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md)。
 
-```json
-{"op_type":"modify_factor","hypothesis":"较长窗口有助于降低短期噪声",
- "change":"将波动率回看窗口从 20 个交易日延长至 30 个",
- "expected":"不同训练时段的因子排名更稳定"}
-```
+### 沪深 300 冻结实验
 
-要做独立检验，先在测试区间开始前确定候选。用今天生成的候选重测已经观察过的历史区间时，应把结果标为回顾性研究。配置和案例见 [Miner、反馈搜索与 Skill](quant-method/alphacrafter/README.md)及[可选依赖说明](requirements/README.md#可选运行依赖与静态检查)。
+2022–2023 年选定的四因子配置在 2024–2025 年留出期覆盖 485 个交易日。本次用 `verify_positive_holdout.py` 核对了已有账本与冻结选择。
 
-### 4. 重放沪深 300 四因子实验
+| 留出期指标 | 标准成本 | 两倍佣金与滑点 |
+| --- | ---: | ---: |
+| 累计净收益 | +28.87% | +28.09% |
+| 年化净收益 | +14.08% | +13.73% |
+| Sharpe（无风险利率为 0） | 1.17 | 1.14 |
+| 最大回撤 | −8.27% | −8.34% |
 
-沪深 300 使用独立的跨日持仓模拟。先按[沪深 300 数据审计](docs/alphacrafter/CSI300_DATA_AUDIT.md)和[四因子留出实验](docs/alphacrafter/POSITIVE_HOLDOUT.md#产物与复现)准备行情、历史成分、交易日历及指定的开发期缓存，再运行：
+标准成本累计净收益比匹配仓位和费用的指数参考高 0.23 个百分点。两档回撤均超过 8% 门槛，策略未通过正式准入。已有实验产物时，可在核心环境复核账本。
 
 ```bash
-source .venv/bin/activate
-python quant-method/alphacrafter/run_frozen_positive_holdout.py \
-  --output-dir "quant-method/machine-learn/data/qlib/csi300_replay_$(date +%Y%m%d-%H%M%S)"
+python quant-method/alphacrafter/verify_positive_holdout.py \
+  --experiment-dir quant-method/machine-learn/data/qlib/alphacrafter_positive_holdout_20261117
 ```
 
-已保留原始产物时，可以用 `quant-method/alphacrafter/verify_positive_holdout.py` 复核净值、费用和交易记录。
+完整重放需要沪深 300 行情、历史成分、交易日历、开发期缓存以及读取 HDF5 的 `h5py`。本次验证范围为已有账本复核，完整重放步骤见[冻结实验与复现](docs/alphacrafter/POSITIVE_HOLDOUT.md#产物与复现)和[沪深 300 数据审计](docs/alphacrafter/CSI300_DATA_AUDIT.md)。
 
-## 项目结构
+## 配置与环境变量
 
-```text
-quant-method/
-├── alphacrafter/
-│   ├── run_offline_example.py  离线示例
-│   ├── run_pipeline.py         滚动研究与续跑
-│   ├── miner_lite.py           候选生成与统计筛选
-│   ├── langgraph_miner.py      并行分派模型提案
-│   ├── screener_lite.py        按历史时点评分
-│   ├── trader_lite.py          选定交易规则与模拟
-│   ├── alphax/miner_memory.py  SQLite 研究记忆
-│   ├── alphax/factor_dsl.py    因子表达式校验与求值
-│   └── factor_mine_skill.py    外部因子研究 Skill 适配
-└── machine-learn/
-    ├── download_market_data.py  下载行情
-    ├── build_features.py       构建特征和标签
-    └── data/                   本地行情、缓存和产物
-report/
-└── web/                        本地 React 工作台及 Python 服务
-requirements/                   核心与可选依赖锁文件
-docs/                           架构、实验记录与数据审计
+离线任务无需设置以下变量。模型端点、面板、日历、因子库路径与研究窗口可在工作台的「系统设置」中配置。
+
+| 变量 | 默认值 | 用途 |
+| --- | --- | --- |
+| `DEEPSEEK_API_KEY` | 无 | DeepSeek 凭据。工作台的 API 基础地址留空时读取该变量。 |
+| `DEEPSEEK_API_BASE` | `https://api.deepseek.com` | CLI Miner 内置 DeepSeek 请求的基础地址。工作台的研究 Agent 通过系统设置选择自定义地址。 |
+| `ALPHAX_LLM_API_BASE` | 无 | CLI Miner 的兼容 Chat Completions 基础地址。设置后优先走自定义端点，需同时设置对应密钥。工作台使用界面中填写的基础地址。 |
+| `ALPHAX_LLM_API_KEY` | 无 | 自定义端点的凭据。供 CLI Miner、使用 `--base-url` 的研究会话及配置了自定义端点的工作台读取。 |
+
+工作台优先使用界面输入并保存在当前进程内的密钥，再读取对应环境变量。其余设置写入 `report/web/.runs/settings.json`。为服务注入密钥时使用环境变量或主机的机密管理设施，把真实值留在 Git 和日志之外。
+
+## 部署与持久化
+
+**单机运行已验证。** 按[工作台启动步骤](#启动-web-工作台)构建前端后，用具备核心依赖的 Python 从仓库内启动服务。服务绑定 `127.0.0.1`，默认端口为 `8765`，可用 `--port` 切换。本地预检可通过下面的只读接口完成。
+
+```bash
+curl -fsS http://127.0.0.1:8765/api/jobs
 ```
 
-延伸阅读：[项目综述](docs/PROJECT_OVERVIEW.md)、[架构说明](docs/ARCHITECTURE.md)、[工程化规划](docs/ENGINEERING_ROADMAP.md)。
+空闲且没有运行记录的新工作台会返回 `[]`。其他本机接口包括 `GET /api/dashboard`（历史研究摘要）、`GET /api/jobs/history`（任务归档）和 `GET /api/jobs/detail?id=<任务 ID>`（状态与日志）。
 
-## 常见问题
+**远程单用户访问。** 可在云主机上沿用同一启动方式，通过 SSH 本地端口转发访问。该方案本次未在远程主机验证。服务只接受本机 Host，并对写入请求校验本机 HTTP Origin。部署时保持回环监听，通过 SSH 进行身份认证。
 
-- **找不到特征面板或交易日历。** 先完成[数据准备](#1-准备-sp-500-数据)，在仓库根目录执行相应的完整代码块。下载失败时查看 `quant-method/machine-learn/data/raw/sp500/manifest.json`。
-- **预检提示日期覆盖不足。** 核对面板、日历和研究区间。使用旧缓存时，可以把 `--holdout-end` 设为数据实际覆盖的最后一个交易日。
-- **输出目录已存在。** 为新实验使用新目录。续跑已中断的滚动流水线时，沿用原参数和目录，并加 `--resume`。
-- **模型提示缺少依赖或密钥。** 确认已激活 `.venv-llm`，且运行 Miner 的终端已配置 `DEEPSEEK_API_KEY`。
-- **怎样验证安装是否正常？** 在核心环境运行 `make test-smoke PYTHON=python` 检查端到端流程，或运行 `make test PYTHON=python` 执行核心测试。[依赖与可选集成测试](requirements/README.md)
+```bash
+ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@research-host
+```
 
-## 免责声明
+| 需要保留 | 目录或文件 |
+| --- | --- |
+| 工作台设置、运行记录与实验产物 | `report/web/.runs/`，含 `.execution/` 日志归档 |
+| 研究 Agent 会话 | 默认 `report/web/.runs/.research/`，可用 `--research-store PATH` 指向持久目录 |
+| 真实行情、因子库与研究产物 | 系统设置指向的本地路径和 CLI 的 `--output-dir` |
+| Miner 长期研究记忆 | `--memory-db` 指定的 SQLite 文件 |
 
-本项目用于量化研究与教学。历史模拟和合成数据示例不构成投资建议，也不代表未来收益。
+工作台一次执行一个实验任务，运行用户需要对输出和会话目录有写权限。默认工作台使用本地文件，启用 Miner 研究记忆时由程序初始化 SQLite。
 
-## 许可证
+## 项目导航
 
-仓库目前尚未通过 `LICENSE` 文件声明许可证。
+| 路径 | 内容 |
+| --- | --- |
+| [`quant-method/alphacrafter/`](quant-method/alphacrafter/) | Miner、Screener、Trader、滚动实验、因子 DSL 和研究会话 |
+| [`quant-method/machine-learn/`](quant-method/machine-learn/) | 行情、特征构建、Qlib 与 XGBoost 模型对照 |
+| [`report/web/`](report/web/) | React 工作台及 Python 服务 |
+| [`requirements/`](requirements/) | Python 环境锁文件、平台要求和维护方法 |
+| [`docs/`](docs/) | 架构、实验报告、数据审计和[工程规划](docs/ENGINEERING_ROADMAP.md) |
+
+## 测试与贡献
+
+在已激活的核心环境中使用 GNU Make 和 `unittest`。改动 Python、前端或依赖时，分别检查受影响入口，提交规则见 [AGENTS.md](AGENTS.md)。
+
+```bash
+make test PYTHON=python
+python -m unittest discover -s integration -p test_workbench_agent.py -v
+```
+
+`make test-smoke PYTHON=python` 可单独运行滚动流水线集成测试。前端开发用 `npm --prefix report/web run watch`，在同一 Python 服务地址刷新页面。可选环境与 lint 命令见[依赖说明](requirements/README.md)，CI 定义见[测试工作流](.github/workflows/tests.yml)。
+
+如果实验目录已存在，离线示例应换一个新目录。续跑中断的 `run_pipeline.py` 实验，可保留原参数和目录并加 `--resume`。若预检提示交易日覆盖不足，先核对面板、外部参考日历及窗口端点。 [排查与恢复](docs/alphacrafter/PIPELINE.md)
+
+## 许可证与用途
+
+仓库尚未通过 `LICENSE` 文件声明许可证。项目用于量化研究和教学。历史模拟与合成示例不构成投资建议，也不代表未来收益。
