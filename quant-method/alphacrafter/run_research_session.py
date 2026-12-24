@@ -17,6 +17,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--store", type=Path, required=True, help="Directory for SQLite and experiment artifacts")
     commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("list", help="List research sessions in the store")
     create = commands.add_parser("create", help="Pin a new research scope")
     create.add_argument("--scope", type=Path, required=True, help="Scope JSON file; data paths are relative to it")
     create.add_argument("--model", default="deepseek-flash")
@@ -42,7 +43,14 @@ def main():
     args = parser.parse_args()
     try:
         sessions = ResearchSessions(args.store)
-        if args.command == "create":
+        if args.command == "list":
+            output = [{
+                "session_id": session["id"],
+                "universe": session["scope"]["universe"],
+                "as_of": session["scope"]["as_of"],
+                "created_at": session["created_at"],
+            } for session in sessions.list_sessions()]
+        elif args.command == "create":
             scope = prepare_scope(json.loads(args.scope.read_text(encoding="utf-8")), args.scope.resolve().parent)
             output = {"session_id": sessions.create(scope, {"name": args.model, "base_url": args.base_url})}
         elif args.command == "send":
@@ -60,7 +68,9 @@ def main():
     except KeyboardInterrupt:
         parser.exit(130, "Evaluation interrupted\n")
     print(json.dumps(output, ensure_ascii=False, indent=2, allow_nan=False))
-    return 1 if output.get("status") in {"failed", "interrupted", "cancelled", "timed_out", "budget_exhausted"} else 0
+    return 1 if isinstance(output, dict) and output.get("status") in {
+        "failed", "interrupted", "cancelled", "timed_out", "budget_exhausted",
+    } else 0
 
 
 if __name__ == "__main__":

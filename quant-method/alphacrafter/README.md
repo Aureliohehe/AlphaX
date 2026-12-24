@@ -236,10 +236,11 @@ print(result.answer or result.reason)
 }
 ```
 
-下面的命令适用于 `quant-method/alphacrafter` 目录。默认模型凭据读取 `DEEPSEEK_API_KEY`。创建会话时可传入 `--model` 和 `--base-url` 使用兼容端点，凭据改读 `ALPHAX_LLM_API_KEY`。
+下面的命令适用于 `quant-method/alphacrafter` 目录。默认模型凭据读取 `DEEPSEEK_API_KEY`。创建会话时可传入 `--model` 和 `--base-url` 使用兼容端点，凭据改读 `ALPHAX_LLM_API_KEY`。`list` 按创建时间从新到旧输出同一 `--store` 下的会话概览，包含 `session_id`、`universe`、`as_of` 和 `created_at`，无需模型密钥。
 
 ```bash
 python run_research_session.py --store ./research-local create --scope scope.json
+python run_research_session.py --store ./research-local list
 # 将 create 输出中的 session_id 赋给 SESSION_ID
 python run_research_session.py --store ./research-local send "$SESSION_ID" \
   --request-id first --message '校验两个低波因子窗口并登记配对评估，请返回实验 ID。'
