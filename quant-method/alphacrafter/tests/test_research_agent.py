@@ -1,9 +1,12 @@
 """Offline tests through the real streaming adapter and research entry point."""
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from io import BytesIO
 import json
-from threading import Event
+from threading import Event, Thread
+from time import monotonic, sleep
 import unittest
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
@@ -49,15 +52,55 @@ def tool_response(*calls):
     return response(chunk({"tool_calls": calls}, finish="tool_calls"))
 
 
+class StubModelServer:
+    def __init__(self, respond):
+        owner = self
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                try:
+                    owner.respond(self)
+                except OSError:
+                    pass
+
+        self.respond = respond
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        self.thread = Thread(target=self.server.serve_forever, daemon=True)
+        self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, *_exc):
+        self.server.shutdown()
+        self.thread.join()
+        self.server.server_close()
+
+
+def send_model_frames(handler, *frames):
+    handler.send_response(200)
+    handler.send_header("Content-Type", "text/event-stream")
+    handler.end_headers()
+    for frame in frames:
+        handler.wfile.write(b"data: " + json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n\n")
+        handler.wfile.flush()
+
+
 class ResearchAgentTests(unittest.TestCase):
     def setUp(self):
         self.context = ResearchContext(date(2022, 12, 30), ("return_5d", "volatility_20d"))
         self.history = (Message("user", "用现有字段提出一个低波因子。"),)
         self.model = ChatCompletionsModel.deepseek("deepseek-flash", "fixture-secret", "https://example.invalid/v1")
         self.events = []
-        mock = patch("alphax.agent_model.urlopen")
-        self.urlopen = mock.start()
-        self.addCleanup(mock.stop)
+        self.urlopen_patcher = patch("alphax.agent_model.urlopen")
+        self.urlopen = self.urlopen_patcher.start()
+        self.addCleanup(self.urlopen_patcher.stop)
 
     def run_turn(self, **options):
         return run_agent(self.model, self.history, self.context, on_event=self.events.append, **options)
@@ -199,6 +242,110 @@ class ResearchAgentTests(unittest.TestCase):
             result = self.run_turn()
         self.assertEqual((result.status, result.model_calls), ("timed_out", 0))
         self.urlopen.assert_not_called()
+
+    def test_deadline_covers_waiting_headers_and_response_stream(self):
+        self.urlopen_patcher.stop()
+        release = Event()
+
+        def respond(handler):
+            sleep(0.8)
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.end_headers()
+            handler.wfile.flush()
+            release.wait(5)
+
+        with StubModelServer(respond) as provider:
+            model = ChatCompletionsModel("test-model", provider.url, "fixture-secret")
+            started = monotonic()
+            try:
+                result = run_agent(model, self.history, self.context, limits=RunLimits(seconds=1.0))
+            finally:
+                release.set()
+            elapsed = monotonic() - started
+        self.assertEqual(result.status, "timed_out")
+        self.assertLess(elapsed, 1.4)
+
+    def test_cancel_interrupts_waiting_headers_and_cleans_up(self):
+        self.urlopen_patcher.stop()
+        entered, release = Event(), Event()
+
+        def respond(_handler):
+            entered.set()
+            release.wait(5)
+
+        with StubModelServer(respond) as provider:
+            model = ChatCompletionsModel("test-model", provider.url, "fixture-secret")
+            stopped = Event()
+            worker = ThreadPoolExecutor(max_workers=1)
+            future = worker.submit(run_agent, model, self.history, self.context,
+                                   is_cancelled=stopped.is_set)
+            try:
+                self.assertTrue(entered.wait(5))
+                started = monotonic()
+                stopped.set()
+                result = future.result(timeout=1.5)
+                elapsed = monotonic() - started
+            finally:
+                release.set()
+                worker.shutdown(wait=True)
+        self.assertEqual(result.status, "cancelled")
+        self.assertLess(elapsed, 0.8)
+
+    def test_cancel_interrupts_blocked_stream_read(self):
+        self.urlopen_patcher.stop()
+        release = Event()
+
+        def respond(handler):
+            handler.send_response(200)
+            handler.send_header("Content-Type", "text/event-stream")
+            handler.end_headers()
+            handler.wfile.write(b"data: " + json.dumps(
+                chunk({"content": "partial"}), ensure_ascii=False).encode("utf-8") + b"\n\n")
+            handler.wfile.flush()
+            release.wait(5)
+
+        with StubModelServer(respond) as provider:
+            model = ChatCompletionsModel("test-model", provider.url, "fixture-secret")
+            stopped, delta_seen = Event(), Event()
+
+            def observe(event):
+                if event.kind == "text_delta":
+                    delta_seen.set()
+
+            worker = ThreadPoolExecutor(max_workers=1)
+            future = worker.submit(run_agent, model, self.history, self.context,
+                                   on_event=observe, is_cancelled=stopped.is_set)
+            try:
+                self.assertTrue(delta_seen.wait(5))
+                sleep(0.15)
+                started = monotonic()
+                stopped.set()
+                result = future.result(timeout=1.5)
+                elapsed = monotonic() - started
+            finally:
+                release.set()
+                worker.shutdown(wait=True)
+        self.assertEqual(result.status, "cancelled")
+        self.assertLess(elapsed, 0.8)
+
+    def test_local_stub_streams_normal_reply(self):
+        self.urlopen_patcher.stop()
+
+        def respond(handler):
+            send_model_frames(
+                handler,
+                chunk({"content": "本地"}),
+                chunk({"content": "流式"}, finish="stop"),
+                {"choices": [], "usage": {"total_tokens": 12}},
+            )
+            handler.wfile.write(b"data: [DONE]\n\n")
+            handler.wfile.flush()
+
+        with StubModelServer(respond) as provider:
+            model = ChatCompletionsModel("test-model", provider.url, "fixture-secret")
+            result = run_agent(model, self.history, self.context)
+        self.assertEqual((result.status, result.answer), ("completed", "本地流式"))
 
     def test_provider_error_does_not_publish_response_body(self):
         self.urlopen.side_effect = HTTPError("https://example.invalid", 401, "fixture-secret", {},
