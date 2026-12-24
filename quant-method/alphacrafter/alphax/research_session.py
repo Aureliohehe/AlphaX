@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 from urllib.parse import urlsplit
 from uuid import uuid4
 
@@ -58,13 +59,67 @@ def _configured_model(config):
 class ResearchSessions:
     def __init__(self, root: Path):
         self.root = root.resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
+        self._prepare_root()
         with self._db() as db:
             db.executescript(_SCHEMA)
             migrate(db)
 
+    def _prepare_root(self):
+        if os.name != "posix":
+            self.root.mkdir(parents=True, exist_ok=True)
+            return
+        if self.root.exists():
+            if not self.root.is_dir():
+                raise ValueError(f"Research session store is not a directory: {self.root}")
+            self._check_permissions()
+        else:
+            self.root.mkdir(parents=True, mode=0o700, exist_ok=True)
+            os.chmod(self.root, 0o700)
+        self._create_private_file(self.root / "sessions.sqlite3")
+
+    def _check_permissions(self):
+        for current, directories, files in os.walk(self.root):
+            entries = [Path(current), *(Path(current) / name for name in (*directories, *files))]
+            for path in entries:
+                mode = stat.S_IMODE(path.lstat().st_mode)
+                if mode & 0o077:
+                    raise ValueError(
+                        f"Research session store permissions are too open: {path} has mode {mode:04o}. "
+                        f"Restrict the store to owner access, for example: chmod -R go-rwx {self.root}"
+                    )
+
+    @staticmethod
+    def _create_private_file(path: Path):
+        if os.name != "posix" or path.exists():
+            return
+        descriptor = os.open(path, os.O_CREAT | os.O_WRONLY, 0o600)
+        try:
+            os.fchmod(descriptor, 0o600)
+        finally:
+            os.close(descriptor)
+
+    def _ensure_private_directory(self, directory: Path):
+        if os.name != "posix":
+            directory.mkdir(parents=True, exist_ok=True)
+            return
+        missing = []
+        current = directory
+        while not current.exists():
+            missing.append(current)
+            current = current.parent
+        for path in reversed(missing):
+            try:
+                path.mkdir(mode=0o700)
+            except FileExistsError:
+                pass
+            else:
+                os.chmod(path, 0o700)
+        if not directory.is_dir():
+            raise ValueError(f"Research session path is not a directory: {directory}")
+
     @contextmanager
     def _db(self):
+        self._create_private_file(self.root / "sessions.sqlite3")
         db = sqlite3.connect(self.root / "sessions.sqlite3", timeout=15)
         try:
             db.row_factory = sqlite3.Row
@@ -112,7 +167,7 @@ class ResearchSessions:
 
     def _directory(self, session_id):
         directory = self.root / "sessions" / session_id
-        directory.mkdir(parents=True, exist_ok=True)
+        self._ensure_private_directory(directory)
         return directory
 
     def _interrupt_turns(self, session_id):
@@ -386,7 +441,7 @@ class ResearchSessions:
         session = self.session(session_id)
         self._evaluation(session_id, evaluation_id)
         directory = self._evaluation_directory(session_id, evaluation_id)
-        directory.mkdir(parents=True, exist_ok=True)
+        self._ensure_private_directory(directory)
         with lock_run(directory):
             row = self._evaluation(session_id, evaluation_id)
             result = self._published(directory, row)
@@ -396,7 +451,7 @@ class ResearchSessions:
                     pair = json.loads(row["pair"])
                     metrics = evaluator(session["scope"], pair)
                     result = metrics | {"schema_version": _PAIR_VERSION, "evaluation_id": evaluation_id, "pair": pair}
-                    publish_json(directory / "result.json", result)
+                    publish_json(directory / "result.json", result, private=True)
                 except KeyboardInterrupt:
                     self._evaluation_state(session_id, evaluation_id, "interrupted", "Evaluation interrupted")
                     raise

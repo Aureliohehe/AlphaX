@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+import stat
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -349,6 +350,69 @@ class ResearchSessionTests(unittest.TestCase):
         for config in (base | {"api_key": "secret"}, base | {"base_url": "https://secret@example.test"}):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 self.sessions.create(self.scope, config)
+
+    def test_new_store_uses_owner_only_permissions_and_reopens(self):
+        store = self.root / "private-store"
+        previous_umask = os.umask(0o022)
+        try:
+            sessions = ResearchSessions(store)
+            session_id = sessions.create(self.scope, {"name": "test-model", "base_url": ""})
+
+            def queued(messages):
+                return answer(json.loads(messages[-1].content)["result"]["evaluation_id"])
+
+            sessions.send(session_id, "first", "Compare factors", model=scripted(
+                calling(("submit_pair_evaluation", PAIR)), queued,
+            ))
+            evaluation_id = sessions.show(session_id)["turns"][0]["answer"]
+            completed = sessions.evaluate(session_id, evaluation_id, evaluate_pair)
+        finally:
+            os.umask(previous_umask)
+
+        paths = (store, *store.rglob("*"))
+        self.assertIn(Path(completed["artifact"]), paths)
+        for path in paths:
+            with self.subTest(path=path):
+                self.assertEqual(stat.S_IMODE(path.lstat().st_mode) & 0o077, 0, str(path))
+        self.assertEqual(stat.S_IMODE(store.stat().st_mode), 0o700)
+        self.assertEqual(stat.S_IMODE((store / "sessions.sqlite3").stat().st_mode), 0o600)
+        self.assertEqual(stat.S_IMODE(Path(completed["artifact"]).stat().st_mode), 0o600)
+
+        reopened = ResearchSessions(store)
+        self.assertEqual(reopened.turn(session_id, "first")["answer"], evaluation_id)
+        self.assertEqual(reopened.get_evaluation(session_id, evaluation_id)["result"], completed["result"])
+
+    def test_existing_store_rejects_exposed_permissions_with_repair_hint(self):
+        store = self.root / "legacy-store"
+        sessions = ResearchSessions(store)
+        session_id = sessions.create(self.scope, {"name": "test-model", "base_url": ""})
+        sessions.send(session_id, "first", "Keep this turn", model=scripted(answer("Stored")))
+        self.assertEqual(ResearchSessions(store).turn(session_id, "first")["answer"], "Stored")
+
+        session_directory = store / "sessions" / session_id
+        for path, exposed in ((store, 0o755), (store / "sessions.sqlite3", 0o644), (session_directory, 0o755)):
+            with self.subTest(path=path):
+                original = stat.S_IMODE(path.stat().st_mode)
+                os.chmod(path, exposed)
+                try:
+                    with self.assertRaisesRegex(ValueError, "chmod -R go-rwx") as error:
+                        ResearchSessions(store)
+                    self.assertIn(str(path), str(error.exception))
+                finally:
+                    os.chmod(path, original)
+
+        os.chmod(store, 0o755)
+        try:
+            completed = subprocess.run(
+                [sys.executable, str(HERE / "run_research_session.py"), "--store", str(store),
+                 "show", session_id],
+                capture_output=True, text=True, timeout=15,
+            )
+        finally:
+            os.chmod(store, 0o700)
+        self.assertEqual(completed.returncode, 2)
+        self.assertIn("chmod -R go-rwx", completed.stderr)
+        self.assertEqual(ResearchSessions(store).turn(session_id, "first")["answer"], "Stored")
 
     def test_evaluation_excludes_concurrent_writers_and_recovers_after_interruption(self):
         entered, release = Event(), Event()

@@ -353,7 +353,10 @@ def main():
     if not (STATIC / "workbench.js").is_file():
         parser.error("Build the React app first: cd report/web && npm ci && npm run build")
     RequestHandler.settings = research.Settings(OUTPUTS / "settings.json")
-    RequestHandler.agent_sessions = AgentSessions(args.research_store, RequestHandler.settings, RequestHandler.jobs)
+    try:
+        RequestHandler.agent_sessions = AgentSessions(args.research_store, RequestHandler.settings, RequestHandler.jobs)
+    except (ValueError, OSError) as error:
+        parser.exit(2, f"{error}\n")
     def interrupt(*_):
         raise KeyboardInterrupt
 
