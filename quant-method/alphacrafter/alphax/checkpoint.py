@@ -29,12 +29,21 @@ def lock_run(directory: Path):
         os.close(fd)
 
 
-def publish_json(path: Path, payload: object) -> None:
+def publish_json(path: Path, payload: object, *, private: bool = False) -> None:
     """Publish complete JSON atomically and fail if the destination exists."""
     text = json.dumps(payload, indent=2, ensure_ascii=False, allow_nan=False) + "\n"
     path.parent.mkdir(parents=True, exist_ok=True)
     temporary = path.with_name(f".{path.name}.{uuid4().hex}.tmp")
-    stream = temporary.open("x", encoding="utf-8")
+    if private:
+        descriptor = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            os.fchmod(descriptor, 0o600)
+            stream = os.fdopen(descriptor, "w", encoding="utf-8")
+        except Exception:
+            os.close(descriptor)
+            raise
+    else:
+        stream = temporary.open("x", encoding="utf-8")
     try:
         with stream:
             stream.write(text)

@@ -31,7 +31,7 @@ python report/web/server.py
 
 Agent 登记候选对后，配对实验卡会显示对照与变体。点击「运行评估」后才会占用工作台的实验任务槽。结果卡显示训练期的共同样本、覆盖率和指标差值，也可以打开运行日志或下载 JSON。评估完成后，在原会话中引用实验 ID 继续追问。
 
-会话默认保存在 `report/web/.runs/.research/`。启动服务时可以加上 `--research-store PATH`，指向 CLI 的 `--store` 目录。恢复旧会话时，系统设置中的端点须与会话中的模型端点一致，已有记录与实验仍可查看。可用以下命令在本地模型替身上验证工作台接口。
+会话默认保存在 `report/web/.runs/.research/`。启动服务时可以加上 `--research-store PATH`，指向 CLI 的 `--store` 目录。POSIX 环境下，新建存储目录、SQLite 数据库、会话目录和实验结果默认仅所有者可访问（目录 `0700`、文件 `0600`）。打开旧存储时会校验权限；如果发现组或其他用户仍有访问权限，会给出包含 `chmod -R go-rwx <store>` 修复命令的错误提示。恢复旧会话时，系统设置中的端点须与会话中的模型端点一致，已有记录与实验仍可查看。可用以下命令在本地模型替身上验证工作台接口。
 
 ```bash
 python -m unittest discover -s integration -p test_workbench_agent.py -v

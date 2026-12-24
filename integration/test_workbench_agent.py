@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import re
+import stat
 import sys
 from tempfile import TemporaryDirectory
 from threading import Event, Thread
@@ -193,6 +194,17 @@ def events(response):
 
 
 class WorkbenchAgentTests(unittest.TestCase):
+    def test_research_store_uses_owner_only_permissions(self):
+        with WorkbenchFixture() as web:
+            session = web.create()
+            web.get(session + "/turns", {"request_id": "first", "prompt": "比较低波窗口"})
+            web.observe_turn(session, "first")
+            paths = (web.store, *web.store.rglob("*"))
+            self.assertGreaterEqual(len(paths), 4)
+            for path in paths:
+                with self.subTest(path=path):
+                    self.assertEqual(stat.S_IMODE(path.lstat().st_mode) & 0o077, 0, str(path))
+
     def test_pair_is_user_started_and_survives_reload_restart_and_repeated_requests(self):
         with WorkbenchFixture() as web:
             session = web.create()

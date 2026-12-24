@@ -214,7 +214,7 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@research-host
 | 需要保留 | 目录或文件 |
 | --- | --- |
 | 工作台设置、运行记录与实验产物 | `report/web/.runs/`，含 `.execution/` 日志归档 |
-| 研究 Agent 会话 | 默认 `report/web/.runs/.research/`，可用 `--research-store PATH` 指向持久目录 |
+| 研究 Agent 会话 | 默认 `report/web/.runs/.research/`，可用 `--research-store PATH` 指向持久目录、POSIX 下目录 `0700`、文件 `0600`，旧存储权限过宽时按提示执行 `chmod -R go-rwx <store>` |
 | 真实行情、因子库与研究产物 | 系统设置指向的本地路径和 CLI 的 `--output-dir` |
 | Miner 长期研究记忆 | `--memory-db` 指定的 SQLite 文件 |
 
