@@ -16,6 +16,7 @@ from unittest.mock import patch
 import numpy as np
 import pandas as pd
 
+from alphax.agent_model import ChatCompletionsModel
 from alphax.checkpoint import RunLockBusy
 from alphax.miner_memory import MinerMemory
 from alphax.research_agent import Message, ModelReply, ToolCall
@@ -349,6 +350,59 @@ class ResearchSessionTests(unittest.TestCase):
         for config in (base | {"api_key": "secret"}, base | {"base_url": "https://secret@example.test"}):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 self.sessions.create(self.scope, config)
+
+    def test_cancelled_model_request_releases_session_for_next_turn_and_keeps_history(self):
+        entered, release, first_finished = Event(), Event(), Event()
+        requests = [0]
+
+        class Provider(BaseHTTPRequestHandler):
+            def log_message(self, *_args):
+                pass
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers.get("Content-Length", "0")))
+                requests[0] += 1
+                if requests[0] == 1:
+                    entered.set()
+                    release.wait(5)
+                    first_finished.set()
+                    return
+                frame = {"choices": [{"index": 0, "delta": {"content": "下一轮完成"}, "finish_reason": "stop"}]}
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                self.wfile.write(b"data: " + json.dumps(frame, ensure_ascii=False).encode("utf-8") + b"\n\n")
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), Provider) as server:
+            server.daemon_threads = True
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                model = ChatCompletionsModel("test-model", f"http://127.0.0.1:{server.server_port}/v1", "key")
+                stopped = Event()
+                worker = ThreadPoolExecutor(max_workers=1)
+                future = worker.submit(self.sessions.send, self.session_id, "cancel-me", "First turn",
+                                       model=model, is_cancelled=stopped.is_set)
+                try:
+                    self.assertTrue(entered.wait(5))
+                    stopped.set()
+                    cancelled = future.result(timeout=2)
+                finally:
+                    release.set()
+                    worker.shutdown(wait=True)
+                self.assertEqual(cancelled["status"], "cancelled")
+                self.assertTrue(first_finished.wait(5))
+                following = self.sessions.send(self.session_id, "next", "Second turn", model=model)
+                self.assertEqual((following["status"], following["answer"]), ("completed", "下一轮完成"))
+                self.assertFalse(self.sessions.has_running_turn(self.session_id))
+                turns = {turn["request_id"]: turn for turn in self.sessions.show(self.session_id)["turns"]}
+                self.assertEqual(turns["cancel-me"]["status"], "cancelled")
+                self.assertEqual(turns["next"]["answer"], "下一轮完成")
+            finally:
+                server.shutdown()
+                thread.join()
 
     def test_evaluation_excludes_concurrent_writers_and_recovers_after_interruption(self):
         entered, release = Event(), Event()

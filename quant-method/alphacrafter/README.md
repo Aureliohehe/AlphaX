@@ -203,7 +203,7 @@ python3 quant-method/alphacrafter/miner_lite.py \
 
 ### 单 Agent 研究入口
 
-在核心环境中可通过 Python 运行一次研究对话。调用方提供信息截止日和已筛选的可用字段。Agent 可以查询这些字段、用因子 DSL 校验表达式，再根据工具结果修正提案。通过 `on_event` 可观察文本增量、工具调用及结果。返回的 `messages` 可在追加下一条用户消息后继续使用，因子评估和准入仍由 Miner 执行。
+在核心环境中可通过 Python 运行一次研究对话。调用方提供信息截止日和已筛选的可用字段。Agent 可以查询这些字段、用因子 DSL 校验表达式，再根据工具结果修正提案。通过 `on_event` 可观察文本增量、工具调用及结果。返回的 `messages` 可在追加下一条用户消息后继续使用，因子评估和准入仍由 Miner 执行。`RunLimits.seconds` 与 `is_cancelled` 覆盖模型连接、等待响应头和读取响应流的完整请求生命周期，取消或超时会中断阻塞中的网络操作并清理请求资源。
 
 ```python
 from datetime import date
