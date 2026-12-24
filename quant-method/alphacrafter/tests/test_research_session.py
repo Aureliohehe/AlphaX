@@ -397,6 +397,35 @@ class ResearchSessionTests(unittest.TestCase):
         self.assertEqual(result["attempts"], 1)
         invalid.assert_not_called()
 
+    def test_missing_artifact_marks_only_that_evaluation_unavailable(self):
+        first = self.queue("first")
+        second = self.queue("second", pair=PAIR | {"variant": low_vol(9)})
+        first_result = self.sessions.evaluate(self.session_id, first, evaluate_pair)
+        completed = self.sessions.evaluate(self.session_id, second, evaluate_pair)
+        Path(first_result["artifact"]).unlink()
+
+        snapshot = self.sessions.show(self.session_id)
+        evaluations = {item["evaluation_id"]: item for item in snapshot["evaluations"]}
+        self.assertEqual(evaluations[first], {
+            "evaluation_id": first, "status": "unavailable", "attempts": 1,
+            "reason": "Published evaluation artifact is missing", "pair": PAIR, "result": None,
+        })
+        self.assertEqual(evaluations[second]["status"], "completed")
+        self.assertEqual(evaluations[second]["result"], completed["result"])
+        self.assertEqual(self.sessions.get_evaluation(self.session_id, second)["result"], completed["result"])
+        with self.assertRaisesRegex(ValueError, "Published evaluation artifact is missing"):
+            self.sessions.get_evaluation(self.session_id, first)
+
+        command = [sys.executable, str(HERE / "run_research_session.py"), "--store", str(self.store)]
+        shown = json.loads(subprocess.check_output([*command, "show", self.session_id], text=True, timeout=15))
+        cli_evaluations = {item["evaluation_id"]: item for item in shown["evaluations"]}
+        self.assertEqual(cli_evaluations[first]["status"], "unavailable")
+        self.assertEqual(cli_evaluations[second]["result"], completed["result"])
+        failed = subprocess.run([*command, "evaluate", self.session_id, first],
+                                capture_output=True, text=True, timeout=15)
+        self.assertEqual(failed.returncode, 2)
+        self.assertIn("Published evaluation artifact is missing", failed.stderr)
+
     def test_cli_round_trip_uses_published_metrics_after_process_restart(self):
         observed = []
         replies = []

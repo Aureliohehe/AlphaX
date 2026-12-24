@@ -3,7 +3,7 @@ import {format, integer, PageHeading, PageState, postJson, pct, request} from ".
 
 const api = "/api/research/sessions";
 const statuses = {
-  running: "运行中", completed: "已完成", failed: "运行失败", interrupted: "已中断",
+  running: "运行中", completed: "已完成", failed: "运行失败", interrupted: "已中断", unavailable: "结果不可用",
   queued: "待评估", cancelled: "已取消", timed_out: "已超时", budget_exhausted: "已用完本轮预算",
 };
 const toolNames = {
@@ -170,7 +170,7 @@ function Evaluation({evaluation, session, reload}) {
     {evaluation.reason && !running && <p className="form-error">{evaluation.reason}</p>}
     {error && <p className="form-error" role="alert">{error}</p>}
     <div className="agent-actions">
-      {!running && status !== "completed" && <button type="button" className="button primary" disabled={busy}
+      {!running && status !== "completed" && status !== "unavailable" && <button type="button" className="button primary" disabled={busy}
         onClick={() => operate()}>{status === "queued" ? "运行评估" : "重试评估"}</button>}
       {running && evaluation.job?.status === "running" && <button type="button" className="button secondary"
         disabled={busy || cancelRequested || evaluation.job.cancel_requested} onClick={() => operate(true)}>

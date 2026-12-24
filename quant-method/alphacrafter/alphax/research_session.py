@@ -44,6 +44,10 @@ CREATE TABLE IF NOT EXISTS evaluations(
 _PAIR_VERSION = 1
 
 
+class _MissingArtifact(ValueError):
+    pass
+
+
 def _message(data):
     return Message(data["role"], data["content"], tuple(ToolCall(**call) for call in data["tool_calls"]),
                    data["tool_call_id"])
@@ -352,7 +356,7 @@ class ResearchSessions:
         path = directory / "result.json"
         if not path.exists():
             if row["status"] == "completed":
-                raise ValueError("Published evaluation artifact is missing")
+                raise _MissingArtifact("Published evaluation artifact is missing")
             return None
         result = json.loads(path.read_text(encoding="utf-8"))
         if (result.get("evaluation_id") != row["id"] or result.get("schema_version") != _PAIR_VERSION
@@ -361,7 +365,10 @@ class ResearchSessions:
         return result
 
     @staticmethod
-    def _evaluation_summary(row, result):
+    def _evaluation_summary(row, result, unavailable=None):
+        if unavailable is not None:
+            return {"evaluation_id": row["id"], "status": "unavailable", "attempts": row["attempts"],
+                    "reason": unavailable, "pair": json.loads(row["pair"]), "result": None}
         return {"evaluation_id": row["id"], "status": "completed" if result is not None else row["status"],
                 "attempts": row["attempts"], "reason": None if result is not None else row["reason"],
                 "pair": json.loads(row["pair"]), "result": result}
@@ -381,6 +388,12 @@ class ResearchSessions:
             except RunLockBusy:
                 pass
         return self._evaluation_summary(row, result)
+
+    def _show_evaluation(self, session_id, evaluation_id):
+        try:
+            return self.get_evaluation(session_id, evaluation_id)
+        except _MissingArtifact as error:
+            return self._evaluation_summary(self._evaluation(session_id, evaluation_id), None, str(error))
 
     def evaluate(self, session_id, evaluation_id, evaluator):
         session = self.session(session_id)
@@ -432,5 +445,5 @@ class ResearchSessions:
                 "SELECT id FROM evaluations WHERE session_id=? ORDER BY rowid", (session_id,),
             )]
         return session | {"branch": selected, "branches": paths, "compaction": saved, "turns": turns, "evaluations": [
-            self.get_evaluation(session_id, evaluation_id) for evaluation_id in evaluation_ids
+            self._show_evaluation(session_id, evaluation_id) for evaluation_id in evaluation_ids
         ]}
