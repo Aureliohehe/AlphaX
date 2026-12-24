@@ -191,6 +191,19 @@ class ResearchAgentTests(unittest.TestCase):
                            on_event=cancel_before_tool)
         self.assertEqual((result.status, result.tool_calls, result.messages), ("cancelled", 0, self.history))
 
+    def test_model_endpoint_requires_https_except_explicit_loopback(self):
+        for base in ("https://api.example.test/v1", "http://127.0.0.1:8765/v1",
+                     "http://localhost:8765/v1", "http://[::1]:8765/v1"):
+            with self.subTest(base=base):
+                model = ChatCompletionsModel("test-model", base + "/", "secret")
+                self.assertEqual(model.base_url, base)
+        for base in ("http://api.example.test/v1", "http://192.168.1.20/v1",
+                     "http://127.0.0.1.example.test/v1", "ftp://api.example.test/v1",
+                     "https://user:secret@api.example.test/v1", "https://api.example.test/v1?token=x"):
+            with self.subTest(base=base), self.assertRaisesRegex(ValueError, "HTTPS|HTTP"):
+                ChatCompletionsModel("test-model", base, "secret")
+        self.urlopen.assert_not_called()
+
     def test_transport_timeout_and_deadline_have_explicit_terminal_status(self):
         self.urlopen.side_effect = URLError(TimeoutError("idle"))
         self.assertEqual(self.run_turn().status, "timed_out")

@@ -12,7 +12,6 @@ from pathlib import Path
 import sys
 from tempfile import NamedTemporaryFile
 from threading import Lock
-from urllib.parse import urlsplit
 
 
 WEB = Path(__file__).resolve().parent
@@ -20,6 +19,9 @@ ROOT = WEB.parents[1]
 AC = ROOT / "quant-method/alphacrafter"
 DATA = ROOT / "quant-method/machine-learn/data"
 OUTPUTS = WEB / ".runs"
+sys.path.insert(0, str(AC))
+from alphax.endpoint import validate_model_base_url  # noqa: E402
+
 DEFAULTS = {
     "model": "deepseek-chat",
     "api_base": "",
@@ -72,15 +74,10 @@ def valid_settings(body):
     base = settings["api_base"]
     if not isinstance(base, str) or len(base) > 2048:
         raise ValueError("API 地址无效。")
-    base = base.strip().rstrip("/")
-    if base:
-        parts = urlsplit(base)
-        if (parts.scheme not in ("http", "https") or not parts.hostname or parts.username
-                or parts.password or parts.query or parts.fragment
-                or any(character.isspace() for character in base)):
-            raise ValueError("请输入 HTTP(S) API 基础地址，地址应省略凭据和查询参数。")
-        _ = parts.port
-    settings["api_base"] = base
+    try:
+        settings["api_base"] = validate_model_base_url(base.strip())
+    except ValueError as error:
+        raise ValueError(f"API 地址无效：{error}") from None
     if not base and settings["model"] not in ("deepseek-chat", "deepseek-reasoner"):
         raise ValueError("自定义模型需要配置兼容 Chat Completions 的 API 基础地址。")
     try:
