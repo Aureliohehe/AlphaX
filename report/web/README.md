@@ -37,6 +37,14 @@ Agent 登记候选对后，配对实验卡会显示对照与变体。点击「�
 python -m unittest discover -s integration -p test_workbench_agent.py -v
 ```
 
+## 访问授权
+
+研究 Agent 的会话列表与详情、事件流、创建会话、续写、取消、分支、实验启动及结果下载均要求已验证的工作台用户身份；未通过校验的请求统一返回 HTTP 401。其他浏览页面和系统设置接口保持本地只读访问，服务仍只监听 `127.0.0.1`。
+
+- **获得授权**：直接启动服务且未配置令牌时，终端会输出一次性的 `AlphaX 工作台访问令牌`。在「研究 Agent」页面输入该令牌即可登录，浏览器保存 12 小时有效的 `HttpOnly`、`SameSite=Strict` 会话 Cookie。自动化客户端也可以在每个请求中发送 `Authorization: Bearer <令牌>`，无需先登录。
+- **固定与更新令牌**：在启动服务前设置环境变量 `ALPHAX_WORKBENCH_TOKEN`，或向 `server.py` 传入 `--access-token`。修改令牌并重启服务后，旧令牌和全部已签发的浏览器会话立即失效；未设置时每次重启都会生成新令牌。默认授权用户名为 `local`，可用 `ALPHAX_WORKBENCH_USER` 指定。
+- **撤销授权**：点击会话栏的「退出授权」或调用 `POST /api/auth/logout` 会立即撤销当前浏览器会话并清除 Cookie；更换服务令牌并重启可撤销该部署的全部授权。`GET /api/auth` 可检查当前 Cookie 或 Bearer 令牌是否仍有效。
+
 ## 其他页面
 
 - **研究总览**展示冻结四因子净值、两档成本、匹配指数代理和周频 XGBoost 配对案例。

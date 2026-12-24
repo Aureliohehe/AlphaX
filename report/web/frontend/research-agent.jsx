@@ -386,24 +386,88 @@ function Conversation({sessionId, branchId}) {
   </>;
 }
 
+function WorkbenchAuth({onAuthorized}) {
+  const [token, setToken] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function submit(event) {
+    event.preventDefault();
+    if (!token.trim() || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      await postJson("/api/auth", {token: token.trim()});
+      setToken("");
+      await onAuthorized();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <section className="panel agent-auth" aria-label="研究 Agent 授权">
+    <h2>需要工作台授权</h2>
+    <p>研究 Agent 会话、事件流和状态变更仅对已授权的工作台用户开放。访问令牌在启动服务的终端输出，或由部署环境变量 <code>ALPHAX_WORKBENCH_TOKEN</code> 配置。</p>
+    <form className="research-form" onSubmit={submit}>
+      <label>访问令牌<input type="password" value={token} maxLength={4096} autoComplete="off"
+        onChange={(event) => setToken(event.target.value)} /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="agent-actions">
+        <button className="button primary" disabled={busy || !token.trim()}>{busy ? "正在验证…" : "验证并继续"}</button>
+      </div>
+    </form>
+  </section>;
+}
+
 export default function ResearchAgent({sessionId, branchId, settings, settingsError, retrySettings}) {
   const [sessions, setSessions] = useState(null);
   const [error, setError] = useState("");
-  const reloadList = useCallback(() => request(api).then((data) => {
-    setSessions(data);
-    setError("");
-  }).catch((failure) => setError(failure.message)), []);
+  const [auth, setAuth] = useState("checking");
+  const reloadList = useCallback(async () => {
+    try {
+      const data = await request(api);
+      setSessions(data);
+      setError("");
+      setAuth("authorized");
+    } catch (failure) {
+      if (failure.status === 401) {
+        setSessions(null);
+        setError("");
+        setAuth("required");
+      } else {
+        setError(failure.message);
+        setAuth("error");
+      }
+    }
+  }, []);
   useEffect(() => { reloadList(); }, [reloadList]);
+  async function logout() {
+    try {
+      await postJson("/api/auth/logout", {});
+    } catch (_failure) {
+      // Clearing the local view still prevents further session requests.
+    }
+    setSessions(null);
+    setError("");
+    setAuth("required");
+  }
   function created(id) {
     location.hash = sessionLink(id);
     reloadList();
   }
   return <>
     <PageHeading title="研究 Agent" />
-    <div className="agent-layout" data-session={Boolean(sessionId)}>
+    {auth === "checking" && <PageState title="正在验证工作台授权…" />}
+    {auth === "error" && <PageState title="无法读取研究会话" description={error} kind="error">
+      <button type="button" className="button secondary" onClick={reloadList}>重试</button>
+    </PageState>}
+    {auth === "required" && <WorkbenchAuth onAuthorized={reloadList} />}
+    {auth === "authorized" && <div className="agent-layout" data-session={Boolean(sessionId)}>
       <nav className="panel agent-sessions" aria-label="研究会话">
-        <header><h2>会话</h2><a className="button secondary" href="#agent">新建</a></header>
-        {error && <><p className="form-error" role="alert">{error}</p><button className="button secondary" onClick={reloadList}>重试</button></>}
+        <header><h2>会话</h2><div className="agent-actions">
+          <a className="button secondary" href="#agent">新建</a>
+          <button type="button" className="button secondary" onClick={logout}>退出授权</button>
+        </div></header>
         {sessions?.length === 0 && <p>暂无会话</p>}
         {sessions?.length > 0 && <ul>{sessions.map((session) => <li key={session.id}>
           <a href={sessionLink(session.id)} aria-current={sessionId === session.id ? "page" : undefined}>
@@ -416,6 +480,6 @@ export default function ResearchAgent({sessionId, branchId, settings, settingsEr
           <PageState title="无法读取系统设置" kind="error" description={settingsError}>
             <button className="button secondary" onClick={retrySettings}>重试</button>
           </PageState> : <PageState title="正在读取系统设置…" />}
-    </div>
+    </div>}
   </>;
 }

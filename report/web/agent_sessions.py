@@ -2,8 +2,10 @@
 
 from dataclasses import dataclass, field
 import json
+import os
 from pathlib import Path
 import re
+import secrets
 import sqlite3
 import sys
 from threading import Event, Lock, Thread
@@ -11,6 +13,7 @@ from time import monotonic, sleep
 from urllib.parse import parse_qs
 
 import research
+from workbench_auth import WorkbenchAuth
 
 # The evaluation service also supports the repository's standalone CLI.
 sys.path.insert(0, str(research.AC))
@@ -51,12 +54,33 @@ class ActiveTurn:
 
 
 class AgentSessions:
-    def __init__(self, root, settings, jobs):
+    def __init__(self, root, settings, jobs, *, token=None, user=None):
+        token = token or os.getenv("ALPHAX_WORKBENCH_TOKEN") or secrets.token_urlsafe(24)
+        user = user or os.getenv("ALPHAX_WORKBENCH_USER") or "local"
+        self.auth = WorkbenchAuth(token, user)
         self.sessions = ResearchSessions(root)
         self.settings, self.jobs = settings, jobs
         self.lock = Lock()
         self.active = {}
         self.closing = False
+
+    def principal(self, handler):
+        return self.auth.principal(handler.headers)
+
+    def unauthorized(self, handler):
+        return handler.send_json(
+            {"error": "需要工作台授权。请登录研究 Agent 或提供 Authorization: Bearer 令牌。"},
+            401, headers={"WWW-Authenticate": 'Bearer realm="AlphaX Workbench"'},
+        )
+
+    def login(self, payload):
+        token = payload.get("token") if isinstance(payload, dict) else None
+        if not self.auth.check_token(token):
+            raise RequestError("访问令牌无效。", 401)
+        return {"authenticated": True, "user": self.auth.user}, self.auth.issue_session_cookie()
+
+    def logout(self, handler):
+        return self.auth.revoke_session(handler.headers)
 
     @staticmethod
     def summary(session):
@@ -240,6 +264,8 @@ class AgentSessions:
                 active.cancel.set()
 
     def handle(self, handler, path, payload=None):
+        if self.principal(handler) is None:
+            return self.unauthorized(handler)
         matched = _ROUTE.fullmatch(path.path)
         if not matched:
             return handler.send_json({"error": "接口不存在。"}, 404)
