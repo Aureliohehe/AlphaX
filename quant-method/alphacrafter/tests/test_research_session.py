@@ -350,6 +350,33 @@ class ResearchSessionTests(unittest.TestCase):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 self.sessions.create(self.scope, config)
 
+    def test_cli_model_endpoint_policy_requires_https_for_remote_hosts(self):
+        scope = self.root / "cli-scope.json"
+        scope.write_text(json.dumps(self.config), encoding="utf-8")
+        env = {name: value for name, value in os.environ.items()
+               if name not in ("DEEPSEEK_API_KEY", "ALPHAX_LLM_API_KEY")}
+        script = str(HERE / "run_research_session.py")
+        store = self.root / "endpoint-store"
+
+        def create(base_url):
+            return subprocess.run(
+                [sys.executable, script, "--store", str(store), "create", "--scope", str(scope),
+                 "--base-url", base_url],
+                capture_output=True, text=True, timeout=15, env=env,
+            )
+
+        rejected = create("http://api.example.test/v1")
+        self.assertEqual(rejected.returncode, 2)
+        self.assertIn("HTTPS", rejected.stderr)
+        self.assertIn("127.0.0.1", rejected.stderr)
+        self.assertEqual(ResearchSessions(store).list_sessions(), [])
+        for base in ("https://api.example.test/v1", "http://127.0.0.1:8765/v1"):
+            with self.subTest(base=base):
+                accepted = create(base)
+                self.assertEqual(accepted.returncode, 0, accepted.stderr)
+                identifier = json.loads(accepted.stdout)["session_id"]
+                self.assertEqual(ResearchSessions(store).session(identifier)["model"]["base_url"], base)
+
     def test_evaluation_excludes_concurrent_writers_and_recovers_after_interruption(self):
         entered, release = Event(), Event()
         identifier = self.queue()

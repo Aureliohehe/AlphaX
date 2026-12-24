@@ -10,6 +10,7 @@ from typing import Iterable
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from .endpoint import validate_model_base_url
 from .research_agent import Message, ModelError, ModelReply, RunControl, TextDelta, Tool, ToolCall
 
 
@@ -149,6 +150,9 @@ class ChatCompletionsModel:
     base_url: str
     api_key: str = field(repr=False)
     disable_thinking: bool = False
+
+    def __post_init__(self):
+        object.__setattr__(self, "base_url", validate_model_base_url(self.base_url, allow_empty=False))
 
     @classmethod
     def deepseek(cls, model: str, api_key: str, base_url: str = "https://api.deepseek.com"):

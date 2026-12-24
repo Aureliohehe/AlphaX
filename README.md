@@ -193,7 +193,7 @@ python quant-method/alphacrafter/verify_positive_holdout.py \
 | `ALPHAX_LLM_API_BASE` | 无 | CLI Miner 的兼容 Chat Completions 基础地址。设置后优先走自定义端点，需同时设置对应密钥。工作台使用界面中填写的基础地址。 |
 | `ALPHAX_LLM_API_KEY` | 无 | 自定义端点的凭据。供 CLI Miner、使用 `--base-url` 的研究会话及配置了自定义端点的工作台读取。 |
 
-工作台优先使用界面输入并保存在当前进程内的密钥，再读取对应环境变量。其余设置写入 `report/web/.runs/settings.json`。为服务注入密钥时使用环境变量或主机的机密管理设施，把真实值留在 Git 和日志之外。
+工作台优先使用界面输入并保存在当前进程内的密钥，再读取对应环境变量。其余设置写入 `report/web/.runs/settings.json`。为服务注入密钥时使用环境变量或主机的机密管理设施，把真实值留在 Git 和日志之外。研究 Agent 和工作台的自定义模型端点必须使用 HTTPS；仅当主机明确为 `127.0.0.1`、`localhost` 或 `[::1]` 等回环地址时允许 HTTP，用于本机模型服务或本地替身。
 
 ## 部署与持久化
 

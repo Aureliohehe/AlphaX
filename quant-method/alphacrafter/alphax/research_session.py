@@ -9,11 +9,11 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-from urllib.parse import urlsplit
 from uuid import uuid4
 
 from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
+from .endpoint import validate_model_base_url
 from .factor_dsl import canonical_expression
 from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, Tool, ToolCall, research_tools, run_agent
@@ -78,13 +78,7 @@ class ResearchSessions:
         if (set(model) != {"name", "base_url"} or not isinstance(model["name"], str)
                 or not model["name"].strip() or not isinstance(model["base_url"], str)):
             raise ValueError("Model configuration requires only name and base_url")
-        base_url = model["base_url"].rstrip("/")
-        if base_url:
-            url = urlsplit(base_url)
-            if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
-                    or url.password is not None or url.query or url.fragment or any(c.isspace() for c in base_url)):
-                raise ValueError("Base URL must be HTTP(S) without credentials, query or fragment")
-            _ = url.port
+        base_url = validate_model_base_url(model["base_url"])
         model = {"name": model["name"].strip(), "base_url": base_url}
         session_id = uuid4().hex
         with self._db() as db:

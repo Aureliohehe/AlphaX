@@ -218,7 +218,7 @@ result = run_agent(model, [Message("user", "提出并校验一个低波因子的
 print(result.answer or result.reason)
 ```
 
-自定义端点可使用 `ChatCompletionsModel(model, base_url, api_key)`，端点须支持 Chat Completions 的流式函数调用。可运行 `make test-alphacrafter` 在无网络请求的测试用例中复现工具校验失败后修正表达式的过程。
+自定义端点可使用 `ChatCompletionsModel(model, base_url, api_key)`，端点须支持 Chat Completions 的流式函数调用。远程端点必须使用 HTTPS；仅在明确指向回环地址（例如 `127.0.0.1`、`[::1]` 或 `localhost`）的本地模型允许 HTTP。CLI 和工作台共用同一地址校验规则，并在发送请求前拒绝不符合要求的地址。可运行 `make test-alphacrafter` 在无网络请求的测试用例中复现工具校验失败后修正表达式的过程。
 
 ### 本地研究会话与配对评估
 

@@ -232,6 +232,27 @@ class WorkbenchAgentTests(unittest.TestCase):
             self.assertNotIn("fake-credentials", json.dumps(state))
             web.model_release.set()
 
+    def test_research_model_endpoints_require_https_except_loopback(self):
+        with WorkbenchFixture() as web:
+            values = web.get("/api/settings")["values"]
+            for base in ("http://api.example.test/v1", "http://192.168.1.20/v1"):
+                with self.subTest(base=base):
+                    with self.assertRaises(HTTPError) as raised:
+                        web.get("/api/settings", {"values": values | {"api_base": base}})
+                    self.assertEqual(raised.exception.code, 400)
+                    self.assertIn("HTTPS", raised.exception.read().decode("utf-8"))
+            for base in ("https://api.example.test/v1", "http://127.0.0.1:1234/v1",
+                         "http://localhost:1234/v1", "http://[::1]:1234/v1"):
+                with self.subTest(base=base):
+                    saved = web.get("/api/settings", {"values": values | {"api_base": base}})
+                    self.assertEqual(saved["values"]["api_base"], base.rstrip("/"))
+            web.settings.values["api_base"] = "http://api.example.test/v1"
+            with self.assertRaises(HTTPError) as raised:
+                web.get(PREFIX, web.scope)
+            self.assertEqual(raised.exception.code, 400)
+            self.assertIn("HTTPS", raised.exception.read().decode("utf-8"))
+            self.assertEqual(web.handler.agent_sessions.sessions.list_sessions(), [])
+
     def test_stream_cursor_and_cancellation_survive_disconnect(self):
         with WorkbenchFixture() as web:
             session = web.create()
