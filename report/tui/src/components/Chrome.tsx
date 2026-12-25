@@ -1,0 +1,62 @@
+import React from 'react';
+import { Box, Text } from 'ink';
+import type { Theme } from '../theme.js';
+
+export function Header({ lines, theme }: { lines: string[]; theme: Theme }) {
+  return (
+    <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.line} paddingX={1}>
+      {lines.map((line, index) => (
+        <Text key={index} color={index === 0 ? theme.colors.accent : theme.colors.muted} bold={index === 0}>
+          {line}
+        </Text>
+      ))}
+    </Box>
+  );
+}
+
+export function StatusBar({
+  left,
+  right,
+  theme,
+}: {
+  left: string;
+  right: string;
+  theme: Theme;
+}) {
+  return (
+    <Box justifyContent="space-between" paddingX={1}>
+      <Text color={theme.colors.muted}>{left}</Text>
+      <Text color={theme.colors.subtle}>{right}</Text>
+    </Box>
+  );
+}
+
+export function Overlay({
+  title,
+  width,
+  theme,
+  children,
+  footer,
+}: {
+  title: string;
+  width: number;
+  theme: Theme;
+  children: React.ReactNode;
+  footer?: string;
+}) {
+  return (
+    <Box
+      flexDirection="column"
+      borderStyle="round"
+      borderColor={theme.colors.accent}
+      paddingX={1}
+      width={Math.min(width, 78)}
+    >
+      <Text color={theme.colors.accent} bold>
+        {title}
+      </Text>
+      {children}
+      {footer ? <Text color={theme.colors.muted}>{footer}</Text> : null}
+    </Box>
+  );
+}
