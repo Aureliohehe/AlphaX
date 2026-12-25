@@ -276,15 +276,15 @@ python -m pip check
 
 也可在已有核心虚拟环境中执行 `python -m pip install -e '.[tui]'` 安装声明的依赖版本。TUI 直接使用同一个 `--store` 的 SQLite 会话、分支、评估和实验产物，与 CLI/Web 交替打开不需要同步或迁移；不经过 Web 服务，也不改变本机存储权限、端点校验或模型凭据规则。浏览、筛选和检查已有会话无需模型密钥，发送消息时才按当前会话配置要求模型密钥和有效端点。
 
-启动入口：
+从仓库根目录启动：
 
 ```bash
-python quant-method/alphacrafter/run_research_session.py --store ./research-local tui
-python quant-method/alphacrafter/run_research_session.py --store ./research-local tui \
-  --session "$SESSION_ID" --branch "$BRANCH_ID" --theme alpha-day
+./tui
+./tui --session "$SESSION_ID" --branch "$BRANCH_ID" --theme alpha-day
+ALPHAX_TUI_STORE=/path/to/store ./tui
 ```
 
-`--session` 直接打开指定会话，`--branch` 配合 `--session` 指定分支，`--theme` 优先于环境变量和持久化偏好。缺少 `textual` 时命令在打开存储前退出并给出 `python -m pip install -e '.[tui]'` 安装提示。
+启动器默认使用仓库内的 `research-local`。也可以继续通过 `run_research_session.py --store <目录> tui` 启动。`--session` 直接打开指定会话，`--branch` 配合 `--session` 指定分支，`--theme` 优先于环境变量和持久化偏好。缺少 `textual` 时命令在打开存储前退出并给出 `python -m pip install -e '.[tui]'` 安装提示。
 
 **功能**
 

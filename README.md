@@ -96,10 +96,12 @@ python -m pip install --require-hashes -r requirements/tui.lock
 python -m pip install --no-deps --no-build-isolation -e '.[tui]'
 python -m pip check
 
-python quant-method/alphacrafter/run_research_session.py --store ./research-local tui
+./tui
 ```
 
-可使用 `--session`、`--branch`、`--theme` 指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题。TUI 复用现有本地存储、分支、配对评估和模型规则，浏览已有会话无需模型密钥；快捷键与 slash 命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`NO_COLOR` 或 `TERM=dumb` 会拒绝交互式界面并提示；`make test-tui PYTHON=python` 运行无头与 PTY 测试。设计计划见 [TUI 设计计划](docs/alphacrafter/TUI_DESIGN_PLAN.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+`./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。启动器依次选择已激活的虚拟环境、仓库的 `.venv` 和 `python3`，并在启动进程内启用彩色界面。`--session`、`--branch` 和 `--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题。
+
+TUI 复用现有本地存储、分支、配对评估和模型规则，浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行无头与 PTY 测试。设计计划见 [TUI 设计计划](docs/alphacrafter/TUI_DESIGN_PLAN.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ## 系统架构
 
