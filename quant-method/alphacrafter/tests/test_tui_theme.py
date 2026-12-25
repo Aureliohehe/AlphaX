@@ -9,7 +9,7 @@ from alphax.tui import theme
 
 REQUIRED_ROLES = {
     "paper", "surface", "line", "ink", "muted", "subtle", "accent", "on_accent",
-    "success", "warning", "error", "info", "tool", "selected",
+    "success", "warning", "error", "info", "tool", "selected", "prompt", "user",
 }
 
 
@@ -23,7 +23,7 @@ class ThemeTests(unittest.TestCase):
         night = theme.get_theme("alpha-night")
         day = theme.get_theme("alpha-day")
         self.assertNotEqual(night.colors["paper"], day.colors["paper"])
-        self.assertEqual(night.colors["paper"], "#151614")
+        self.assertEqual(night.colors["paper"], "#151a23")
         self.assertTrue(theme.get_theme("ansi").ansi)
 
     def test_resolve_theme_precedence_and_auto_background(self):

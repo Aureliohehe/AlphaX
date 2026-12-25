@@ -369,7 +369,7 @@ class TuiPhase3Tests(unittest.IsolatedAsyncioTestCase):
             await pilot.pause()
             self.assertIsInstance(app.screen, SessionScreen)
             self.assertEqual(app.ui_theme.name, "alpha-day")
-            self.assertEqual(app.get_css_variables()["alpha-paper"], "#f6f5f1")
+            self.assertEqual(app.screen.styles.background.hex.lower(), theme.get_theme("alpha-day").colors["paper"])
             self.assertIn('"theme": "alpha-day"', self.prefs_path.read_text(encoding="utf-8"))
 
             prompt = app.screen.query_one("#prompt-input", TextArea)

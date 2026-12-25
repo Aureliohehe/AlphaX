@@ -3,7 +3,8 @@
 AlphaX 研究会话终端界面包含参考并移植自 [dsh-TUI](https://github.com/ccch1mneyyy/dsh-TUI) 的小型设计模式和纯逻辑实现，未引入其 Node、React 或 Ink 运行时，也未复制其组件代码。对应 AlphaX 源码位于 `quant-method/alphacrafter/alphax/tui/`：
 
 - `layout.py`：分栏最小列宽、比例裁剪、缩放和几何纯函数，改编自 dsh-TUI 的 `src/components/sidePanel/dimensions.ts`。
-- `theme.py`：语义颜色角色划分、`auto` 背景选择与 OSC 11 背景响应解析思路，参考 dsh-TUI 的 `src/theme.ts`；具体色值来自 AlphaX 工作台 CSS 语义变量。
+- `theme.py`：语义颜色角色划分、`auto` 背景选择和 OSC 11 背景响应解析参考 dsh-TUI 的 `src/theme.ts`。日间和夜间配色参考其雾蓝主题。
+- `app.py`：会话区、工具卡、输入框和评估侧栏的视觉层级参考 dsh-TUI 的工作区。
 - 交互分层、退出梯级和聚焦规则的交互规格参考 dsh-TUI 的 `docs/interaction.md`，实现在 AlphaX `alphax/tui/app.py` 与 `view.py` 中。
 
 ## dsh-TUI 许可
