@@ -20,7 +20,7 @@ from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Input, Static, TextArea
 
 from . import controller as controller_module
-from . import layout, prefs, theme, view
+from . import branding, layout, prefs, theme, view
 
 
 HELP_TEXT = """AlphaX 研究会话 TUI 帮助
@@ -174,6 +174,10 @@ class HomeScreen(Screen):
         self.reload_rows()
         self.query_one("#session-filter", FilterInput).focus()
 
+    def on_resize(self, event: events.Resize) -> None:
+        if self.is_mounted:
+            self._render_header()
+
     def on_screen_resume(self) -> None:
         try:
             self.reload_rows()
@@ -190,8 +194,13 @@ class HomeScreen(Screen):
 
     def _render_header(self) -> None:
         palette = self.app.ui_theme
-        text = Text("α  AlphaX", style=_style(palette, "accent", bold=True))
-        text.append("  /  研究会话", _style(palette, "ink", bold=True))
+        columns = self.size.width - 5
+        text = Text()
+        if columns >= branding.WORDMARK_COLUMNS and self.size.height >= 24:
+            text.append_text(branding.wordmark(palette, columns))
+            text.append("\n\n")
+        text.append("α  AlphaX  /  ", _style(palette, "accent", bold=True))
+        text.append("研究会话", _style(palette, "ink", bold=True))
         text.append(f"\n{self.app.store_display}", _style(palette, "subtle"))
         self.query_one("#home-header", Static).update(text)
 
@@ -786,6 +795,7 @@ class SessionScreen(Screen):
         self.expanded_tools = False
         self._was_too_small = False
         self._focus_before_small: str | None = None
+        self._chat_width = 0
 
     def compose(self) -> ComposeResult:
         yield Static("终端窗口过小，请放大窗口（至少 32 列）", id="too-small", markup=False)
@@ -793,17 +803,19 @@ class SessionScreen(Screen):
         with Horizontal(id="session-body"):
             with Vertical(id="chat-column"):
                 with VerticalScroll(id="transcript-scroll", can_focus=False):
+                    yield Static(id="session-banner", markup=False)
                     yield Static(id="transcript", markup=False)
                     yield Static(id="live-turn", markup=False)
                 yield Static(id="message-line", markup=False)
                 with Horizontal(id="composer"):
                     yield Static("›", id="composer-marker")
                     yield PromptInput(id="prompt-input", placeholder="输入研究问题，或键入 /help")
-                yield Static("Enter 发送   Tab 分支   Ctrl+B 评估   ? 帮助", classes="hint", id="composer-hint")
+                yield Static(id="status-line", markup=False)
             yield Static("", id="column-divider")
-            with VerticalScroll(id="eval-sidebar-scroll", can_focus=False):
-                yield EvaluationPanel(id="eval-sidebar")
-        yield Static(id="status-line", markup=False)
+            with Vertical(id="eval-rail"):
+                with VerticalScroll(id="eval-sidebar-scroll", can_focus=False):
+                    yield EvaluationPanel(id="eval-sidebar")
+                yield Static("Ctrl+B 收起评估", id="eval-rail-hint")
 
     def on_mount(self) -> None:
         self.tail_turns = max(1, int(getattr(self.app, "tail_turns", 20)))
@@ -813,8 +825,8 @@ class SessionScreen(Screen):
             self.sidebar_open = bool(saved.get("sidebar_open", True))
         except Exception:  # pragma: no cover - default remains enabled
             self.sidebar_open = True
-        self._reload_session_view()
         self._apply_layout()
+        self._reload_session_view()
         self.query_one("#prompt-input", PromptInput).focus()
 
     def on_screen_resume(self) -> None:
@@ -840,6 +852,7 @@ class SessionScreen(Screen):
             pass
         else:
             self.call_after_refresh(self._restore_scroll, anchor, at_end)
+            self.call_after_refresh(self._size_composer)
 
     def _restore_focus_by_id(self, identifier: str) -> None:
         try:
@@ -879,21 +892,58 @@ class SessionScreen(Screen):
         info = layout.layout_info(columns)
         palette = self.app.ui_theme
         title = "α  AlphaX  /  "
-        context = f"{scope.get('universe', '')} · {scope.get('as_of', '')}"
+        context = f"{scope.get('universe', '')}  ·  {scope.get('as_of', '')}"
         metadata = f"分支 {branch}"
         if info.show_secondary:
-            metadata += f"  ·  {model.get('name', '')}  ·  会话 {session_id[:12]}"
+            metadata += f"  ·  {session_id[:12]}"
         content_width = max(1, columns - 4)
-        text = Text(title, style=_style(palette, "accent", bold=True))
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(title, _style(palette, "accent", bold=True))
         text.append(layout.truncate_display(context, content_width - layout.display_width(title)),
                     _style(palette, "ink", bold=True))
-        text.append("\n" + layout.truncate_display(metadata, content_width), _style(palette, "muted"))
+        gap = content_width - layout.display_width(text.plain) - layout.display_width(metadata)
+        separator = " " * gap if gap >= 3 else "\n"
+        text.append(separator + layout.truncate_display(metadata, content_width), _style(palette, "subtle"))
         self.query_one("#session-header", Static).update(text)
+        banner = self.query_one("#session-banner", Static)
+        artwork_width = self._chat_width - 6
+        banner.display = artwork_width >= branding.WORDMARK_COLUMNS and self.size.height >= 24
+        if banner.display:
+            artwork = branding.wordmark(palette, artwork_width)
+            creation_context = "  ·  ".join(filter(None, (
+                view.sanitize_terminal_text(model.get("name")),
+                view.sanitize_terminal_text(scope.get("market")).upper(),
+            )))
+            if creation_context:
+                artwork.append("\n" + layout.truncate_display(creation_context, artwork_width),
+                               _style(palette, "muted"))
+            banner.update(artwork)
 
     @staticmethod
     def _detail_text(value: str, limit: int = 1200) -> str:
-        clipped = value if len(value) <= limit else value[:limit] + "…（已折叠）"
-        return clipped.replace("\n", "\n      ")
+        return value if len(value) <= limit else value[:limit] + "…（已折叠）"
+
+    def _tool_block(self, tool: view.ToolCard) -> Text:
+        palette = self.app.ui_theme
+        header = Text(f"[工具] {tool.name}", style=_style(palette, "info", bold=True))
+        header.append(f" · {tool.status}", _style(palette, _status_role(tool.status)))
+        card = Text()
+        card.append_text(header)
+        if self.expanded_tools and tool.arguments:
+            card.append("\n  参数：" + self._detail_text(tool.arguments), _style(palette, "muted"))
+        if self.expanded_tools and tool.output:
+            card.append("\n  输出：" + self._detail_text(tool.output), _style(palette, "ink"))
+        # Leave room for the scroll bar and the two columns of card padding.
+        width = max(1, self._chat_width - 7)
+        block = Text(end="")
+        for index, row in enumerate(card.wrap(self.app.console, width, overflow="fold")):
+            if index:
+                block.append("\n")
+            line = Text(" ", style=_style(palette, "ink", background="tool"))
+            line.append_text(row)
+            line.pad_right(max(1, width + 2 - line.cell_len))
+            block.append_text(line)
+        return block
 
     def _format_turn(self, turn: view.TurnView | view.LiveTurn) -> Text:
         palette = self.app.ui_theme
@@ -902,24 +952,14 @@ class SessionScreen(Screen):
         cancelling = live and turn.status == "running" and self.app.controller.cancelling
         state = "正在取消…" if cancelling else turn.status
         text = Text()
-        text.append(f"{label}  ·  ", _style(palette, "subtle"))
-        text.append(state, _style(palette, "warning" if cancelling else _status_role(state), bold=True))
+        text.append(f"› 用户：{view.sanitize_terminal_text(turn.prompt)}\n", _style(palette, "user", bold=True))
+        text.append(f"\n↳ {label}  ·  ", _style(palette, "subtle"))
+        text.append(state, _style(palette, "warning" if cancelling else _status_role(state)))
         if turn.reason:
             text.append(f"\n原因：{turn.reason}", _style(palette, "warning"))
-        text.append(f"\n\n› 用户：{view.sanitize_terminal_text(turn.prompt)}\n",
-                    _style(palette, "user", bold=True))
         for tool in turn.tools:
-            text.append("\n")
-            text.append(f"  [工具] {tool.name} · {tool.status}  ",
-                        _style(palette, "info", background="tool", bold=True))
-            if self.expanded_tools:
-                if tool.arguments:
-                    text.append("\n    参数：" + self._detail_text(tool.arguments),
-                                _style(palette, "muted", background="tool"))
-                if tool.output:
-                    text.append("\n    输出：" + self._detail_text(tool.output),
-                                _style(palette, "muted", background="tool"))
-            text.append("\n")
+            text.append("\n\n")
+            text.append_text(self._tool_block(tool))
         for compaction in turn.compactions:
             text.append(f"\n  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}\n",
                         _style(palette, "subtle"))
@@ -929,7 +969,7 @@ class SessionScreen(Screen):
         if not live and answer is None and turn.status != "completed":
             answer = "（无完整回复）"
         if answer:
-            text.append("\n● 助手：", _style(palette, "accent", bold=True))
+            text.append("\n\n● 助手：", _style(palette, "accent", bold=True))
             text.append(answer, _style(palette, "ink"))
         return text
 
@@ -965,28 +1005,27 @@ class SessionScreen(Screen):
 
     def _update_status(self) -> None:
         controller = self.app.controller
-        columns = None
-        try:
-            columns = self.app.size.width
-        except Exception:  # pragma: no cover
-            pass
         message = self.message or controller.last_error
         message_line = self.query_one("#message-line", Static)
         message_line.display = bool(message)
         message_line.update(view.sanitize_terminal_text(message))
-        status = view.status_line(
-            controller.show,
-            running=controller.running,
-            cancelling=controller.cancelling,
-            live=self.live,
-            message=None,
-            sidebar_open=self.sidebar_open and layout.can_split(columns or 0),
-        )
-        state, _, detail = status.partition(" · ")
         palette = self.app.ui_theme
+        state = "正在取消" if controller.cancelling else "运行中" if controller.running else "空闲"
         role = "warning" if controller.cancelling else "accent" if controller.running else "subtle"
-        text = Text(f"● {state}", style=_style(palette, role, bold=True))
-        text.append(f"  ·  {detail}", _style(palette, "muted"))
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(f"● {state}", _style(palette, role, bold=True))
+        width = max(1, self._chat_width - 4)
+        shortcuts = "Tab 分支   Ctrl+B 评估   ? 帮助" if width >= 58 else "? 帮助"
+        used = layout.display_width(text.plain)
+        free = max(0, width - used - layout.display_width(shortcuts) - 2)
+        model = view.sanitize_terminal_text(((controller.show or {}).get("model") or {}).get("name"))
+        detail = f"  {model}" if model else ""
+        if self.live and controller.running:
+            detail += f"  ·  模型 {self.live.model_calls}  工具 {self.live.tool_calls}"
+        text.append(layout.truncate_display(detail, free), _style(palette, "muted"))
+        gap = width - layout.display_width(text.plain) - layout.display_width(shortcuts)
+        if gap > 0:
+            text.append(" " * gap + shortcuts, _style(palette, "subtle"))
         self.query_one("#status-line", Static).update(text)
 
     def _apply_layout(self, columns: int | None = None) -> None:
@@ -1016,18 +1055,25 @@ class SessionScreen(Screen):
         chat = self.query_one("#chat-column", Vertical)
         divider = self.query_one("#column-divider", Static)
         panel = self.query_one("#eval-sidebar", EvaluationPanel)
-        panel_scroll = self.query_one("#eval-sidebar-scroll", VerticalScroll)
+        rail = self.query_one("#eval-rail", Vertical)
+        previous_width = self._chat_width
+        self._chat_width = info.split.chat if info.split else columns
         if info.split is not None:
             chat.styles.width = info.split.chat
-            panel_scroll.styles.width = info.split.panel
+            rail.styles.width = info.split.panel
             panel.display = True
-            panel_scroll.display = True
+            rail.display = True
             divider.display = True
         else:
             chat.styles.width = "100%"
             panel.display = False
-            panel_scroll.display = False
+            rail.display = False
             divider.display = False
+        if previous_width and previous_width != self._chat_width:
+            self._render_header()
+            self._render_transcript()
+            self._render_live()
+            self.call_after_refresh(self._size_composer)
 
     def _scroll_to_end(self) -> None:
         try:
@@ -1342,16 +1388,26 @@ class SessionScreen(Screen):
         self.query_one("#prompt-input", PromptInput).focus()
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
-        if event.text_area.id == "prompt-input" and event.text_area.text.strip():
-            self._exit_armed = False
+        if event.text_area.id == "prompt-input":
+            if event.text_area.text.strip():
+                self._exit_armed = False
+            self._size_composer()
+
+    def _size_composer(self) -> None:
+        prompt = self.query_one("#prompt-input", PromptInput)
+        composer = self.query_one("#composer", Horizontal)
+        max_lines = 4 if self.size.height >= 24 else 2
+        composer.styles.height = 2 + max(1, min(max_lines, prompt.wrapped_document.height))
 
 
 class AlphaXTuiApp(App):
     CSS = """
-    Screen {
-        background: $alpha-paper; color: $alpha-ink;
+    Screen { background: $alpha-paper; color: $alpha-ink; }
+    VerticalScroll, TextArea {
         scrollbar-color: $alpha-line; scrollbar-color-hover: $alpha-accent;
         scrollbar-background: $alpha-paper; scrollbar-size-vertical: 1;
+        scrollbar-color-active: $alpha-accent;
+        scrollbar-background-hover: $alpha-paper; scrollbar-background-active: $alpha-paper;
     }
     #home-header { height: auto; padding: 1 2; }
     #session-filter { width: 1fr; max-width: 64; margin: 0 2; }
@@ -1359,20 +1415,25 @@ class AlphaXTuiApp(App):
     #session-list { padding: 1 2; }
     #home-status { height: auto; padding: 1 2 0 2; border-top: solid $alpha-line; }
     #session-header { height: auto; padding: 0 2; border-bottom: solid $alpha-line; }
-    #status-line { height: auto; padding: 0 2; background: $alpha-surface; }
+    #status-line { height: 1; padding: 0 2; margin-bottom: 1; }
     #too-small { display: none; padding: 2; color: $alpha-warning; }
     #session-body { height: 1fr; }
     #chat-column { width: 100%; height: 100%; }
     #column-divider { width: 1; height: 100%; color: $alpha-line; border-left: solid $alpha-line; }
-    #eval-sidebar-scroll { width: 36; height: 100%; background: $alpha-surface; }
-    #eval-sidebar-scroll:focus-within { background: $alpha-tool; }
+    #eval-rail { width: 36; height: 100%; background: $alpha-surface; }
+    #eval-sidebar-scroll { height: 1fr; }
     #eval-sidebar { padding: 1 2; }
+    #eval-rail-hint {
+        height: 3; padding: 0 1; border-top: solid $alpha-line; color: $alpha-subtle;
+    }
+    #eval-rail:focus-within #eval-rail-hint { color: $alpha-accent; border-top: solid $alpha-accent; }
     #transcript-scroll { height: 1fr; }
+    #session-banner { padding: 1 2 0 2; }
     #transcript { padding: 1 2 0 2; }
     #live-turn { padding: 1 2; }
     #message-line { height: auto; padding: 0 2; color: $alpha-warning; }
     #composer {
-        height: 4; margin: 0 2; border: round $alpha-line; background: $alpha-prompt;
+        height: 3; margin: 0 2; border: round $alpha-line; background: $alpha-prompt;
     }
     #composer:focus-within { border: round $alpha-accent; }
     #composer-marker { width: 2; content-align: right top; color: $alpha-accent; text-style: bold; }
@@ -1389,7 +1450,6 @@ class AlphaXTuiApp(App):
     Input .input--cursor { background: $alpha-accent; color: $alpha-on_accent; text-style: none; }
     Input .input--selection { background: $alpha-selected; color: $alpha-ink; }
     .hint { height: auto; color: $alpha-subtle; }
-    #composer-hint { padding: 0 2; }
     ModalScreen { align: center middle; background: $alpha-paper 72%; }
     #new-dialog, #branch-dialog, #theme-dialog, #help-dialog, #eval-detail-dialog {
         width: 78; max-width: 96%; height: auto; max-height: 92%;

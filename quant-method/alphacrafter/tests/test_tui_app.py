@@ -112,6 +112,28 @@ class TuiAppTests(unittest.IsolatedAsyncioTestCase):
         config = self.config | {"universe": universe}
         return self.controller.create_session(config, self.root, {"name": "fake-model", "base_url": ""})
 
+    async def test_workspace_wordmark_and_composer_adapt_to_terminal_size(self):
+        self.controller.open_session(self.create_session())
+        app = self.make_app()
+        async with app.run_test(size=(112, 30)) as pilot:
+            await pilot.pause()
+            screen = app.screen
+            banner = screen.query_one("#session-banner", Static)
+            composer = screen.query_one("#composer")
+            prompt = screen.query_one("#prompt-input", TextArea)
+            self.assertEqual(banner.content_size.height, 6)
+            self.assertEqual(composer.region.height, 3)
+
+            prompt.load_text("第一行\n第二行\n第三行")
+            await pilot.pause()
+            self.assertEqual(composer.region.height, 5)
+            await pilot.resize_terminal(40, 20)
+            await pilot.pause()
+            self.assertFalse(banner.display)
+            self.assertEqual(composer.region.height, 4)
+            self.assertEqual(prompt.text, "第一行\n第二行\n第三行")
+            self.assertIs(app.focused, prompt)
+
     async def wait_until(self, pilot, predicate, timeout=4.0):
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
