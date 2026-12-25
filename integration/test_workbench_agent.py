@@ -232,6 +232,49 @@ class WorkbenchAgentTests(unittest.TestCase):
             self.assertNotIn("fake-credentials", json.dumps(state))
             web.model_release.set()
 
+    def test_missing_evaluation_artifact_does_not_hide_other_evaluations_or_branches(self):
+        with WorkbenchFixture() as web:
+            session = web.create()
+            web.get(session + "/turns", {"request_id": "first", "prompt": "比较低波窗口"})
+            web.observe_turn(session, "first")
+            web.get(session + "/turns", {"request_id": "second", "prompt": "比较其他窗口"})
+            queued = web.observe_turn(session, "second")["evaluations"]
+            self.assertEqual(len(queued), 2)
+            for evaluation in queued:
+                identifier = evaluation["evaluation_id"]
+                web.get(session + "/evaluations/" + identifier, {})
+                web.until(
+                    lambda: web.get(session),
+                    lambda state: any(item["evaluation_id"] == identifier and item["status"] == "completed"
+                                      for item in state["evaluations"]),
+                )
+                web.until(lambda: web.jobs.history(),
+                          lambda history: not any(entry["status"] == "running" for entry in history))
+            completed = web.get(session)
+            first, second = completed["evaluations"]
+            self.assertEqual({first["status"], second["status"]}, {"completed"})
+            session_id = session.rsplit("/", 1)[1]
+            artifact = web.store / "sessions" / session_id / "evaluations" / first["evaluation_id"] / "result.json"
+            artifact.unlink()
+
+            detail = web.get(session)
+            first_view, second_view = detail["evaluations"]
+            self.assertEqual((first_view["status"], first_view["result"], first_view["reason"]),
+                             ("unavailable", None, "Published evaluation artifact is missing"))
+            self.assertEqual((second_view["status"], second_view["result"]), ("completed", second["result"]))
+
+            branch = web.get(session + "/branches", {"from_turn_id": detail["turns"][0]["id"], "name": "派生"})["id"]
+            branch_detail = web.get(session + "?branch=" + branch)
+            self.assertEqual([item["status"] for item in branch_detail["evaluations"]], ["unavailable", "completed"])
+            self.assertEqual(branch_detail["turns"][0]["id"], detail["turns"][0]["id"])
+
+            with web.req(session + "/evaluations/" + second["evaluation_id"] + "/result") as response:
+                self.assertEqual(json.load(response), second["result"])
+            with self.assertRaises(HTTPError) as error:
+                web.req(session + "/evaluations/" + first["evaluation_id"] + "/result")
+            self.assertEqual(error.exception.code, 400)
+            self.assertIn("Published evaluation artifact is missing", error.exception.read().decode("utf-8"))
+
     def test_stream_cursor_and_cancellation_survive_disconnect(self):
         with WorkbenchFixture() as web:
             session = web.create()
