@@ -1,33 +1,27 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
-import { ControllerError, type TuiController } from './controller.js';
+import type { TuiController } from './controller.js';
 import { Header } from './components/Chrome.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
 import { NEW_SESSION_FIELDS, NewSessionScreen } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
-import { displayWidth, layoutInfo, truncateDisplay } from './layout.js';
-import { loadPrefs, savePrefs, updatePref } from './prefs.js';
-import type { Theme } from './theme.js';
+import { canSplit, layoutInfo, truncateDisplay } from './layout.js';
+import { loadPrefs, updatePref } from './prefs.js';
+import { resolveTheme, type Theme } from './theme.js';
 import {
-  SLASH_COMMANDS,
   branchLabel,
   evaluationCards,
   parseSlashCommand,
   projectTurns,
   sessionRows,
-  statusLine,
+  type EvaluationCard,
   type SessionRow,
 } from './view.js';
 
-export type OverlayKind =
-  | null
-  | 'help'
-  | 'new'
-  | 'theme'
-  | 'branch'
-  | 'evals'
-  | 'eval-detail';
+export type OverlayKind = null | 'help' | 'new' | 'theme' | 'branch' | 'evals' | 'eval-detail';
+
+export const THEME_OPTIONS = ['alpha-night', 'alpha-day', 'ansi', 'auto'] as const;
 
 export interface AlphaXTuiAppProps {
   controller: TuiController;
@@ -39,10 +33,22 @@ export interface AlphaXTuiAppProps {
   tailTurns?: number;
   initialOverlay?: OverlayKind;
   prototype?: boolean;
+  onThemeChange?: (theme: Theme) => void;
+}
+
+interface BranchCreateState {
+  active: boolean;
+  field: 'turn' | 'name';
+  turnId: string;
+  name: string;
 }
 
 function defaultNewValues(): Record<string, string> {
   return Object.fromEntries(NEW_SESSION_FIELDS.map((field) => [field.key, field.defaultValue]));
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
 }
 
 export function AlphaXTuiApp({
@@ -53,14 +59,18 @@ export function AlphaXTuiApp({
   env = process.env,
   columns: columnsProp,
   tailTurns = 20,
+  initialOverlay = null,
   prototype = false,
+  onThemeChange,
 }: AlphaXTuiAppProps) {
   const app = useApp();
   const windowSize = useWindowSize();
   const columns = columnsProp ?? windowSize.columns ?? 80;
   const [, setVersion] = useState(0);
+  const [activeTheme, setActiveTheme] = useState<Theme>(uiTheme);
+  const [themeSelected, setThemeSelected] = useState(0);
   const [screen, setScreen] = useState<'home' | 'session'>(controller.currentSessionId ? 'session' : 'home');
-  const [overlay, setOverlay] = useState<OverlayKind>(null);
+  const [overlay, setOverlay] = useState<OverlayKind>(initialOverlay);
   const [message, setMessage] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
@@ -70,7 +80,16 @@ export function AlphaXTuiApp({
   const [visibleTurns, setVisibleTurns] = useState(tailTurns);
   const [expandedTools, setExpandedTools] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [evalFocused, setEvalFocused] = useState(false);
   const [selectedEval, setSelectedEval] = useState(0);
+  const [evalDetailFrom, setEvalDetailFrom] = useState<'evals' | 'session'>('session');
+  const [branchSelected, setBranchSelected] = useState(0);
+  const [branchCreate, setBranchCreate] = useState<BranchCreateState>({
+    active: false,
+    field: 'turn',
+    turnId: '',
+    name: '',
+  });
   const [newValues, setNewValues] = useState<Record<string, string>>(defaultNewValues);
   const [newField, setNewField] = useState(0);
   const [newError, setNewError] = useState('');
@@ -79,14 +98,20 @@ export function AlphaXTuiApp({
     try {
       setSessions(await controller.listSessions());
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setMessage(errorMessage(error));
     }
   };
 
   useEffect(() => {
     const unsubscribe = controller.subscribe((update) => {
       setVersion((value) => value + 1);
-      if (update.type === 'turn_finished' || update.type === 'turn_failed' || update.type === 'evaluation_finished' || update.type === 'evaluation_failed') {
+      if (update.type === 'evaluation_finished') {
+        setMessage('评估完成');
+      } else if (
+        update.type === 'turn_finished'
+        || update.type === 'turn_failed'
+        || update.type === 'evaluation_failed'
+      ) {
         setMessage(null);
       }
     });
@@ -104,6 +129,12 @@ export function AlphaXTuiApp({
       void refreshSessions();
     }
   }, [screen]);
+
+  useEffect(() => {
+    if (!canSplit(columns)) {
+      setEvalFocused(false);
+    }
+  }, [columns]);
 
   const allRows: SessionRow[] = useMemo(() => sessionRows(sessions), [sessions]);
   const filteredRows = useMemo(() => {
@@ -132,8 +163,10 @@ export function AlphaXTuiApp({
       setOverlay(null);
       setMessage(null);
       setVisibleTurns(tailTurns);
+      setEvalFocused(false);
+      setSelectedEval(0);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setMessage(errorMessage(error));
     }
   };
 
@@ -169,8 +202,9 @@ export function AlphaXTuiApp({
       setScreen('session');
       setMessage(null);
       setVisibleTurns(tailTurns);
+      setEvalFocused(false);
     } catch (error) {
-      setNewError(error instanceof Error ? error.message : String(error));
+      setNewError(errorMessage(error));
     }
   };
 
@@ -179,65 +213,214 @@ export function AlphaXTuiApp({
     setNewValues((current) => ({ ...current, [field.key]: next }));
   };
 
-  const handleOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
-    if (overlay === 'help') {
-      if (key.escape || key.return || input === '?') {
-        setOverlay(null);
-      }
+  const openBranchOverlay = () => {
+    const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
+    const current = Math.max(0, branches.findIndex((item) => item.id === controller.currentBranchId));
+    const completed = projectTurns(controller.show).filter((turn) => turn.status === 'completed');
+    const latestTurn = completed.at(-1)?.turnId ?? null;
+    setBranchSelected(current);
+    setBranchCreate({
+      active: false,
+      field: 'turn',
+      turnId: latestTurn !== null ? String(latestTurn) : '',
+      name: '',
+    });
+    setOverlay('branch');
+  };
+
+  const openEvalOverlay = () => {
+    setSelectedEval(0);
+    setOverlay('evals');
+    setEvalFocused(false);
+  };
+
+  const openThemeOverlay = () => {
+    const index = THEME_OPTIONS.findIndex((name) => name === activeTheme.name);
+    setThemeSelected(index >= 0 ? index : 0);
+    setOverlay('theme');
+  };
+
+  const activateEvaluation = (card: EvaluationCard) => {
+    if (card.canStart) {
+      const action = card.canRetry
+        ? controller.retryEvaluation(card.evaluationId)
+        : controller.startEvaluation(card.evaluationId);
+      void action
+        .then(() => setMessage('评估运行中…'))
+        .catch((error) => setMessage(errorMessage(error)));
       return;
     }
-    if (overlay === 'new') {
+    setEvalDetailFrom(overlay === 'evals' ? 'evals' : 'session');
+    setOverlay('eval-detail');
+  };
+
+  const handleNewOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if (key.escape) {
+      setOverlay(null);
+      return;
+    }
+    if (key.tab) {
+      setNewField((index) => (index + (key.shift ? -1 + NEW_SESSION_FIELDS.length : 1)) % NEW_SESSION_FIELDS.length);
+      return;
+    }
+    if (key.return) {
+      void submitNewSession();
+      return;
+    }
+    if (key.backspace) {
+      const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
+      updateNewField(current.slice(0, -1));
+      return;
+    }
+    if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
+      const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
+      updateNewField(current + input);
+    }
+  };
+
+  const handleThemeOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if (key.escape) {
+      setOverlay(null);
+      return;
+    }
+    if (key.upArrow || key.downArrow) {
+      setThemeSelected((index) => (index + (key.downArrow ? 1 : -1) + THEME_OPTIONS.length) % THEME_OPTIONS.length);
+      return;
+    }
+    if (key.return) {
+      const choice = THEME_OPTIONS[themeSelected]!;
+      const resolved = resolveTheme(choice, { env });
+      setActiveTheme(resolved);
+      updatePref(prefsPath, 'theme', choice, env);
+      onThemeChange?.(resolved);
+      setOverlay(null);
+      setMessage(`已切换主题：${choice}`);
+    }
+  };
+
+  const handleBranchOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
+    if (branchCreate.active) {
       if (key.escape) {
-        setOverlay(null);
+        setBranchCreate((state) => ({ ...state, active: false }));
         return;
       }
       if (key.tab) {
-        setNewField((index) => (index + (key.shift ? -1 + NEW_SESSION_FIELDS.length : 1)) % NEW_SESSION_FIELDS.length);
-        return;
-      }
-      if (key.return) {
-        void submitNewSession();
+        setBranchCreate((state) => ({ ...state, field: state.field === 'turn' ? 'name' : 'turn' }));
         return;
       }
       if (key.backspace) {
-        const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
-        updateNewField(current.slice(0, -1));
-        return;
-      }
-      if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
-        const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
-        updateNewField(current + input);
-      }
-      return;
-    }
-    if (overlay === 'theme') {
-      if (key.escape) {
-        setOverlay(null);
-        return;
-      }
-      if (key.upArrow || key.downArrow) {
-        const options = ['alpha-night', 'alpha-day', 'ansi', 'auto'];
-        const current = options.indexOf(uiTheme.name === 'alpha-day' ? 'alpha-day' : 'alpha-night');
-        const next = options[(Math.max(0, current) + (key.downArrow ? 1 : -1) + options.length) % options.length]!;
-        setMessage(`主题选择：${next}`);
+        setBranchCreate((state) => ({
+          ...state,
+          [state.field === 'turn' ? 'turnId' : 'name']: (state.field === 'turn' ? state.turnId : state.name).slice(0, -1),
+        }));
         return;
       }
       if (key.return) {
-        setOverlay(null);
-        setMessage('已应用主题');
+        const turnId = Number.parseInt(branchCreate.turnId.trim(), 10);
+        if (!Number.isInteger(turnId) || turnId <= 0) {
+          setMessage('完成轮次 ID 必须是正整数');
+          return;
+        }
+        void controller.forkBranch(turnId, branchCreate.name.trim() || undefined)
+          .then(() => {
+            setMessage(null);
+            setBranchCreate((state) => ({ ...state, active: false }));
+            setOverlay(null);
+            setVisibleTurns(tailTurns);
+          })
+          .catch((error) => setMessage(errorMessage(error)));
+        return;
       }
+      if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
+        setBranchCreate((state) => ({
+          ...state,
+          [state.field === 'turn' ? 'turnId' : 'name']:
+            (state.field === 'turn' ? state.turnId : state.name) + input,
+        }));
+      }
+      return;
+    }
+    if (key.escape) {
+      setOverlay(null);
+      return;
+    }
+    if (key.upArrow || key.downArrow) {
+      if (branches.length > 0) {
+        setBranchSelected((index) => (index + (key.downArrow ? 1 : -1) + branches.length) % branches.length);
+      }
+      return;
+    }
+    if (input === 'c') {
+      setBranchCreate((state) => ({ ...state, active: true, field: 'turn' }));
+      return;
+    }
+    if (key.return && branches.length > 0) {
+      const target = branches[Math.min(branchSelected, branches.length - 1)]!;
+      if (target.id === controller.currentBranchId) {
+        setOverlay(null);
+        return;
+      }
+      void controller.switchBranch(String(target.id))
+        .then(() => {
+          setMessage(null);
+          setOverlay(null);
+          setVisibleTurns(tailTurns);
+        })
+        .catch((error) => setMessage(errorMessage(error)));
+    }
+  };
+
+  const handleEvalOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    const cards = evaluationCards(controller.show);
+    if (overlay === 'eval-detail') {
+      if (key.escape || key.return || (key.ctrl && input === 'b')) {
+        if (evalDetailFrom === 'evals') {
+          setOverlay('evals');
+        } else {
+          setOverlay(null);
+          if (canSplit(columns) && sidebarOpen) {
+            setEvalFocused(true);
+          }
+        }
+      }
+      return;
+    }
+    if (key.escape || (key.ctrl && input === 'b')) {
+      setOverlay(null);
+      return;
+    }
+    if (key.upArrow || key.downArrow) {
+      if (cards.length > 0) {
+        setSelectedEval((index) => (index + (key.downArrow ? 1 : -1) + cards.length) % cards.length);
+      }
+      return;
+    }
+    if (key.return && cards.length > 0) {
+      const card = cards[Math.min(selectedEval, cards.length - 1)]!;
+      activateEvaluation(card);
+    }
+  };
+
+  const handleOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if (overlay === 'help') {
+      if (key.escape || key.return || input === '?') setOverlay(null);
+      return;
+    }
+    if (overlay === 'new') {
+      handleNewOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'theme') {
+      handleThemeOverlayInput(input, key);
       return;
     }
     if (overlay === 'branch') {
-      if (key.escape) {
-        setOverlay(null);
-      }
+      handleBranchOverlayInput(input, key);
       return;
     }
     if (overlay === 'evals' || overlay === 'eval-detail') {
-      if (key.escape) {
-        setOverlay(null);
-      }
+      handleEvalOverlayInput(input, key);
     }
   };
 
@@ -301,26 +484,30 @@ export function AlphaXTuiApp({
       }
       setDraft('');
       setScreen('home');
+      setOverlay(null);
+      setEvalFocused(false);
       setMessage(null);
       return true;
     }
     if (command === '/branch') {
       setDraft('');
-      setOverlay('branch');
+      openBranchOverlay();
       return true;
     }
     if (command === '/evals') {
       setDraft('');
-      if (layoutInfo(columns, { panelOpen: sidebarOpen }).split) {
+      if (canSplit(columns)) {
         setSidebarOpen(true);
+        updatePref(prefsPath, 'sidebar_open', true, env);
+        setEvalFocused(true);
       } else {
-        setOverlay('evals');
+        openEvalOverlay();
       }
       return true;
     }
     if (command === '/theme') {
       setDraft('');
-      setOverlay('theme');
+      openThemeOverlay();
       return true;
     }
     if (command === '/quit') {
@@ -334,83 +521,33 @@ export function AlphaXTuiApp({
     return false;
   };
 
-  const sessionOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
-    if (overlay === 'help') {
-      if (key.escape || key.return || input === '?') setOverlay(null);
-      return;
-    }
-    if (overlay === 'new') {
-      if (key.escape) {
-        setOverlay(null);
-        return;
-      }
-      if (key.tab) {
-        setNewField((index) => (index + (key.shift ? -1 + NEW_SESSION_FIELDS.length : 1)) % NEW_SESSION_FIELDS.length);
-        return;
-      }
-      if (key.return) {
-        void submitNewSession();
-        return;
-      }
-      if (key.backspace) {
-        const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
-        updateNewField(current.slice(0, -1));
-        return;
-      }
-      if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
-        const current = newValues[NEW_SESSION_FIELDS[newField]!.key] ?? '';
-        updateNewField(current + input);
-      }
-      return;
-    }
-    if (overlay === 'theme' || overlay === 'branch' || overlay === 'evals' || overlay === 'eval-detail') {
-      if (key.escape || (key.ctrl && input === 'b')) {
-        setOverlay(null);
-      } else if (overlay === 'branch') {
-        const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
-        if (key.upArrow || key.downArrow) {
-          if (branches.length === 0) return;
-          const current = Math.max(0, branches.findIndex((item) => item.id === controller.currentBranchId));
-          const next = (current + (key.downArrow ? 1 : -1) + branches.length) % branches.length;
-          setMessage(`分支选择：${branchLabel(branches[next]!)}`);
-          return;
-        }
-        if (key.return && branches.length > 0) {
-          const current = Math.max(0, branches.findIndex((item) => item.id === controller.currentBranchId));
-          const target = branches[current];
-          if (target && target.id !== controller.currentBranchId) {
-            void controller.switchBranch(String(target.id)).then(() => {
-              setMessage(null);
-              setOverlay(null);
-            }).catch((error) => setMessage(error instanceof Error ? error.message : String(error)));
-          }
-        }
-      } else if (overlay === 'evals' || overlay === 'eval-detail') {
-        const cards = evaluationCards(controller.show);
-        if (key.upArrow || key.downArrow) {
-          if (cards.length > 0) {
-            setSelectedEval((Math.max(0, selectedEval) + (key.downArrow ? 1 : -1) + cards.length) % cards.length);
-          }
-          return;
-        }
-        if (key.return && cards.length > 0) {
-          const card = cards[Math.min(selectedEval, cards.length - 1)]!;
-          if (card.canStart) {
-            const action = card.canRetry ? controller.retryEvaluation(card.evaluationId) : controller.startEvaluation(card.evaluationId);
-            void action.then(() => setMessage('评估运行中…')).catch((error) => setMessage(error instanceof Error ? error.message : String(error)));
-          } else {
-            setOverlay('eval-detail');
-          }
-        }
-      } else if (overlay === 'theme') {
-        if (key.return) setOverlay(null);
-      }
-    }
-  };
-
   const handleSessionInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
     if (overlay) {
-      sessionOverlayInput(input, key);
+      handleOverlayInput(input, key);
+      return;
+    }
+    if (evalFocused && canSplit(columns)) {
+      const cards = evaluationCards(controller.show);
+      if (key.escape) {
+        setEvalFocused(false);
+        return;
+      }
+      if (key.ctrl && input === 'b') {
+        setSidebarOpen(false);
+        setEvalFocused(false);
+        updatePref(prefsPath, 'sidebar_open', false, env);
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        if (cards.length > 0) {
+          setSelectedEval((index) => (index + (key.downArrow ? 1 : -1) + cards.length) % cards.length);
+        }
+        return;
+      }
+      if (key.return && cards.length > 0) {
+        activateEvaluation(cards[Math.min(selectedEval, cards.length - 1)]!);
+        return;
+      }
       return;
     }
     if (controller.running) {
@@ -459,17 +596,18 @@ export function AlphaXTuiApp({
       return;
     }
     if (key.tab) {
-      setOverlay('branch');
+      openBranchOverlay();
       return;
     }
     if (key.ctrl && input === 'b') {
-      if (layoutInfo(columns, { panelOpen: sidebarOpen }).split) {
+      if (canSplit(columns)) {
         const next = !sidebarOpen;
         setSidebarOpen(next);
         updatePref(prefsPath, 'sidebar_open', next, env);
+        setEvalFocused(next);
         setMessage(next ? '评估侧栏已打开' : '评估侧栏已关闭');
       } else {
-        setOverlay('evals');
+        openEvalOverlay();
       }
       return;
     }
@@ -497,7 +635,7 @@ export function AlphaXTuiApp({
       }
       void controller.refresh().then(() => {
         setMessage(controller.lastError ?? null);
-      }).catch((error) => setMessage(error instanceof Error ? error.message : String(error)));
+      }).catch((error) => setMessage(errorMessage(error)));
       return;
     }
     if (input === '?') {
@@ -520,7 +658,7 @@ export function AlphaXTuiApp({
       setDraft('');
       setExitArmed(false);
       setMessage(null);
-      void controller.send(text).catch((error) => setMessage(error instanceof Error ? error.message : String(error)));
+      void controller.send(text).catch((error) => setMessage(errorMessage(error)));
       return;
     }
     if (!key.ctrl && !key.meta && input) {
@@ -545,12 +683,14 @@ export function AlphaXTuiApp({
     }
   });
 
+  const theme = activeTheme;
+
   if (prototype) {
     return (
       <Box flexDirection="column" width={columns}>
-        <Header lines={['α AlphaX · 执行日志原型', '演示数据']} theme={uiTheme} />
-        <Text color={uiTheme.colors.ink}>执行工作区原型已迁移到 TypeScript TUI。</Text>
-        <Text color={uiTheme.colors.muted}>按 Esc 或 q 退出。</Text>
+        <Header lines={['α AlphaX · 执行日志原型', '演示数据']} theme={theme} />
+        <Text color={theme.colors.ink}>执行工作区原型已迁移到 TypeScript TUI。</Text>
+        <Text color={theme.colors.muted}>按 Esc 或 q 退出。</Text>
       </Box>
     );
   }
@@ -567,10 +707,10 @@ export function AlphaXTuiApp({
                 Math.max(8, columns - 4),
               ),
             ]}
-            theme={uiTheme}
+            theme={theme}
           />
         ) : (
-          <Header lines={['α AlphaX 研究会话', `存储：${store}`]} theme={uiTheme} />
+          <Header lines={['α AlphaX 研究会话', `存储：${store}`]} theme={theme} />
         )}
         <Box justifyContent="center">
           <NewSessionScreen
@@ -578,7 +718,7 @@ export function AlphaXTuiApp({
             fieldIndex={newField}
             error={newError}
             columns={columns}
-            theme={uiTheme}
+            theme={theme}
           />
         </Box>
       </Box>
@@ -589,7 +729,7 @@ export function AlphaXTuiApp({
     return (
       <Box flexDirection="column" width={columns}>
         <Box justifyContent="center">
-          <HelpScreen columns={columns} theme={uiTheme} />
+          <HelpScreen columns={columns} theme={theme} />
         </Box>
       </Box>
     );
@@ -603,68 +743,90 @@ export function AlphaXTuiApp({
       <Box flexDirection="column" width={columns}>
         <Box justifyContent="center">
           {overlay === 'branch' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={uiTheme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
-              <Text color={uiTheme.colors.accent} bold>分支</Text>
+            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
+              <Text color={theme.colors.accent} bold>分支</Text>
               {branches.map((branch, index) => (
-                <Text key={String(branch.id)} color={branch.id === controller.currentBranchId ? uiTheme.colors.accent : uiTheme.colors.ink}>
-                  {branch.id === controller.currentBranchId ? '› ' : '  '}
-                  {String(branch.name ?? branch.id)} ({String(branch.id).slice(0, 8)}) · head {String(branch.head_turn_id ?? '')}
+                <Text
+                  key={String(branch.id)}
+                  color={index === branchSelected ? theme.colors.accent : theme.colors.ink}
+                >
+                  {index === branchSelected ? '› ' : '  '}
+                  {branchLabel(branch)} ({String(branch.id).slice(0, 8)}) · head {String(branch.head_turn_id ?? '')}
+                  {branch.id === controller.currentBranchId ? ' · 当前' : ''}
                 </Text>
               ))}
-              <Text color={uiTheme.colors.muted}>↑/↓ 选择分支 · Enter 切换 · Esc 关闭</Text>
+              {branchCreate.active ? (
+                <Box flexDirection="column" marginTop={1}>
+                  <Text color={theme.colors.accent} bold>从已完成轮次创建命名分支</Text>
+                  <Text color={branchCreate.field === 'turn' ? theme.colors.accent : theme.colors.muted}>
+                    完成轮次 ID：{branchCreate.turnId || ' '}
+                  </Text>
+                  <Text color={branchCreate.field === 'name' ? theme.colors.accent : theme.colors.muted}>
+                    新分支名称：{branchCreate.name || '（可选）'}
+                  </Text>
+                  <Text color={theme.colors.muted}>Tab 切换字段 · Enter 创建 · Esc 返回</Text>
+                </Box>
+              ) : (
+                <Text color={theme.colors.muted}>↑/↓ 选择分支 · Enter 切换 · c 创建分支 · Esc 关闭</Text>
+              )}
+              {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
             </Box>
           ) : null}
           {overlay === 'theme' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={uiTheme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
-              <Text color={uiTheme.colors.accent} bold>主题</Text>
-              {['alpha-night', 'alpha-day', 'ansi', 'auto'].map((name) => (
-                <Text key={name} color={name === uiTheme.name ? uiTheme.colors.accent : uiTheme.colors.ink}>
-                  {name === uiTheme.name ? '› ' : '  '}
+            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
+              <Text color={theme.colors.accent} bold>主题</Text>
+              {THEME_OPTIONS.map((name, index) => (
+                <Text key={name} color={index === themeSelected ? theme.colors.accent : theme.colors.ink}>
+                  {index === themeSelected ? '› ' : '  '}
                   {name}
+                  {name === theme.name ? ' · 当前' : ''}
                 </Text>
               ))}
-              <Text color={uiTheme.colors.muted}>↑/↓ 选择 · Enter 应用 · Esc 取消</Text>
+              <Text color={theme.colors.muted}>↑/↓ 选择 · Enter 应用并保存 · Esc 取消</Text>
             </Box>
           ) : null}
           {overlay === 'evals' || overlay === 'eval-detail' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={uiTheme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
-              <Text color={uiTheme.colors.accent} bold>{overlay === 'eval-detail' ? '配对评估详情' : '配对评估'}</Text>
+            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
+              <Text color={theme.colors.accent} bold>{overlay === 'eval-detail' ? '配对评估详情' : '配对评估'}</Text>
               {overlay === 'eval-detail' && selectedCard ? (
                 <>
-                  <Text color={uiTheme.colors.ink}>评估 ID：{selectedCard.evaluationId}</Text>
-                  <Text color={uiTheme.colors.ink}>状态：{selectedCard.status} · 尝试 {selectedCard.attempts}</Text>
+                  <Text color={theme.colors.ink}>评估 ID：{selectedCard.evaluationId}</Text>
+                  <Text color={theme.colors.ink}>状态：{selectedCard.status} · 尝试 {selectedCard.attempts}</Text>
                   {selectedCard.unavailable ? (
-                    <Text color={uiTheme.colors.warning}>结果不可用：{selectedCard.reason ?? '评估产物缺失'}</Text>
+                    <Text color={theme.colors.warning}>结果不可用：{selectedCard.reason ?? '评估产物缺失'}</Text>
                   ) : selectedCard.reason ? (
-                    <Text color={uiTheme.colors.warning}>原因：{selectedCard.reason}</Text>
+                    <Text color={theme.colors.warning}>原因：{selectedCard.reason}</Text>
                   ) : null}
-                  <Text color={uiTheme.colors.muted}>对照表达式：{selectedCard.control}</Text>
-                  <Text color={uiTheme.colors.muted}>变体表达式：{selectedCard.variant}</Text>
-                  <Text color={uiTheme.colors.muted}>1d 配对样本：{String(selectedCard.horizons['1d'].pairedRows ?? '不可用')} 行</Text>
-                  <Text color={uiTheme.colors.muted}>5d 配对样本：{String(selectedCard.horizons['5d'].pairedRows ?? '不可用')} 行</Text>
-                  <Text color={uiTheme.colors.muted}>Esc / Enter 关闭</Text>
+                  <Text color={theme.colors.muted}>对照表达式：{selectedCard.control}</Text>
+                  <Text color={theme.colors.muted}>变体表达式：{selectedCard.variant}</Text>
+                  <Text color={theme.colors.muted}>1d 配对样本：{String(selectedCard.horizons['1d'].pairedRows ?? '不可用')} 行</Text>
+                  <Text color={theme.colors.muted}>5d 配对样本：{String(selectedCard.horizons['5d'].pairedRows ?? '不可用')} 行</Text>
+                  <Text color={theme.colors.muted}>Esc / Enter 关闭</Text>
                 </>
               ) : (
                 <>
-                  {cards.length === 0 ? <Text color={uiTheme.colors.muted}>暂无配对评估</Text> : null}
+                  {cards.length === 0 ? <Text color={theme.colors.muted}>暂无配对评估</Text> : null}
                   {cards.map((card, index) => (
                     <Box key={card.evaluationId} flexDirection="column">
-                      <Text color={index === selectedEval ? uiTheme.colors.accent : uiTheme.colors.ink}>
+                      <Text color={index === selectedEval ? theme.colors.accent : theme.colors.ink}>
                         {index === selectedEval ? '› ' : '  '}
                         {card.evaluationId.slice(0, 12)} · {card.status} · 尝试 {card.attempts}
                       </Text>
                       {card.unavailable ? (
-                        <Text color={uiTheme.colors.warning}>   结果不可用：{card.reason ?? '评估产物缺失'}</Text>
+                        <Text color={theme.colors.warning}>   结果不可用：{card.reason ?? '评估产物缺失'}</Text>
                       ) : card.reason ? (
-                        <Text color={uiTheme.colors.warning}>   原因：{card.reason}</Text>
+                        <Text color={theme.colors.warning}>   原因：{card.reason}</Text>
                       ) : null}
-                      <Text color={uiTheme.colors.muted}>   对照：{card.control}</Text>
-                      <Text color={uiTheme.colors.muted}>   变体：{card.variant}</Text>
+                      <Text color={theme.colors.muted}>   对照：{card.control}</Text>
+                      <Text color={theme.colors.muted}>   变体：{card.variant}</Text>
                     </Box>
                   ))}
-                  <Text color={uiTheme.colors.muted}>↑/↓ 选择 · Enter 启动/重试或查看详情 · Esc 关闭</Text>
+                  <Text color={theme.colors.muted}>↑/↓ 选择 · Enter 启动/重试或查看详情 · Esc 关闭</Text>
                 </>
               )}
+              {message || controller.lastError ? (
+                <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
+              ) : null}
             </Box>
           ) : null}
         </Box>
@@ -681,7 +843,7 @@ export function AlphaXTuiApp({
         selected={safeSelected}
         message={message ?? ''}
         columns={width}
-        theme={uiTheme}
+        theme={theme}
       />
     );
   }
@@ -689,7 +851,7 @@ export function AlphaXTuiApp({
   return (
     <SessionScreen
       controller={controller}
-      theme={uiTheme}
+      theme={theme}
       columns={width}
       draft={draft}
       message={message}
@@ -697,6 +859,7 @@ export function AlphaXTuiApp({
       expandedTools={expandedTools}
       sidebarOpen={sidebarOpen}
       selectedEval={selectedEval}
+      evalFocused={evalFocused}
       overlayOpen={false}
     />
   );

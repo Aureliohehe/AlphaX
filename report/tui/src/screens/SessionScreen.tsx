@@ -20,8 +20,8 @@ export function SessionScreen({
   visibleTurns,
   expandedTools,
   sidebarOpen,
-  onEvalAction,
   selectedEval,
+  evalFocused = false,
   overlayOpen,
 }: {
   controller: TuiController;
@@ -33,7 +33,7 @@ export function SessionScreen({
   expandedTools: boolean;
   sidebarOpen: boolean;
   selectedEval: number;
-  onEvalAction?: (evaluationId: string, action: 'start' | 'detail') => void;
+  evalFocused?: boolean;
   overlayOpen: boolean;
 }) {
   const info = layoutInfo(columns, { panelOpen: sidebarOpen });
@@ -165,7 +165,7 @@ export function SessionScreen({
               borderColor={theme.colors.line}
               paddingX={1}
             >
-              <Text color={theme.colors.accent} bold>配对评估 ({evaluations.length})</Text>
+              <Text color={theme.colors.accent} bold>{evalFocused ? '› ' : ''}配对评估 ({evaluations.length}){evalFocused ? ' · 焦点' : ''}</Text>
               {evaluations.length === 0 ? (
                 <Text color={theme.colors.muted}>暂无配对评估</Text>
               ) : (
@@ -182,6 +182,26 @@ export function SessionScreen({
                     ) : null}
                     <Text color={theme.colors.muted}>   对照：{card.control}</Text>
                     <Text color={theme.colors.muted}>   变体：{card.variant}</Text>
+                    {(['1d', '5d'] as const).map((horizon) => {
+                      const item = card.horizons[horizon];
+                      if (item.pairedRows === null) {
+                        return (
+                          <Text key={horizon} color={theme.colors.muted}>
+                            {'   '}{horizon}：无结果{item.reason ? `（${item.reason}）` : ''}
+                          </Text>
+                        );
+                      }
+                      const control = Number(item.control?.rank_ic ?? NaN);
+                      const variant = Number(item.variant?.rank_ic ?? NaN);
+                      const delta = Number(item.delta?.rank_ic ?? NaN);
+                      const format = (value: number) => (Number.isFinite(value) ? value.toFixed(4) : '不可用');
+                      return (
+                        <Text key={horizon} color={theme.colors.muted}>
+                          {'   '}{horizon}：对照 IC {format(control)} · 变体 IC {format(variant)} · 差 {format(delta)} · 配对 {item.pairedRows}
+                          {item.reason ? ` · ${item.reason}` : ''}
+                        </Text>
+                      );
+                    })}
                   </Box>
                 ))
               )}
