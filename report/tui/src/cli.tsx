@@ -95,6 +95,7 @@ export async function runCli(argv: string[] = process.argv.slice(2), options: Cl
     exitOnCtrlC: false,
     patchConsole: false,
     alternateScreen: true,
+    interactive: Boolean((options.stdout ?? process.stdout).isTTY),
   };
   if (options.stdout) {
     renderOptions.stdout = options.stdout;
