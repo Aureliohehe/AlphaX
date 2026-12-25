@@ -350,6 +350,36 @@ class ResearchSessionTests(unittest.TestCase):
             with self.subTest(config=config), self.assertRaises(ValueError):
                 self.sessions.create(self.scope, config)
 
+    def test_cli_list_reads_existing_sessions_without_model_credentials(self):
+        env = {name: value for name, value in os.environ.items()
+               if name not in ("DEEPSEEK_API_KEY", "ALPHAX_LLM_API_KEY")}
+        script = str(HERE / "run_research_session.py")
+
+        def cli(store, *arguments):
+            completed = subprocess.run(
+                [sys.executable, script, "--store", str(store), *arguments],
+                capture_output=True, text=True, timeout=15, env=env,
+            )
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+            return json.loads(completed.stdout)
+
+        empty = self.root / "empty-store"
+        self.assertEqual(cli(empty, "list"), [])
+        with patch("alphax.research_session.utc_now", return_value="2099-01-01T00:00:01+00:00"):
+            second_scope = prepare_scope(self.config | {"universe": "synthetic-two"}, self.root)
+            second_id = self.sessions.create(second_scope, {"name": "other-model", "base_url": ""})
+        first = self.sessions.session(self.session_id)
+        second = self.sessions.session(second_id)
+        listed = cli(self.store, "list")
+        self.assertEqual(listed, [
+            {"session_id": second_id, "universe": "synthetic-two",
+             "as_of": second["scope"]["as_of"], "created_at": second["created_at"]},
+            {"session_id": self.session_id, "universe": "synthetic",
+             "as_of": first["scope"]["as_of"], "created_at": first["created_at"]},
+        ])
+        shown = cli(self.store, "show", listed[0]["session_id"])
+        self.assertEqual(shown["id"], second_id)
+
     def test_evaluation_excludes_concurrent_writers_and_recovers_after_interruption(self):
         entered, release = Event(), Event()
         identifier = self.queue()
