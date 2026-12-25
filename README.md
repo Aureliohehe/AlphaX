@@ -86,6 +86,21 @@ python report/web/server.py
 
 打开 <http://127.0.0.1:8765>，进入 **运行中心 → 离线流程演示 → 启动任务**。结果保存在 `report/web/.runs/`。全新检出的研究总览需要本地历史实验归档才能显示对应曲线，空白归档不影响离线演示。更多页面与设置见[工作台指南](report/web/README.md)。
 
+### 使用研究会话终端界面（TUI，可选）
+
+在独立的 Python 3.13 环境安装 TUI 可选依赖锁文件即可使用交互式终端界面；核心环境不需要 Textual：
+
+```bash
+python -m pip install --require-hashes -r requirements/core.lock
+python -m pip install --require-hashes -r requirements/tui.lock
+python -m pip install --no-deps --no-build-isolation -e '.[tui]'
+python -m pip check
+
+python quant-method/alphacrafter/run_research_session.py --store ./research-local tui
+```
+
+可使用 `--session`、`--branch`、`--theme` 指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题。TUI 复用现有本地存储、分支、配对评估和模型规则，浏览已有会话无需模型密钥；快捷键与 slash 命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`NO_COLOR` 或 `TERM=dumb` 会拒绝交互式界面并提示；`make test-tui PYTHON=python` 运行无头与 PTY 测试。设计计划见 [TUI 设计计划](docs/alphacrafter/TUI_DESIGN_PLAN.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+
 ## 系统架构
 
 ```mermaid
@@ -246,3 +261,5 @@ python -m unittest discover -s integration -p test_workbench_agent.py -v
 ## 许可证与用途
 
 仓库尚未通过 `LICENSE` 文件声明许可证。项目用于量化研究和教学。历史模拟与合成示例不构成投资建议，也不代表未来收益。
+
+研究会话 TUI 中参考并改编自 dsh-TUI 的小型 MIT 代码与设计说明，其版权与 MIT 许可全文记录在 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。

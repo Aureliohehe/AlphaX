@@ -64,4 +64,4 @@ make test-llm PYTHON=python
 
 LLM 集成测试实际运行 LangGraph 分发、合并及局部失败处理，替换外部模型响应；LiteLLM 使用本地 mock_response 验证响应协议。测试禁用模型费用表的远程加载和 LangSmith 跟踪，并阻止测试期间的 socket 连接。它不验证供应商认证或线上模型行为。Qlib 测试实际运行归一化、DatasetH、XGBModel 训练和周频打分器，不下载行情。
 
-更新可选锁文件时，在表中指定 Python 的维护环境中运行相同的 pip-compile 命令，将 `core` 替换为 `llm`、`qlib` 或 `dev`。这些锁文件仅针对各自参考环境解析；其他操作系统及 Python 版本需要单独验证。子目录原有 requirements 入口继续保留兼容，但不提供同等的传递依赖锁定保证。
+更新可选锁文件时，在表中指定 Python 的维护环境中运行相同的 pip-compile 命令，将 `core` 替换为 `tui`、`llm`、`qlib` 或 `dev`。这些锁文件仅针对各自参考环境解析；其他操作系统及 Python 版本需要单独验证。子目录原有 requirements 入口继续保留兼容，但不提供同等的传递依赖锁定保证。

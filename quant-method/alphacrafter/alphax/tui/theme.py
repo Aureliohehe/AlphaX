@@ -3,7 +3,7 @@
 Role names and the ``auto`` background rule are adapted from dsh-TUI
 (https://github.com/ccch1mneyyy/dsh-TUI, MIT License,
 Copyright (c) 2026 chimney (ccch1mneyyy)). Palette values follow the AlphaX
-workbench CSS semantic variables. See THIRD_PARTY_NOTICES.md.
+workbench CSS semantic variables. See docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md.
 """
 
 from __future__ import annotations

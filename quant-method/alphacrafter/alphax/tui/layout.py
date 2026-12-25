@@ -2,7 +2,7 @@
 
 Geometry constants and the split/zoom model are adapted from dsh-TUI
 (https://github.com/ccch1mneyyy/dsh-TUI, MIT License,
-Copyright (c) 2026 chimney (ccch1mneyyy)). See THIRD_PARTY_NOTICES.md.
+Copyright (c) 2026 chimney (ccch1mneyyy)). See docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md.
 """
 
 from __future__ import annotations

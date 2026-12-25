@@ -164,3 +164,7 @@ flowchart LR
 4. **打磨与文档**：帮助/主题/偏好、ANSI 清洗、长会话折叠与性能、真实终端/中文/窄屏验证，补充 README 入口与快捷键说明，并回写 issue #13 验收记录。
 
 首版以“能用现有存储稳定完成一轮研究会话并继续下一轮”为完成线；键位自定义、外部编辑器、异步 follow-up 队列、鼠标文本选区和主题插件根据真实使用反馈再排期。
+
+## 实现与验收
+
+阶段 0–5 已在 `quant-method/alphacrafter/alphax/tui/` 落地（`cli.py`、`app.py`、`controller.py`、`view.py`、`layout.py`、`theme.py`、`prefs.py`），入口为 `run_research_session.py ... tui`。实现覆盖会话首页、新建/筛选/打开、转录与流式取消、分支、配对评估侧栏/浮层、帮助/主题/偏好、长会话尾部窗口与工具详情折叠、外部锁与中断轮次恢复、终端清理；无头测试与 PTY 冒烟测试通过 `make test-tui PYTHON=python` 运行，核心测试 `make test-alphacrafter` 仍不依赖 Textual。第三方 MIT 署名与许可全文见 [`TUI_THIRD_PARTY_NOTICES.md`](TUI_THIRD_PARTY_NOTICES.md)。
