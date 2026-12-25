@@ -1,25 +1,34 @@
-"""Palette and layout of the execution-log prototype."""
+"""Textual styles with dsh-TUI's Mist Blue roles from src/theme.ts."""
 
 TRUECOLOR = {
-    "canvas": "#14181F",
-    "surface": "#1C232D",
+    "canvas": "#151A23",
+    "surface": "#1C2330",
     "elevated": "#252E3A",
-    "text": "#E2E8F0",
+    "text": "#E8E6E0",
     "secondary": "#AAB6C6",
-    "muted": "#8998AA",
-    "rule": "#3C4858",
-    "accent": "#9BB8DF",
-    "focus": "#BCD5F4",
-    "selection": "#293B51",
+    "muted": "#8D95A6",
+    "rule": "#55606F",
+    "accent": "#7DA1DE",
+    "focus": "#ABC2EC",
+    "selection": "#3B4A66",
     "selected-text": "#EDF4FF",
-    "user": "#D9B39E",
-    "code": "#CDD9E9",
+    "user": "#D77757",
+    "code": "#C9D1D9",
     "running": "#9BBDE5",
-    "success": "#A0C9AE",
-    "warning": "#D8BA82",
-    "error": "#E0A3AE",
-    "add-bg": "#25392F",
-    "del-bg": "#412C36",
+    "success": "#82B89D",
+    "warning": "#D8B270",
+    "error": "#DA8A93",
+    "add-bg": "#27392C",
+    "del-bg": "#3E2A2C",
+    "tool-exec": "#56B6C2",
+    "tool-edit": "#E5C07B",
+    "tool-read": "#82B8C7",
+    "bar-system": "#22305F",
+    "bar-prompt": "#2B3D78",
+    "bar-assistant": "#344A92",
+    "bar-thinking": "#4D6BFE",
+    "bar-tools": "#5A7CFF",
+    "bar-free": "#343945",
 }
 
 ANSI = dict.fromkeys(TRUECOLOR, "ansi_default") | {
@@ -31,6 +40,15 @@ ANSI = dict.fromkeys(TRUECOLOR, "ansi_default") | {
     "success": "ansi_green",
     "warning": "ansi_yellow",
     "error": "ansi_red",
+    "tool-exec": "ansi_cyan",
+    "tool-edit": "ansi_yellow",
+    "tool-read": "ansi_white",
+    "bar-system": "ansi_blue",
+    "bar-prompt": "ansi_blue",
+    "bar-assistant": "ansi_bright_blue",
+    "bar-thinking": "ansi_cyan",
+    "bar-tools": "ansi_bright_cyan",
+    "bar-free": "ansi_default",
 }
 
 CSS = """
@@ -51,18 +69,22 @@ Screen {
 Screen:ansi #exit-button:focus { text-style: reverse bold; }
 #body { height: 1fr; }
 #conversation { width: 1fr; height: 100%; }
+#seam { width: 1; height: 100%; color: $craft-rule; }
+#seam:hover, #seam.panel-focus { color: $craft-accent; }
 VerticalScroll {
     scrollbar-size-vertical: 1; scrollbar-background: $craft-canvas;
     scrollbar-background-hover: $craft-canvas; scrollbar-background-active: $craft-canvas;
     scrollbar-color: $craft-rule; scrollbar-color-hover: $craft-accent;
 }
 #timeline { height: 1fr; padding: 0 2; }
-#timeline:focus { border-left: solid $craft-focus; padding-left: 1; }
 #timeline-heading { height: 1; padding: 0 2; }
 EventRow { height: auto; }
 EventRow.major { margin-top: 1; }
 .event-head { height: auto; padding: 0 0 0 2; }
 EventRow.user .event-head { padding-left: 0; }
+EventRow.tool-row .event-head { margin-left: 2; padding-left: 1; }
+EventRow.expanded-tool { margin-top: 1; }
+EventRow.expanded-tool .event-head { background: $craft-surface; }
 EventRow.selected .event-head { background: $craft-selection; }
 Screen:ansi EventRow.selected .event-head { text-style: reverse; }
 .event-output {
@@ -76,23 +98,23 @@ Screen:ansi EventRow.selected .event-head { text-style: reverse; }
 .event-markdown MarkdownParagraph { margin: 0; }
 .event-markdown MarkdownFence { background: $craft-surface; }
 .event-markdown MarkdownBlock > .code_inline { color: $craft-accent; background: $craft-surface; }
-#rail {
-    width: 35; height: 100%; border-left: solid $craft-rule;
-    padding: 0 2; background: $craft-canvas;
-}
-#rail:focus { border-left: solid $craft-focus; }
-#rail.compact { width: 100%; border-left: none; }
-#rail-heading { height: 2; }
+#panel { width: 35; height: 100%; background: $craft-canvas; }
+#panel-tabs { height: 1; padding: 0 1; }
+#rail-rule { height: 1; border-top: solid $craft-rule; }
+#rail { height: 1fr; padding: 0 1; background: $craft-canvas; }
 #rail-content { height: auto; }
-#composer {
-    height: 3; margin: 0 2; border: round $craft-rule; background: $craft-surface;
-}
-#composer:focus-within { border: round $craft-focus; }
+#panel-hint { height: 2; border-top: solid $craft-rule; padding: 0 1; color: $craft-muted; }
+#panel:focus-within #rail-rule, #panel:focus-within #panel-hint { border-top: solid $craft-accent; }
+#composer { height: 3; margin: 0 2; background: $craft-canvas; }
+.prompt-edge { height: 1; color: $craft-rule; }
+#composer:focus-within .prompt-edge { color: $craft-accent; }
+#prompt-row { height: 1fr; }
 #composer-marker { width: 2; content-align: right top; color: $craft-accent; text-style: bold; }
 #draft {
-    border: none; background: $craft-surface; color: $craft-text;
-    scrollbar-size-vertical: 1; scrollbar-background: $craft-surface; scrollbar-color: $craft-rule;
+    border: none; background: $craft-canvas; color: $craft-text;
+    scrollbar-size-vertical: 1; scrollbar-background: $craft-canvas; scrollbar-color: $craft-rule;
 }
+#context-strip { height: 1; margin: 0 2; }
 #draft .text-area--cursor-line { background: transparent; }
 #draft .text-area--placeholder { color: $craft-muted; }
 #draft .text-area--cursor { background: $craft-focus; color: $craft-canvas; text-style: none; }

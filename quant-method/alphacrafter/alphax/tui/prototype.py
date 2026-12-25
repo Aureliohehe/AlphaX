@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
+from itertools import zip_longest
 import json
 from pathlib import Path
 import re
@@ -20,7 +21,7 @@ from textual.screen import ModalScreen
 from textual.timer import Timer
 from textual.widgets import Button, Markdown, Static, TextArea
 
-from . import layout, prototype_style, view
+from . import dsh_chrome, layout, prototype_style, view
 
 
 COMMANDS = {
@@ -46,11 +47,23 @@ STATES = {
     "disconnected": ("× 已断开", "error"),
 }
 
-DIFF = """@@ retry_delay @@
-+ cap = policy.max_delay
-- delay = base << attempt
-+ delay = min(cap, base << attempt)
-  return delay"""
+DIFF = """@@ -16,3 +16,4 @@ retry_delay
++    cap = policy.max_delay
+     base = policy.base_delay
+-    delay = base << attempt
++    delay = min(cap, base << attempt)
+     return delay"""
+CONTEXT_WINDOW = 64_000
+CONTEXT_PARTS = (
+    ("系统", "bar-system", 5_800),
+    ("用户", "bar-prompt", 4_200),
+    ("回复", "bar-assistant", 5_100),
+    ("推理", "bar-thinking", 1_700),
+    ("工具", "bar-tools", 4_200),
+)
+CONTEXT_USED = sum(tokens for _, _, tokens in CONTEXT_PARTS)
+PANEL_TITLES = ("工作区", "文件", "上下文")
+PANEL_ICONS = ("≡", "#", "◉")
 TOOL_OUTPUT = "\n".join(
     f"tests/test_retry.py::{case}  PASSED"
     for case in ("test_zero_retries", "test_jitter_bounds", "test_backoff_cap", "test_retry_reset")
@@ -63,6 +76,7 @@ STREAM_TEXT = "验证通过。重试间隔由 max_delay 限制，68 项测试通
 HELP = """F6 / Shift+F6    在输入区、执行日志和工作区之间切换
 Ctrl+B           切换工作区侧栏
 ← / →            侧栏聚焦时调整宽屏栏宽
+Shift+← / →      切换侧栏标签
 ↑ / ↓            日志聚焦时选择事件
 Space / Enter    折叠工具输出 / 打开完整输出
 PageUp / End     浏览日志 / 跟随最新输出
@@ -122,7 +136,7 @@ INITIAL_LOG = (
 class EventRow(Vertical):
     def __init__(self, entry: Entry):
         classes = {"user": "user major", "reply": "major", "stream": "major"}.get(entry.kind)
-        super().__init__(classes=classes)
+        super().__init__(classes=classes or "tool-row")
         self.entry = entry
         self._head_width = 0
 
@@ -145,15 +159,16 @@ class EventRow(Vertical):
         entry = self.entry
         output = self.query_one(".event-output", Static)
         output.display = entry.expanded and bool(entry.output)
+        self.set_class(output.display and entry.kind in ("tool", "diff"), "expanded-tool")
         if output.display:
             if entry.kind == "stream":
                 output.update(Text(entry.output, style=self.app.ink("text")))
             else:
-                output.update(self.app.output_text(entry, preview=True))
+                output.update(self.app.output_text(entry, preview=True, width=max(1, self.size.width - 4)))
 
     def on_resize(self, event: events.Resize) -> None:
         if self.is_mounted and event.size.width != self._head_width:
-            self._paint_head()
+            self.refresh_entry()
 
     def _paint_head(self) -> None:
         app = self.app
@@ -171,10 +186,19 @@ class EventRow(Vertical):
         else:
             label, role = STATES[entry.status]
             marker = "▾" if entry.expanded else "▸"
-            head.append(f"{marker} {label}   ", app.ink(role))
-            head.append(entry.label, app.ink("text"))
+            if entry.status == "done":
+                role = {"diff": "tool-edit", "tool": "tool-read"}.get(entry.kind, role)
+                if entry.label.startswith("shell "):
+                    role = "tool-exec"
+                head.append(f"{marker} ", app.ink("muted"))
+                verb, _, target = entry.label.partition("  ")
+                head.append(verb, app.ink(role, bold=True))
+                head.append(f"  {target}", app.ink("text"))
+            else:
+                head.append(f"{marker} {label}   ", app.ink(role))
+                head.append(entry.label, app.ink("text"))
             # The status and target have priority over timing in narrow panes.
-            budget = max(1, self._head_width - 2)
+            budget = max(1, self._head_width - 3)
             if entry.meta and (not self._head_width or Text(entry.meta).cell_len + head.cell_len + 3 <= budget):
                 head.append("   " + entry.meta, app.ink("muted"))
             if self._head_width:
@@ -258,10 +282,119 @@ class WorkspaceRail(VerticalScroll, can_focus=True):
     BINDINGS = [
         Binding("left", "resize(4)", show=False),
         Binding("right", "resize(-4)", show=False),
+        Binding("shift+left", "switch(-1)", show=False),
+        Binding("shift+right", "switch(1)", show=False),
     ]
 
     def action_resize(self, amount: int) -> None:
         self.app.resize_rail(amount)
+
+    def action_switch(self, delta: int) -> None:
+        self.app.step_panel(delta)
+
+    def on_focus(self) -> None:
+        self.app.paint_panel_focus()
+
+    def on_blur(self) -> None:
+        self.app.paint_panel_focus()
+
+
+class PanelBar(Static):
+    """Textual view of the active-title and icon layout from PanelBar.tsx."""
+
+    def on_resize(self, event: events.Resize) -> None:
+        self.paint_tabs()
+
+    def paint_tabs(self) -> None:
+        width = self.size.width
+        if width < 8:
+            return
+        app = self.app
+        active = app.panel_index
+        role = "accent" if app.query_one(WorkspaceRail).has_focus else "muted"
+        text = Text("◀", style=app.ink(role), no_wrap=True, overflow="crop")
+        for slot in dsh_chrome.panel_slots(PANEL_TITLES, active, width):
+            text.append(" " * max(0, slot.left - text.cell_len))
+            selected = slot.index == active
+            label = Text(PANEL_TITLES[active] if selected else PANEL_ICONS[slot.index],
+                         style=app.ink("accent" if selected else role, bold=selected))
+            label.truncate(slot.width, overflow="ellipsis")
+            label.align("center", slot.width)
+            text.append_text(label)
+        text.truncate(width - 1, overflow="crop", pad=True)
+        text.append("▶", app.ink(role))
+        self.update(text)
+
+    def on_click(self, event: events.Click) -> None:
+        width = self.size.width
+        column = event.screen_x - self.content_region.x
+        self.app.query_one(WorkspaceRail).focus()
+        if column in (0, width - 1):
+            self.app.step_panel(-1 if column == 0 else 1)
+            return
+        for slot in dsh_chrome.panel_slots(PANEL_TITLES, self.app.panel_index, width):
+            if slot.left <= column < slot.left + slot.width:
+                self.app.select_panel(slot.index)
+                break
+
+
+class SplitSeam(Static):
+    """One-cell divider with the junctions and drag origin from SidePanelLayout."""
+
+    def __init__(self):
+        super().__init__(id="seam", markup=False)
+        self._drag: tuple[int, int] | None = None
+
+    def on_resize(self, event: events.Resize) -> None:
+        junctions = {1, max(1, event.size.height - 2)}
+        self.update("\n".join("├" if row in junctions else "│" for row in range(event.size.height)))
+
+    def on_mouse_down(self, event: events.MouseDown) -> None:
+        if event.button == 1:
+            self._drag = (event.screen_x, self.app.query_one("#panel").size.width)
+            self.capture_mouse()
+
+    def on_mouse_move(self, event: events.MouseMove) -> None:
+        if self._drag:
+            origin, width = self._drag
+            self.app.set_rail_width(width + origin - event.screen_x)
+
+    def on_mouse_up(self, event: events.MouseUp) -> None:
+        if self._drag:
+            self.on_mouse_move(event)
+            self._drag = None
+            self.release_mouse()
+
+
+class PromptFrame(Vertical):
+    def on_resize(self, event: events.Resize) -> None:
+        self.paint_edges()
+
+    def paint_edges(self) -> None:
+        width = self.size.width
+        label = Text("F8 待授权", self.app.ink("canvas", background="warning")) if self.app.permission_row else None
+        self.query_one("#prompt-top", Static).update(dsh_chrome.prompt_edge(width, upper=True, label=label))
+        self.query_one("#prompt-bottom", Static).update(dsh_chrome.prompt_edge(width, upper=False))
+
+
+class ContextStrip(Static):
+    def on_resize(self, event: events.Resize) -> None:
+        width = self.size.width
+        weights = tuple(tokens for _, _, tokens in CONTEXT_PARTS)
+        used, unclassified, free = dsh_chrome.context_bar_columns(weights, CONTEXT_USED, CONTEXT_WINDOW, width)
+        text = Text(no_wrap=True, overflow="crop")
+        for (_, role, _), count in zip(CONTEXT_PARTS, used):
+            text.append(" " * count, self.app.ink("text", background=role))
+        text.append(" " * unclassified, self.app.ink("text", background="bar-assistant"))
+        readout = Text(f"21k/64k  {CONTEXT_USED / CONTEXT_WINDOW:.1%}")
+        if readout.cell_len + 1 > free:
+            readout = Text(f"{CONTEXT_USED / CONTEXT_WINDOW:.0%}")
+        if readout.cell_len + 1 <= free:
+            free_text = " " * (free - readout.cell_len - 1) + readout.plain + " "
+        else:
+            free_text = " " * free
+        text.append(free_text, self.app.ink("secondary", background="bar-free"))
+        self.update(text)
 
 
 class Composer(TextArea):
@@ -375,6 +508,7 @@ class ExecutionLogPrototype(App[None]):
         self.rail_open = True
         self.narrow_rail_open = False
         self.rail_columns = 35
+        self.panel_index = 0
         self.timer: Timer | None = None
         self.run_row: EventRow | None = None
         self.stream_row: EventRow | None = None
@@ -406,12 +540,20 @@ class ExecutionLogPrototype(App[None]):
                         yield EventRow(replace(entry))
                 yield Static(id="notice", markup=False)
                 yield Static(id="suggestions", markup=False)
-                with Horizontal(id="composer"):
-                    yield Static("›", id="composer-marker")
-                    yield Composer(id="draft", placeholder="发送消息   / 命令   @ 文件")
-            with WorkspaceRail(id="rail", can_focus=True):
-                yield Static(id="rail-heading", markup=False)
-                yield Static(id="rail-content", markup=False)
+                with PromptFrame(id="composer"):
+                    yield Static(id="prompt-top", classes="prompt-edge", markup=False)
+                    with Horizontal(id="prompt-row"):
+                        yield Static("❯", id="composer-marker")
+                        yield Composer(id="draft", placeholder="发送消息   / 命令   @ 文件")
+                    yield Static(id="prompt-bottom", classes="prompt-edge", markup=False)
+                yield ContextStrip(id="context-strip", markup=False)
+            yield SplitSeam()
+            with Vertical(id="panel"):
+                yield PanelBar(id="panel-tabs", markup=False)
+                yield Static("", id="rail-rule")
+                with WorkspaceRail(id="rail", can_focus=True):
+                    yield Static(id="rail-content", markup=False)
+                yield Static("Shift+←/→ 标签   Ctrl+B", id="panel-hint")
         with Horizontal(id="bottom"):
             yield Static(id="bottom-status", markup=False)
             yield Button("F10 退出", id="exit-button", action="app.quit", compact=True, flat=True)
@@ -442,11 +584,14 @@ class ExecutionLogPrototype(App[None]):
 
     def _layout(self, columns: int) -> None:
         rail = self.query_one(WorkspaceRail)
+        panel = self.query_one("#panel")
         rail_had_focus = self.focused is rail
         wide = layout.can_split(columns)
-        rail.display = self.rail_open if wide else self.narrow_rail_open
-        rail.set_class(not wide, "compact")
-        rail.styles.width = min(self.rail_columns + 1, columns - layout.CHAT_MIN_COLUMNS) if wide else "100%"
+        panel.display = rail.display = self.rail_open if wide else self.narrow_rail_open
+        self.query_one(SplitSeam).display = wide and self.rail_open
+        panel.styles.width = max(
+            layout.PANEL_MIN_COLUMNS, min(self.rail_columns, columns - layout.CHAT_MIN_COLUMNS - 1),
+        ) if wide else "100%"
         conversation = self.query_one("#conversation")
         conversation.display = wide or not self.narrow_rail_open
         if not conversation.display and self.focused is not rail:
@@ -498,10 +643,27 @@ class ExecutionLogPrototype(App[None]):
         if self.unread:
             title.append(f"   {self.unread} 条新事件 · End 跟随", self.ink("focus"))
         self.query_one("#timeline-heading", Static).update(title)
-        self.query_one("#rail-heading", Static).update(Text("工作区", style=self.ink("accent", bold=True)))
+        self.query_one(PromptFrame).paint_edges()
         self._paint_rail()
 
     def _paint_rail(self) -> None:
+        if self.panel_index == 1:
+            text = Text("变更文件  1\n\n", style=self.ink("muted"))
+            text.append("  src/retry.py  ", self.ink("text", bold=True))
+            text.append("+2 ", self.ink("success"))
+            text.append("−1\n", self.ink("error"))
+            text.append("  选中日志中的 diff 按 Enter 查看", self.ink("muted"))
+        elif self.panel_index == 2:
+            text = Text("Context   21k / 64k\n\n", style=self.ink("accent", bold=True))
+            for label, role, tokens in CONTEXT_PARTS:
+                text.append("  ■ ", self.ink(role))
+                text.append(f"{label}   {tokens:,}\n", self.ink("secondary"))
+            text.append("\n  8.2k 输入 · 1.6k 输出", self.ink("muted"))
+        else:
+            text = self._rail_overview()
+        self.query_one("#rail-content", Static).update(text)
+
+    def _rail_overview(self) -> Text:
         text = Text("任务", style=self.ink("muted"))
         active = self.state in ("planning", "running", "streaming", "approval", "cancelling")
         if self.state == "idle":
@@ -526,17 +688,19 @@ class ExecutionLogPrototype(App[None]):
         text.append("+2 ", self.ink("success"))
         text.append("−1", self.ink("error"))
         text.append("\n\nContext", self.ink("muted"))
-        text.append("  21k / 64k  ·  33%\n  ", self.ink("secondary"))
-        text.append("━━━━", self.ink("accent"))
-        text.append("━━━━━━━━", self.ink("rule"))
-        text.append("\n\nToken", self.ink("muted"))
+        text.append("  21k / 64k  ·  33%", self.ink("secondary"))
+        text.append("\nToken", self.ink("muted"))
         text.append("    8.2k 入  ·  1.6k 出", self.ink("secondary"))
-        self.query_one("#rail-content", Static).update(text)
+        return text
 
-    def output_text(self, entry: Entry, *, preview: bool = False) -> Text:
+    def output_text(self, entry: Entry, *, preview: bool = False, width: int = 0) -> Text:
         lines = view.sanitize_terminal_text(entry.output).splitlines()
+        if entry.kind == "diff" and preview and width >= 62:
+            hunks = dsh_chrome.patch_hunks(lines)
+            if hunks:
+                return self._side_by_side_diff(hunks, width)
         text = Text(overflow="fold")
-        if preview and len(lines) > 5:
+        if preview and entry.kind != "diff" and len(lines) > 5:
             text.append(f"… 省略 {len(lines) - 3} 行 · Enter 查看完整输出\n", self.ink("muted"))
             lines = lines[-3:]
         for index, line in enumerate(lines):
@@ -549,6 +713,40 @@ class ExecutionLogPrototype(App[None]):
                 role = "muted" if line.startswith("@@") else "code"
                 text.append(line, self.ink(role))
         return text
+
+    def _side_by_side_diff(self, hunks: list[tuple[str, list[dsh_chrome.PatchLine]]], width: int) -> Text:
+        left = (width - 1) // 2
+        right = width - left - 1
+        text = Text(no_wrap=True, overflow="crop")
+        text.append("原内容", self.ink("muted"))
+        text.append(" " * (left - 6))
+        text.append("│ 修改后", self.ink("muted"))
+        for _, lines in hunks:
+            for old, new in dsh_chrome.align_patch(lines):
+                old_rows = self._patch_cell(old, old.old_number if old else None, left)
+                new_rows = self._patch_cell(new, new.new_number if new else None, right)
+                for old_row, new_row in zip_longest(old_rows, new_rows):
+                    text.append("\n")
+                    text.append_text(old_row if old_row is not None else Text(" " * left))
+                    text.append("│", self.ink("rule"))
+                    if new_row is not None:
+                        text.append_text(new_row)
+        return text
+
+    def _patch_cell(self, entry: dsh_chrome.PatchLine | None, number: int | None, width: int) -> list[Text]:
+        if entry is None:
+            return []
+        background = {"+": "add-bg", "-": "del-bg"}.get(entry.marker)
+        role = {"+": "success", "-": "error"}.get(entry.marker, "muted")
+        gutter = f"{number:>3} {entry.marker} " if number is not None else f"    {entry.marker} "
+        cells = []
+        source = Text(entry.text, style=self.ink("code"))
+        for index, line in enumerate(source.wrap(self.console, width - len(gutter), overflow="fold")):
+            cell = Text(gutter if index == 0 else " " * len(gutter), self.ink(role, background=background))
+            cell.append_text(line)
+            cell.pad_right(max(0, width - cell.cell_len))
+            cells.append(cell)
+        return cells
 
     def _following(self) -> bool:
         return self.timeline.scroll_y >= self.timeline.max_scroll_y - 1
@@ -590,9 +788,25 @@ class ExecutionLogPrototype(App[None]):
         self.call_after_refresh(self._size_composer)
 
     def resize_rail(self, amount: int) -> None:
+        self.set_rail_width(self.query_one("#panel").size.width + amount)
+
+    def set_rail_width(self, width: int) -> None:
         if layout.can_split(self.size.width):
-            self.rail_columns = max(28, min(44, self.rail_columns + amount))
+            self.rail_columns = max(layout.PANEL_MIN_COLUMNS, min(48, width))
             self._layout(self.size.width)
+
+    def select_panel(self, index: int) -> None:
+        self.panel_index = index
+        self.query_one(WorkspaceRail).scroll_home(animate=False)
+        self.query_one(PanelBar).paint_tabs()
+        self._paint_rail()
+
+    def step_panel(self, delta: int) -> None:
+        self.select_panel((self.panel_index + delta) % len(PANEL_TITLES))
+
+    def paint_panel_focus(self) -> None:
+        self.query_one(SplitSeam).set_class(self.query_one(WorkspaceRail).has_focus, "panel-focus")
+        self.query_one(PanelBar).paint_tabs()
 
     def action_help(self) -> None:
         if not isinstance(self.screen, ModalScreen):

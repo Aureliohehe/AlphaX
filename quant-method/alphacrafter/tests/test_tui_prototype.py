@@ -9,10 +9,36 @@ from alphax.tui import textual_available
 if not textual_available():
     raise unittest.SkipTest("Textual optional dependency is not installed")
 
-from alphax.tui.prototype import ApprovalDialog, DetailDialog, ExecutionLogPrototype, WorkspaceRail
+from alphax.tui.prototype import ApprovalDialog, DetailDialog, EventRow, ExecutionLogPrototype, WorkspaceRail
 
 
 class ExecutionLogPrototypeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_ported_split_chrome_resizes_and_keeps_draft(self):
+        with TemporaryDirectory() as workspace:
+            app = ExecutionLogPrototype(Path(workspace))
+            async with app.run_test(size=(122, 33)) as pilot:
+                diff = next(row for row in app.query(EventRow) if row.entry.kind == "diff")
+                self.assertIn("│ 修改后", str(diff.query_one(".event-output").content))
+                bar = app.query_one("#context-strip")
+                self.assertEqual(bar.content.cell_len, bar.size.width)
+
+                app.draft.load_text("保持原有草稿")
+                seam = app.query_one("#seam")
+                x, y = seam.region.offset
+                before = app.query_one("#panel").size.width
+                await pilot.mouse_down(seam)
+                await pilot.mouse_up(offset=(x - 4, y))
+                self.assertEqual(app.query_one("#panel").size.width, before + 4)
+                app.query_one(WorkspaceRail).focus()
+                await pilot.press("shift+right")
+                self.assertIn("变更文件", str(app.query_one("#rail-content").content))
+                await pilot.press("ctrl+b")
+                self.assertFalse(seam.display)
+                self.assertEqual(app.draft.text, "保持原有草稿")
+
+                await pilot.resize_terminal(60, 22)
+                self.assertIn("@@ -16,3 +16,4 @@", str(diff.query_one(".event-output").content))
+
     async def test_exit_button_can_be_clicked_from_narrow_workspace(self):
         with TemporaryDirectory() as workspace:
             app = ExecutionLogPrototype(Path(workspace))
@@ -58,7 +84,7 @@ class ExecutionLogPrototypeTests(unittest.IsolatedAsyncioTestCase):
         with TemporaryDirectory() as workspace:
             app = ExecutionLogPrototype(Path(workspace), ansi=True)
             app.files = ("研究/示例.py",)
-            async with app.run_test(size=(112, 30)) as pilot:
+            async with app.run_test(size=(122, 33)) as pilot:
                 await pilot.press("f6", "up", "enter")
                 self.assertIsInstance(app.screen, DetailDialog)
                 self.assertIn("case_01", str(app.screen.query_one("#detail-body").children[0].content))
