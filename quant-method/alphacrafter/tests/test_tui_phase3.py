@@ -8,6 +8,11 @@ import tempfile
 import time
 import unittest
 
+from alphax.tui import textual_available
+
+if not textual_available():
+    raise unittest.SkipTest("Textual optional dependency is not installed; run make test-tui")
+
 import numpy as np
 import pandas as pd
 from textual.widgets import Input, Static, TextArea
