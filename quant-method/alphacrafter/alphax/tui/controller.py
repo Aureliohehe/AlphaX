@@ -8,6 +8,7 @@ import queue
 import threading
 from uuid import uuid4
 
+from alphax.checkpoint import RunLockBusy, lock_run
 from alphax.research_agent import AgentEvent
 from alphax.research_branches import MAIN_BRANCH
 from alphax.research_session import ResearchSessions
@@ -57,6 +58,7 @@ class TuiController:
         self.active_prompt: str | None = None
         self.active_evaluation_id: str | None = None
         self.last_error: str | None = None
+        self.external_busy = False
         self._closed = False
         self._queue: queue.Queue[ControllerEvent] = queue.Queue()
         self._lock = threading.Lock()
@@ -123,9 +125,36 @@ class TuiController:
         show = self.sessions.show(session_id, branch_id=selected_branch)
         self.current_session_id = session_id
         self.current_branch_id = show["branch"]["id"]
-        self.show = show
         self.last_error = None
+        show = self._inspect_show(show)
+        self.show = show
         return show
+
+    _EXTERNAL_PREFIX = "会话被其他进程占用，无法恢复或写入："
+
+    def _inspect_show(self, show: dict) -> dict:
+        self.external_busy = False
+        if self.running:
+            return show
+        if not any(turn.get("status") == "running" for turn in show.get("turns", [])):
+            if self.last_error and self.last_error.startswith(self._EXTERNAL_PREFIX):
+                self.last_error = None
+            return show
+        directory = Path(self.sessions.root) / "sessions" / show["id"]
+        try:
+            with lock_run(directory):
+                pass
+        except RunLockBusy as error:
+            self.external_busy = True
+            self.last_error = self._EXTERNAL_PREFIX + str(error)
+            return show
+        try:
+            refreshed = self.sessions.show(show["id"], branch_id=show["branch"]["id"])
+        except Exception:  # noqa: BLE001 - keep the last good snapshot readable
+            return show
+        if self.last_error and self.last_error.startswith(self._EXTERNAL_PREFIX):
+            self.last_error = None
+        return refreshed
 
     def refresh(self) -> dict | None:
         if self.current_session_id is None:
@@ -134,6 +163,7 @@ class TuiController:
             self.current_session_id,
             branch_id=self.current_branch_id or MAIN_BRANCH,
         )
+        show = self._inspect_show(show)
         self.show = show
         self.current_branch_id = show["branch"]["id"]
         return show

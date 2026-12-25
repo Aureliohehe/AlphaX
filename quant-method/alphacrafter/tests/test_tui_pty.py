@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import fcntl
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 import os
 from pathlib import Path
 import pty
@@ -13,6 +15,7 @@ import subprocess
 import sys
 import tempfile
 import termios
+from threading import Thread
 import time
 import unittest
 
@@ -51,16 +54,16 @@ class TuiPtyTests(unittest.TestCase):
             "XDG_CONFIG_HOME": str(self.root / "config"),
         }
 
-    def spawn(self, *arguments):
+    def spawn(self, *arguments, env=None, columns=80, rows=24):
         master, slave = pty.openpty()
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, columns, 0, 0))
         process = subprocess.Popen(
             [sys.executable, str(SCRIPT), "--store", str(self.store), *arguments],
             stdin=slave,
             stdout=slave,
             stderr=slave,
             cwd=self.root,
-            env=self.env,
+            env=env or self.env,
             close_fds=True,
         )
         os.close(slave)
@@ -102,7 +105,7 @@ class TuiPtyTests(unittest.TestCase):
                 data += chunk
         return data
 
-    def create_fixture_session(self):
+    def create_fixture_session(self, base_url=""):
         dates = pd.bdate_range("2022-01-03", periods=30)
         rng = np.random.default_rng(98)
         rows = []
@@ -123,7 +126,7 @@ class TuiPtyTests(unittest.TestCase):
             "train_end": dates[18].date().isoformat(),
         }
         sessions = ResearchSessions(self.store)
-        return sessions.create(prepare_scope(config, self.root), {"name": "fake-model", "base_url": ""})
+        return sessions.create(prepare_scope(config, self.root), {"name": "fake-model", "base_url": base_url})
 
     def test_empty_home_quit_restores_alternate_screen_and_cursor(self):
         process, master = self.spawn("tui")
@@ -161,6 +164,105 @@ class TuiPtyTests(unittest.TestCase):
         self.assertIn(ALT_LEAVE, output)
         self.assertIn(CURSOR_SHOW, output)
         self.assertEqual(ResearchSessions(self.store).show(session_id)["id"], session_id)
+
+    def test_tmux_ssh_narrow_terminal_browses_and_quits(self):
+        session_id = self.create_fixture_session()
+        env = self.env | {
+            "TERM": "screen-256color",
+            "TMUX": "/tmp/tmux-1000/default,123,0",
+            "SSH_CONNECTION": "192.0.2.1 50000 192.0.2.2 22",
+        }
+        process, master = self.spawn("tui", "--session", session_id, env=env, columns=40, rows=12)
+        try:
+            output = self.read_until(process, master, b"synthetic-pty")
+            os.write(master, b"\x03")
+            time.sleep(0.4)
+            output += self.drain(process, master, timeout=0.5)
+            os.write(master, b"\x03")
+            process.wait(timeout=10)
+            output += self.drain(process, master)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=5)
+        self.assertEqual(process.returncode, 0)
+        self.assertIn(ALT_LEAVE, output)
+        self.assertIn(CURSOR_SHOW, output)
+
+    def test_running_turn_cancel_restores_terminal_and_does_not_leak_key(self):
+        class SlowProvider(BaseHTTPRequestHandler):
+            def do_POST(self):
+                length = int(self.headers.get("Content-Length", "0"))
+                self.rfile.read(length)
+                self.send_response(200)
+                self.send_header("Content-Type", "text/event-stream")
+                self.end_headers()
+                payload = {"choices": [{"finish_reason": None, "delta": {"content": "slow token"}}]}
+                try:
+                    self.wfile.write(b"data: " + json.dumps(payload).encode() + b"\n\n")
+                    self.wfile.flush()
+                    for _ in range(100):
+                        time.sleep(0.1)
+                        self.wfile.write(b": keepalive\n\n")
+                        self.wfile.flush()
+                    self.wfile.write(b"data: [DONE]\n\n")
+                    self.wfile.flush()
+                except OSError:
+                    pass
+
+            def log_message(self, *_args):
+                pass
+
+        with ThreadingHTTPServer(("127.0.0.1", 0), SlowProvider) as server:
+            server.daemon_threads = True
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                base_url = f"http://127.0.0.1:{server.server_port}"
+                session_id = self.create_fixture_session(base_url=base_url)
+                env = self.env | {"ALPHAX_LLM_API_KEY": "local-secret-key"}
+                process, master = self.spawn("tui", "--session", session_id, env=env)
+                try:
+                    output = self.read_until(process, master, b"synthetic-pty")
+                    os.write(master, b"go\r")
+                    output += self.read_until(process, master, b"slow token", timeout=15)
+                    self.assertNotIn(b"local-secret-key", output)
+                    os.write(master, b"\x1b")
+                    self.assertTrue(self._wait_for(process, master, b"cancelled", timeout=10))
+                    time.sleep(0.3)
+                    os.write(master, b"\x03")
+                    time.sleep(0.4)
+                    os.write(master, b"\x03")
+                    process.wait(timeout=10)
+                    output += self.drain(process, master)
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+                        process.wait(timeout=5)
+                self.assertEqual(process.returncode, 0)
+                self.assertIn(ALT_LEAVE, output)
+                self.assertIn(CURSOR_SHOW, output)
+            finally:
+                server.shutdown()
+                thread.join(timeout=5)
+
+    def _wait_for(self, process, master, needle: bytes, timeout: float = 10.0) -> bool:
+        data = b""
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            ready, _, _ = select.select([master], [], [], 0.05)
+            if ready:
+                try:
+                    chunk = os.read(master, 65536)
+                except OSError:
+                    break
+                if chunk:
+                    data += chunk
+                    if needle in data:
+                        return True
+            elif process.poll() is not None:
+                break
+        return needle in data
 
     def test_sigterm_restores_terminal_state(self):
         process, master = self.spawn("tui")
