@@ -91,13 +91,21 @@ export async function runCli(argv: string[] = process.argv.slice(2), options: Cl
   const theme = resolveTheme(preference, { env, background });
   const renderFn = options.renderFn ?? ((node, renderOptions) => render(node, renderOptions));
   const store = resolve(cwd, args.store);
+  const renderOptions: Record<string, unknown> = {
+    exitOnCtrlC: false,
+    patchConsole: false,
+    alternateScreen: true,
+  };
+  if (options.stdout) {
+    renderOptions.stdout = options.stdout;
+  }
 
   if (args.prototype) {
     let instance: RenderInstanceLike | undefined;
     try {
       instance = renderFn(
-        React.createElement(PrototypeScreen, { columns: options.stdout?.columns ?? 100, theme }),
-        { exitOnCtrlC: false, patchConsole: false, alternateScreen: true, stdout: options.stdout },
+        React.createElement(PrototypeScreen, { columns: options.stdout?.columns ?? process.stdout.columns ?? 100, theme }),
+        renderOptions,
       );
       await instance.waitUntilExit();
       return 0;
@@ -138,12 +146,7 @@ export async function runCli(argv: string[] = process.argv.slice(2), options: Cl
         uiTheme: theme,
         env,
       }),
-      {
-        exitOnCtrlC: false,
-        patchConsole: false,
-        alternateScreen: true,
-        stdout: options.stdout,
-      },
+      renderOptions,
     );
     await instance.waitUntilExit();
     return 0;

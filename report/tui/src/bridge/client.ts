@@ -110,6 +110,9 @@ export class NodeBridgeClient {
     if (this.env.ALPHAX_PYTHON) {
       return this.env.ALPHAX_PYTHON;
     }
+    if (this.env.PYTHON) {
+      return this.env.PYTHON;
+    }
     if (this.env.VIRTUAL_ENV) {
       const candidate = join(this.env.VIRTUAL_ENV, 'bin', 'python');
       if (existsSync(candidate)) {

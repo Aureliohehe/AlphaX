@@ -265,16 +265,14 @@ python run_research_session.py --store ./research-local send "$SESSION_ID" --bra
 
 ### 研究会话终端界面（TUI，可选）
 
-核心环境不安装 Textual。要使用交互式终端界面，从仓库根目录在独立 Python 3.13 环境安装 `tui` 可选依赖及其锁文件：
+TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：
 
 ```bash
 python -m pip install --require-hashes -r requirements/core.lock
-python -m pip install --require-hashes -r requirements/tui.lock
-python -m pip install --no-deps --no-build-isolation -e '.[tui]'
-python -m pip check
+python -m pip install --no-deps --no-build-isolation -e .
+npm --prefix report/tui ci
+npm --prefix report/tui run build
 ```
-
-也可在已有核心虚拟环境中执行 `python -m pip install -e '.[tui]'` 安装声明的依赖版本。TUI 直接使用同一个 `--store` 的 SQLite 会话、分支、评估和实验产物，与 CLI/Web 交替打开不需要同步或迁移；不经过 Web 服务，也不改变本机存储权限、端点校验或模型凭据规则。浏览、筛选和检查已有会话无需模型密钥，发送消息时才按当前会话配置要求模型密钥和有效端点。
 
 从仓库根目录启动：
 
@@ -284,16 +282,16 @@ python -m pip check
 ALPHAX_TUI_STORE=/path/to/store ./tui
 ```
 
-启动器默认使用仓库内的 `research-local`。也可以继续通过 `run_research_session.py --store <目录> tui` 启动。`--session` 直接打开指定会话，`--branch` 配合 `--session` 指定分支，`--theme` 优先于环境变量和持久化偏好。缺少 `textual` 时命令在打开存储前退出并给出 `python -m pip install -e '.[tui]'` 安装提示。
+也可以通过 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui [--session ID] [--branch ID] [--theme NAME]` 启动兼容入口；它把参数转发到同一 TypeScript CLI。缺少 Node 或构建产物时在打开存储前给出安装/构建提示并退出。
 
-**执行日志原型**可用 `./tui --prototype` 启动。`/run` 演示工具执行和流式回复，`/permission` 演示写入审批，`/fail` 演示失败。`F6` 切换焦点，`Ctrl+B` 切换工作区侧栏，`F1` 打开帮助。宽屏可拖动分隔线，侧栏聚焦时用 `Shift+←/→` 切换标签。`--theme ansi` 可强制使用 ANSI 16 色。任务、指标和操作结果均为演示数据，目录、Git 分支和 `@file` 候选来自当前工作区。
+TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临时流式草稿；Python 侧 `alphax/tui_bridge.py` 通过 stdio JSON Lines 协议提供会话、分支、流式 `send`/取消、配对评估与恢复，继续作为 SQLite、模型调用、评估、锁、权限、端点和凭据规则的真源。与 CLI/Web 交替打开同一 `--store` 不需要同步或迁移；浏览已有会话无需模型密钥，发送消息时才按现有规则要求模型密钥和有效端点。
 
 **功能**
 
 - 会话首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选，`n` 新建会话（复用 `prepare_scope` 校验）。
 - 会话页显示轮次转录、工具卡、上下文压缩记录和流式回复，可继续发送、取消运行、切换/创建分支以及启动/重试配对评估。
 - 宽屏（至少 93 列）自动分栏显示评估侧栏；窄屏用全屏浮层。40 列下保留关键内容，低于 32 列显示“终端窗口过小”占位。
-- 长会话只渲染尾部窗口，`Ctrl+E` 加载更早轮次；工具卡默认折叠，`Ctrl+O` 展开参数与输出。流式事件按批次合并刷新，长文本限制显示尾部。
+- 长会话只渲染尾部窗口，`Ctrl+E` 加载更早轮次；工具卡默认折叠，`Ctrl+O` 展开参数与输出。
 - 外部 CLI/Web 占用会话锁或存在未完成轮次时给出可操作提示；`Ctrl+R` 重新读取并恢复 `interrupted` 状态。退出会取消活动请求、有限等待后台 worker 并恢复终端。
 
 **按键与命令**
@@ -308,7 +306,7 @@ ALPHAX_TUI_STORE=/path/to/store ./tui
 | 运行中 | `Esc` / `Ctrl+C` | 请求取消当前轮次，界面不退出 |
 | 空闲 | `Ctrl+C` | 清空草稿；空输入连续两次确认退出 |
 | 空闲 | `Ctrl+D` | 空输入连续两次确认退出 |
-| 会话页 | `Tab` | 打开分支选择器（`↑`/`↓` 选择、`Enter` 切换，聚焦表单后 `Enter` 创建） |
+| 会话页 | `Tab` | 打开分支选择器（`↑`/`↓` 选择、`Enter` 切换、`c` 从完成轮次创建命名分支） |
 | 会话页 | `Ctrl+B` | 宽屏切换评估侧栏；窄屏打开/关闭评估浮层 |
 | 会话页 | `/evals` 或评估面板 | `↑`/`↓` 选择，`Enter` 启动/重试或查看详情 |
 | 会话页 | `Ctrl+E` / `Ctrl+O` / `Ctrl+R` | 加载更早轮次 / 展开工具详情 / 重新读取并恢复会话 |
@@ -316,9 +314,11 @@ ALPHAX_TUI_STORE=/path/to/store ./tui
 
 **主题与偏好**
 
-缺省主题为 `alpha-night`，可选 `alpha-day`、`ansi`（16 色回退）或 `auto`（通过 OSC 11 探测背景，短超时或失败回落夜间）。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme` 和 `ALPHAX_TUI_THEME` 可覆盖。偏好文件只保存主题、最近位置和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
+缺省主题为 `alpha-night`，可选 `alpha-day`、`ansi`（16 色回退）或 `auto`（通过 OSC 11 探测背景，短超时或失败回落夜间）。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme` 和 `ALPHAX_TUI_THEME` 可覆盖。偏好文件只保存主题和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
 
-TUI 测试入口为 `make test-tui PYTHON=python`，包含无 TTY 控制器/投影测试、Textual 无头交互测试及真实 PTY 冒烟测试；核心环境运行 `make test-alphacrafter` 不要求 Textual。设计计划见 [`docs/alphacrafter/TUI_DESIGN_PLAN.md`](../../docs/alphacrafter/TUI_DESIGN_PLAN.md)，从 dsh-TUI 借鉴内容的 MIT 许可声明见 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](../../docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+**执行日志原型**可用 `./tui --prototype` 启动。`/run` 演示工具执行和流式回复，`/permission` 演示写入审批，`/fail` 演示失败。`F6` 切换焦点，`Ctrl+B` 切换工作区侧栏，`F1` 打开帮助。任务、指标和操作结果均为演示数据。
+
+TUI 测试入口为 `make test-tui PYTHON=python`，运行 `report/tui` 的 Node/Ink 无头测试、启动器测试、原型测试和 Python 桥接测试；核心环境运行 `make test-alphacrafter` 不要求 Node 或 Textual。设计文档见 [`docs/superpowers/specs/2026-12-25-tui-typescript-design.md`](../../docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，从 dsh-TUI 借鉴内容与 React/Ink 的 MIT 许可声明见 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](../../docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ### Miner 长期研究记忆
 

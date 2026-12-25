@@ -113,6 +113,10 @@ export function PrototypeScreen({ columns, theme }: { columns: number; theme: Th
       setHelpOpen(true);
       return;
     }
+    if (value === 'q' && input === '') {
+      app.exit();
+      return;
+    }
     if (key.ctrl && value === 'b') {
       setSidebarOpen((open) => !open);
       return;
