@@ -42,6 +42,13 @@ Screen {
 }
 #top { border-bottom: solid $craft-rule; }
 #bottom { border-top: solid $craft-rule; }
+#bottom-status { width: 1fr; height: 1; }
+#exit-button {
+    width: 10; min-width: 10; height: 1; margin-left: 1; padding: 0;
+    border: none; background: $craft-surface; color: $craft-accent; text-style: bold;
+}
+#exit-button:hover, #exit-button:focus { background: $craft-selection; color: $craft-focus; }
+Screen:ansi #exit-button:focus { text-style: reverse bold; }
 #body { height: 1fr; }
 #conversation { width: 1fr; height: 100%; }
 VerticalScroll {

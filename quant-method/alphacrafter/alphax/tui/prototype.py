@@ -412,7 +412,9 @@ class ExecutionLogPrototype(App[None]):
             with WorkspaceRail(id="rail", can_focus=True):
                 yield Static(id="rail-heading", markup=False)
                 yield Static(id="rail-content", markup=False)
-        yield Static(id="bottom", markup=False)
+        with Horizontal(id="bottom"):
+            yield Static(id="bottom-status", markup=False)
+            yield Button("F10 退出", id="exit-button", action="app.quit", compact=True, flat=True)
 
     def on_mount(self) -> None:
         self.query_one("#notice").display = False
@@ -478,6 +480,8 @@ class ExecutionLogPrototype(App[None]):
             top.append_text(branch)
         self.query_one("#top", Static).update(_paired(top, connected, width))
 
+        # Reserve the button's ten columns and its left margin.
+        width = max(1, width - 11)
         bottom = Text("deepseek-flash   审查" if width >= 47 else "deepseek-flash",
                       style=self.ink("secondary"), no_wrap=True)
         status = Text("F8 审批" if self.permission_row else "写入需确认",
@@ -486,7 +490,7 @@ class ExecutionLogPrototype(App[None]):
             status.append("   F6 焦点   Ctrl+B 工作区   F1 帮助", self.ink("muted"))
         elif width >= 47:
             status.append("   ^B 工作区   F1", self.ink("muted"))
-        self.query_one("#bottom", Static).update(_paired(bottom, status, width))
+        self.query_one("#bottom-status", Static).update(_paired(bottom, status, width))
 
         title = Text("执行日志", style=self.ink("accent", bold=True))
         state, role = STATES[self.state]

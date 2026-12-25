@@ -13,6 +13,17 @@ from alphax.tui.prototype import ApprovalDialog, DetailDialog, ExecutionLogProto
 
 
 class ExecutionLogPrototypeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_exit_button_can_be_clicked_from_narrow_workspace(self):
+        with TemporaryDirectory() as workspace:
+            app = ExecutionLogPrototype(Path(workspace))
+            async with app.run_test(size=(34, 20)) as pilot:
+                await pilot.press("ctrl+b")
+                button = app.query_one("#exit-button")
+                self.assertLessEqual(button.region.right, app.size.width)
+                self.assertEqual(button.region.height, 1)
+                await pilot.click("#exit-button")
+                self.assertFalse(app.is_running)
+
     async def test_permission_details_deny_and_narrow_rail_preserve_draft(self):
         with TemporaryDirectory() as workspace:
             app = ExecutionLogPrototype(Path(workspace))
