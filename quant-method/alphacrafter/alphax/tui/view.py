@@ -323,6 +323,14 @@ def branch_label(branch: dict) -> str:
     return name if identifier in ("", "main") or name == identifier else f"{name}"
 
 
+SLASH_COMMANDS = ("/sessions", "/new", "/branch", "/evals", "/theme", "/help", "/quit")
+
+
+def parse_slash_command(text: str) -> str | None:
+    stripped = text.strip()
+    return stripped if stripped in SLASH_COMMANDS else None
+
+
 def status_line(
     show_data: dict | None,
     *,
