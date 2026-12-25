@@ -286,6 +286,8 @@ ALPHAX_TUI_STORE=/path/to/store ./tui
 
 启动器默认使用仓库内的 `research-local`。也可以继续通过 `run_research_session.py --store <目录> tui` 启动。`--session` 直接打开指定会话，`--branch` 配合 `--session` 指定分支，`--theme` 优先于环境变量和持久化偏好。缺少 `textual` 时命令在打开存储前退出并给出 `python -m pip install -e '.[tui]'` 安装提示。
 
+**执行日志原型**可用 `./tui --prototype` 启动。`/run` 演示工具执行和流式回复，`/permission` 演示写入审批，`/fail` 演示失败。`F6` 切换焦点，`Ctrl+B` 切换工作区侧栏，`F1` 打开帮助。`--theme ansi` 可强制使用 ANSI 16 色。任务、指标和操作结果均为演示数据，目录、Git 分支和 `@file` 候选来自当前工作区。
+
 **功能**
 
 - 会话首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选，`n` 新建会话（复用 `prepare_scope` 校验）。

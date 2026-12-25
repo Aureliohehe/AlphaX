@@ -41,6 +41,7 @@ def main():
     fork.add_argument("--turn-id", type=int, required=True)
     fork.add_argument("--name")
     tui = commands.add_parser("tui", help="Open the interactive research session terminal interface")
+    tui.add_argument("--prototype", action="store_true", help="Open the simulated Agent workspace")
     tui.add_argument("--session", help="Session ID to open after startup")
     tui.add_argument("--branch", help="Branch ID to open after startup")
     tui.add_argument("--theme", help="Theme name: alpha-night, alpha-day, ansi or auto")
