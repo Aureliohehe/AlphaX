@@ -1,0 +1,26 @@
+{
+  "name": "@alphax/tui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "TypeScript terminal UI for AlphaX research sessions",
+  "engines": {
+    "node": "^22.19 || >=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "tsc -p tsconfig.build.json",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "ink": "7.1.1",
+    "react": "19.2.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.10.0",
+    "@types/react": "^19.2.0",
+    "ink-testing-library": "4.0.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3"
+  }
+}
