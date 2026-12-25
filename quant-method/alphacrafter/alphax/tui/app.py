@@ -600,7 +600,7 @@ def run_tui(*, store, session_id=None, branch_id=None, theme_name=None) -> int:
     previous_handler = None
     if threading.current_thread() is threading.main_thread():
         def _terminate(signum, _frame):
-            raise SystemExit(128 + signum)
+            app.exit(return_code=128 + signum)
 
         try:
             previous_handler = signal.signal(signal.SIGTERM, _terminate)
@@ -617,4 +617,6 @@ def run_tui(*, store, session_id=None, branch_id=None, theme_name=None) -> int:
             except (ValueError, OSError):
                 pass
         controller.close(2.0)
+    if app.return_code is not None:
+        return app.return_code
     return result if isinstance(result, int) else 0
