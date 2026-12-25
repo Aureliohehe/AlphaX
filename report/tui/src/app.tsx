@@ -6,6 +6,7 @@ import { HomeScreen } from './screens/HomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
 import { NEW_SESSION_FIELDS, NewSessionScreen } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
+import { PrototypeScreen } from './prototype/PrototypeScreen.js';
 import { canSplit, layoutInfo, truncateDisplay } from './layout.js';
 import { loadPrefs, updatePref } from './prefs.js';
 import { resolveTheme, type Theme } from './theme.js';
@@ -668,10 +669,6 @@ export function AlphaXTuiApp({
   };
 
   useInput((input, key) => {
-    if (prototype) {
-      if (key.escape || input === 'q') app.exit();
-      return;
-    }
     if (overlay) {
       handleOverlayInput(input, key);
       return;
@@ -681,18 +678,12 @@ export function AlphaXTuiApp({
     } else {
       handleSessionInput(input, key);
     }
-  });
+  }, { isActive: !prototype });
 
   const theme = activeTheme;
 
   if (prototype) {
-    return (
-      <Box flexDirection="column" width={columns}>
-        <Header lines={['α AlphaX · 执行日志原型', '演示数据']} theme={theme} />
-        <Text color={theme.colors.ink}>执行工作区原型已迁移到 TypeScript TUI。</Text>
-        <Text color={theme.colors.muted}>按 Esc 或 q 退出。</Text>
-      </Box>
-    );
+    return <PrototypeScreen columns={columns} theme={theme} />;
   }
 
   const width = columnsProp ?? windowSize.columns ?? 80;

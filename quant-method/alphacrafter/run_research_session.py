@@ -5,12 +5,50 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
+import shutil
 import sqlite3
+import subprocess
+import sys
 
 from alphax.research_session import ResearchSessions
 from alphax.research_branches import MAIN_BRANCH
 from research_pair import evaluate_pair, prepare_scope
+
+
+def _run_ts_tui(args) -> int:
+    repo_root = Path(__file__).resolve().parents[2]
+    node = os.environ.get("ALPHAX_NODE") or shutil.which("node")
+    if not node:
+        print("AlphaX TUI requires Node.js ^22.19 || >=24. Install Node.js and retry.", file=sys.stderr)
+        return 2
+    cli = repo_root / "report" / "tui" / "dist" / "cli.js"
+    if not cli.is_file():
+        print(
+            "AlphaX TUI is not built. Run: npm --prefix report/tui ci && npm --prefix report/tui run build",
+            file=sys.stderr,
+        )
+        return 2
+    command = [node, str(cli), "--store", str(args.store)]
+    if args.prototype:
+        command.append("--prototype")
+    if args.session:
+        command.extend(["--session", args.session])
+    if args.branch:
+        command.extend(["--branch", args.branch])
+    if args.theme:
+        command.extend(["--theme", args.theme])
+    env = os.environ.copy()
+    env["ALPHAX_PYTHON"] = sys.executable
+    try:
+        completed = subprocess.run(command, cwd=repo_root, env=env, check=False)
+    except OSError as error:
+        print(f"Unable to start AlphaX TUI: {error}", file=sys.stderr)
+        return 2
+    except KeyboardInterrupt:
+        return 130
+    return completed.returncode
 
 
 def main():
@@ -47,12 +85,7 @@ def main():
     tui.add_argument("--theme", help="Theme name: alpha-night, alpha-day, ansi or auto")
     args = parser.parse_args()
     if args.command == "tui":
-        from alphax.tui.cli import run as run_tui
-
-        try:
-            return run_tui(args)
-        except KeyboardInterrupt:
-            parser.exit(130, "Interrupted\n")
+        return _run_ts_tui(args)
     try:
         sessions = ResearchSessions(args.store)
         if args.command == "list":

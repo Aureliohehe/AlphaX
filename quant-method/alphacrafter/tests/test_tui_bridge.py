@@ -386,5 +386,26 @@ class TuiBridgeStreamingTests(BridgeTestBase):
                              if thread.name.startswith("alphax-tui")))
 
 
+class TuiLauncherShimTests(unittest.TestCase):
+    def test_python_tui_shim_reports_missing_node_without_touching_store(self):
+        script = HERE / "run_research_session.py"
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        empty_bin = root / "bin"
+        empty_bin.mkdir()
+        store = root / "store"
+        env = {name: value for name, value in os.environ.items()
+               if name not in ("ALPHAX_NODE", "DEEPSEEK_API_KEY", "ALPHAX_LLM_API_KEY")}
+        env["PATH"] = str(empty_bin)
+        completed = subprocess.run(
+            [sys.executable, str(script), "--store", str(store), "tui"],
+            capture_output=True, text=True, timeout=20, env=env,
+        )
+        self.assertEqual(completed.returncode, 2, completed.stderr)
+        self.assertIn("Node.js", completed.stderr)
+        self.assertFalse(store.exists())
+
+
 if __name__ == "__main__":
     unittest.main()

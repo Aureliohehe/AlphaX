@@ -8,6 +8,7 @@
     "node": "^22.19 || >=24"
   },
   "scripts": {
+    "pretest": "npm run build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "build": "tsc -p tsconfig.build.json",
     "test": "node --import tsx --test test/*.test.ts test/*.test.tsx"
