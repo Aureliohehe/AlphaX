@@ -59,6 +59,26 @@ jobs:
       - name: Exercise real libraries with synthetic data
         run: make test-${{ matrix.environment }} PYTHON=python
 
+  tui:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements/core.lock
+            requirements/tui.lock
+      - name: Install core and optional TUI dependencies
+        run: |
+          python -m pip install --require-hashes -r requirements/core.lock
+          python -m pip install --require-hashes -r requirements/tui.lock
+          python -m pip install --no-deps --no-build-isolation -e '.[tui]'
+          python -m pip check
+      - name: Run headless TUI tests
+        run: make test-tui PYTHON=python
+
   lint:
     runs-on: ubuntu-latest
     steps:

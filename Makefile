@@ -1,11 +1,14 @@
 PYTHON ?= python3
 
-.PHONY: test test-alphacrafter test-machine-learn test-smoke lint test-llm test-qlib
+.PHONY: test test-alphacrafter test-tui test-machine-learn test-smoke lint test-llm test-qlib
 
 test: test-alphacrafter test-machine-learn
 
 test-alphacrafter:
 	cd quant-method/alphacrafter && $(PYTHON) -m unittest discover -v
+
+test-tui:
+	cd quant-method/alphacrafter && $(PYTHON) -m unittest discover -s tests -p 'test_tui*.py' -v
 
 test-machine-learn:
 	cd quant-method/machine-learn && $(PYTHON) -m unittest discover -v

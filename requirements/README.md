@@ -33,9 +33,22 @@ pip-compile --allow-unsafe --generate-hashes --strip-extras --no-emit-index-url 
 
 | 环境 | 参考平台与 Python | 锁文件 | 验证命令 |
 | --- | --- | --- | --- |
+| TUI | Linux x86_64，3.13 | `tui.lock` | `make test-tui PYTHON=python` |
 | LLM | Linux x86_64，3.13 | `llm.lock` | `make test-llm PYTHON=python` |
 | Qlib 与 XGBoost | Linux x86_64，3.12 | `qlib.lock` | `make test-qlib PYTHON=python` |
 | 静态检查 | Linux x86_64，3.13 | `dev.lock` | `make lint PYTHON=python` |
+
+TUI 是可选交互界面，核心环境不安装 Textual。安装 TUI 依赖后可用以下方式启动：
+
+```bash
+python -m pip install --require-hashes -r requirements/core.lock
+python -m pip install --require-hashes -r requirements/tui.lock
+python -m pip install --no-deps --no-build-isolation -e '.[tui]'
+python -m pip check
+python quant-method/alphacrafter/run_research_session.py --store ./research-local tui
+```
+
+缺少 `textual` 时 `tui` 子命令会打印上述 `pip install -e '.[tui]'` 安装提示并以非零状态退出，不会创建或修改会话存储。
 
 例如，在 Python 3.13 虚拟环境安装 LLM 依赖：
 

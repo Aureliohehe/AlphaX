@@ -1,0 +1,4 @@
+# Direct dependencies mirror project.optional-dependencies.tui in pyproject.toml.
+# Reference optional environment: CPython 3.13 on Linux x86_64.
+-r core.in
+textual==8.2.8
