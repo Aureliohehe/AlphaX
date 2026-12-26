@@ -1,8 +1,13 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import type { TuiController } from './controller.js';
-import { Header } from './components/Chrome.js';
-import { LinesView, line, span } from './components/quant/lines.js';
+import type {
+  ExperimentDetail,
+  ExperimentSummary,
+  ResearchPlan,
+} from './bridge/protocol.js';
+import { Header, Overlay } from './components/Chrome.js';
+import { LinesView, clipStyledLine, line, span } from './components/quant/lines.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { WelcomeScreen } from './screens/WelcomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
@@ -34,8 +39,24 @@ import {
   type SessionFocus,
   type SessionSuggestion,
 } from './session/builders.js';
+import {
+  PLAN_EDIT_FIELDS,
+  buildPlanEditorLines,
+  buildResearchPlanLines,
+  planEditPatch,
+} from './session/experiment-builders.js';
 
-export type OverlayKind = null | 'help' | 'new' | 'theme' | 'branch' | 'evals' | 'eval-detail' | 'history';
+export type OverlayKind =
+  | null
+  | 'help'
+  | 'new'
+  | 'theme'
+  | 'branch'
+  | 'evals'
+  | 'eval-detail'
+  | 'history'
+  | 'plan'
+  | 'plan-edit';
 
 export const THEME_OPTIONS = ['quiet-quant', 'ansi', 'auto'] as const;
 
@@ -68,6 +89,40 @@ function defaultNewValues(): Record<string, string> {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+const PLAN_BUSY_MESSAGE = '正在运行；请先等待或取消当前轮次后再操作研究计划';
+
+function planEditValuesFromPlan(plan: ResearchPlan): Record<string, string> {
+  const protocol = plan.protocol;
+  return {
+    hypothesis: plan.hypothesis ?? '',
+    falsification_criteria: protocol?.falsification_criteria ?? '',
+    validation_start: protocol?.validation?.start ?? '',
+    validation_end: protocol?.validation?.end ?? '',
+    notes: plan.notes ?? protocol?.notes ?? '',
+    primary_metric_horizon: protocol?.primary_metric?.horizon ?? '',
+    primary_metric_metric: protocol?.primary_metric?.metric ?? '',
+    primary_metric_role: protocol?.primary_metric?.role ?? '',
+  };
+}
+
+function latestSessionExperiment(experiments: ExperimentSummary[]): ExperimentSummary | null {
+  if (experiments.length === 0) return null;
+  const timestamp = (item: ExperimentSummary): number => {
+    const parsed = Date.parse(item.updated_at ?? item.created_at ?? '');
+    return Number.isFinite(parsed) ? parsed : Number.NEGATIVE_INFINITY;
+  };
+  let latest = experiments[0]!;
+  let latestTime = timestamp(latest);
+  for (const item of experiments.slice(1)) {
+    const time = timestamp(item);
+    if (time > latestTime) {
+      latest = item;
+      latestTime = time;
+    }
+  }
+  return latest;
 }
 
 function fitOverlayLines<T>(lines: T[], max: number | null): T[] {
@@ -132,11 +187,49 @@ export function AlphaXTuiApp({
   const [newCreating, setNewCreating] = useState(false);
   const [welcomeSelected, setWelcomeSelected] = useState(0);
   const [homeCreating, setHomeCreating] = useState(false);
+  const [experiments, setExperiments] = useState<ExperimentSummary[]>([]);
+  const [planDetail, setPlanDetail] = useState<ExperimentDetail | null>(null);
+  const [planEditField, setPlanEditField] = useState(0);
+  const [planEditValues, setPlanEditValues] = useState<Record<string, string>>({});
+  const [planError, setPlanError] = useState('');
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  const planOpenedKeyRef = useRef<string | null>(null);
+  const planMutatingRef = useRef(false);
 
   const refreshSessions = async () => {
     try {
       setSessions(await controller.listSessions());
     } catch (error) {
+      setMessage(errorMessage(error));
+    }
+  };
+
+  const refreshExperiments = async (
+    sessionId: string | null = controller.currentSessionId,
+  ): Promise<void> => {
+    if (prototype || !sessionId) return;
+    let list: ExperimentSummary[];
+    try {
+      list = await controller.listExperiments(sessionId);
+    } catch {
+      return;
+    }
+    setExperiments(list);
+    const latest = latestSessionExperiment(list);
+    if (!latest || latest.plan_status !== 'awaiting_confirmation') return;
+    const key = `${latest.id}:${latest.active_revision}`;
+    if (planOpenedKeyRef.current === key) return;
+    planOpenedKeyRef.current = key;
+    try {
+      const detail = await controller.getExperiment(latest.id);
+      setPlanDetail(detail);
+      if (detail.active_plan?.state === 'awaiting_confirmation') {
+        setPlanError('');
+        setOverlay('plan');
+      }
+    } catch (error) {
+      planOpenedKeyRef.current = null;
       setMessage(errorMessage(error));
     }
   };
@@ -163,10 +256,25 @@ export function AlphaXTuiApp({
       ) {
         setMessage(null);
       }
+      if (
+        (update.type === 'turn_finished' || update.type === 'evaluation_finished')
+        && !prototype
+        && screenRef.current === 'session'
+        && controller.currentSessionId
+      ) {
+        void refreshExperiments(controller.currentSessionId);
+      }
     });
     const pref = loadPrefs(prefsPath, env);
     setSidebarOpen(pref.sidebar_open);
     void refreshSessions();
+    if (
+      !prototype
+      && screenRef.current === 'session'
+      && controller.currentSessionId
+    ) {
+      void refreshExperiments(controller.currentSessionId);
+    }
     return () => {
       unsubscribe();
       void controller.close();
@@ -240,7 +348,11 @@ export function AlphaXTuiApp({
       setVisibleTurns(tailTurns);
       setFocus('composer');
       setSelectedEval(0);
+      setExperiments([]);
+      setPlanDetail(null);
+      setPlanError('');
       resetScroll();
+      void refreshExperiments(row.sessionId);
     } catch (error) {
       setMessage(errorMessage(error));
     }
@@ -282,7 +394,7 @@ export function AlphaXTuiApp({
     setHomeCreating(true);
     setMessage(null);
     try {
-      await controller.createSession(configFromValues(preset.config), process.cwd(), {
+      const sessionId = await controller.createSession(configFromValues(preset.config), process.cwd(), {
         name: preset.config.model,
         baseUrl: preset.config.base_url,
       });
@@ -294,7 +406,11 @@ export function AlphaXTuiApp({
       setVisibleTurns(tailTurns);
       setFocus('composer');
       setSelectedEval(0);
+      setExperiments([]);
+      setPlanDetail(null);
+      setPlanError('');
       resetScroll();
+      void refreshExperiments(sessionId);
       const text = prompt.trim();
       if (text) {
         setDraftHistory((current) => (current[current.length - 1] === text ? current : [...current, text]));
@@ -322,7 +438,7 @@ export function AlphaXTuiApp({
     setNewCreating(true);
     setNewError('');
     try {
-      await controller.createSession(config, process.cwd(), {
+      const sessionId = await controller.createSession(config, process.cwd(), {
         name: values.model,
         baseUrl: values.base_url,
       });
@@ -333,7 +449,11 @@ export function AlphaXTuiApp({
       setVisibleTurns(tailTurns);
       setFocus('composer');
       setSelectedEval(0);
+      setExperiments([]);
+      setPlanDetail(null);
+      setPlanError('');
       resetScroll();
+      void refreshExperiments(sessionId);
     } catch (error) {
       setNewCreating(false);
       setNewError(errorMessage(error));
@@ -604,7 +724,163 @@ export function AlphaXTuiApp({
     }
   };
 
+  const planMutationBlocked = (): boolean => {
+    if (!controller.running && !controller.evaluationRunning && !controller.externalBusy) {
+      return false;
+    }
+    setPlanError(PLAN_BUSY_MESSAGE);
+    return true;
+  };
+
+  const approveCurrentPlan = async () => {
+    if (planMutatingRef.current || planMutationBlocked()) return;
+    const detail = planDetail;
+    const plan = detail?.active_plan;
+    if (!detail || !plan) {
+      setOverlay(null);
+      return;
+    }
+    planMutatingRef.current = true;
+    setPlanError('');
+    try {
+      const updated = await controller.approvePlan(detail.id, plan.revision);
+      setPlanDetail(updated);
+      if (updated.active_plan) {
+        planOpenedKeyRef.current = `${updated.id}:${updated.active_plan.revision}`;
+      }
+      setOverlay(null);
+      await refreshExperiments();
+    } catch (error) {
+      setPlanError(errorMessage(error));
+    } finally {
+      planMutatingRef.current = false;
+    }
+  };
+
+  const rejectCurrentPlan = async () => {
+    if (planMutatingRef.current || planMutationBlocked()) return;
+    const detail = planDetail;
+    const plan = detail?.active_plan;
+    if (!detail || !plan) {
+      setOverlay(null);
+      return;
+    }
+    planMutatingRef.current = true;
+    setPlanError('');
+    try {
+      const updated = await controller.rejectPlan(detail.id, plan.revision);
+      setPlanDetail(updated);
+      if (updated.active_plan) {
+        planOpenedKeyRef.current = `${updated.id}:${updated.active_plan.revision}`;
+      }
+      setOverlay(null);
+      await refreshExperiments();
+    } catch (error) {
+      setPlanError(errorMessage(error));
+    } finally {
+      planMutatingRef.current = false;
+    }
+  };
+
+  const savePlanEdit = async () => {
+    if (planMutatingRef.current || planMutationBlocked()) return;
+    const detail = planDetail;
+    const plan = detail?.active_plan;
+    if (!detail || !plan) {
+      setOverlay('plan');
+      return;
+    }
+    planMutatingRef.current = true;
+    setPlanError('');
+    try {
+      const updated = await controller.editPlan(
+        detail.id,
+        plan.revision,
+        planEditPatch(planEditValues),
+      );
+      setPlanDetail(updated);
+      if (updated.active_plan) {
+        planOpenedKeyRef.current = `${updated.id}:${updated.active_plan.revision}`;
+      }
+      setOverlay('plan');
+      await refreshExperiments();
+    } catch (error) {
+      setPlanError(errorMessage(error));
+    } finally {
+      planMutatingRef.current = false;
+    }
+  };
+
+  const openPlanEditor = () => {
+    const plan = planDetail?.active_plan;
+    if (!plan) return;
+    setPlanEditValues(planEditValuesFromPlan(plan));
+    setPlanEditField(0);
+    setPlanError('');
+    setOverlay('plan-edit');
+  };
+
+  const handlePlanOverlayInput = (
+    input: string,
+    key: Parameters<Parameters<typeof useInput>[0]>[1],
+  ) => {
+    if (key.escape) {
+      void rejectCurrentPlan();
+      return;
+    }
+    if (key.return) {
+      void approveCurrentPlan();
+      return;
+    }
+    if (!key.ctrl && !key.meta && input === 'e') {
+      openPlanEditor();
+    }
+  };
+
+  const handlePlanEditOverlayInput = (
+    input: string,
+    key: Parameters<Parameters<typeof useInput>[0]>[1],
+  ) => {
+    if (key.escape) {
+      setPlanError('');
+      setOverlay('plan');
+      return;
+    }
+    if (key.tab) {
+      setPlanEditField((index) => (
+        index + (key.shift ? -1 : 1) + PLAN_EDIT_FIELDS.length
+      ) % PLAN_EDIT_FIELDS.length);
+      return;
+    }
+    if (key.return) {
+      void savePlanEdit();
+      return;
+    }
+    const field = PLAN_EDIT_FIELDS[planEditField] ?? PLAN_EDIT_FIELDS[0]!;
+    if (key.backspace) {
+      setPlanEditValues((values) => ({
+        ...values,
+        [field.key]: (values[field.key] ?? '').slice(0, -1),
+      }));
+      return;
+    }
+    if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n' && input !== '\t') {
+      setPlanEditValues((values) => ({
+        ...values,
+        [field.key]: (values[field.key] ?? '') + input,
+      }));
+    }
+  };
+
   const handleOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if (overlay === 'plan') {
+      handlePlanOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'plan-edit') {
+      handlePlanEditOverlayInput(input, key);
+      return;
+    }
     if ((key.ctrl && input === 'c') || input === '\u0003') {
       setOverlay(null);
       return;
@@ -802,6 +1078,9 @@ export function AlphaXTuiApp({
       }
       void controller.refresh().then(() => {
         setMessage(controller.lastError ?? '已刷新会话');
+        if (!prototype && screenRef.current === 'session' && controller.currentSessionId) {
+          void refreshExperiments(controller.currentSessionId);
+        }
       }).catch((error) => setMessage(errorMessage(error)));
       return true;
     }
@@ -1119,6 +1398,45 @@ export function AlphaXTuiApp({
     );
   }
 
+  if (overlay === 'plan' || overlay === 'plan-edit') {
+    const plan = planDetail?.active_plan ?? null;
+    const overlayWidth = Math.min(Math.max(36, columns - 4), 86);
+    const innerWidth = Math.max(14, overlayWidth - 6);
+    const contentHeight = rows !== null && rows > 0 ? Math.max(6, rows - 8) : null;
+    const maybeLines = plan
+      ? overlay === 'plan'
+        ? buildResearchPlanLines(plan, { width: innerWidth, error: planError })
+        : buildPlanEditorLines(plan, planEditField, planEditValues, {
+          width: innerWidth,
+          error: planError,
+        })
+      : [
+        line(span('RESEARCH PLAN', 'heading', true)),
+        { spans: [] },
+        line(span('研究计划不可用', 'error')),
+        line(span('Esc 关闭', 'secondary')),
+      ].map((item) => clipStyledLine(item, innerWidth));
+    const planOverlayLines = fitOverlayLines(maybeLines, contentHeight);
+    return (
+      <Box
+        flexDirection="column"
+        width={columns}
+        height={rows !== null && rows > 0 ? rows : undefined}
+        backgroundColor={theme.colors.background}
+        justifyContent="center"
+        alignItems="center"
+      >
+        <Overlay
+          title={overlay === 'plan' ? 'Research Plan' : 'Edit Research Plan'}
+          width={columns}
+          theme={theme}
+        >
+          <LinesView lines={planOverlayLines} theme={theme} />
+        </Overlay>
+      </Box>
+    );
+  }
+
   if (overlay === 'branch' || overlay === 'theme' || overlay === 'evals' || overlay === 'eval-detail' || overlay === 'history') {
     const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
     const overlayWidth = Math.min(Math.max(36, columns - 4), 92);
@@ -1157,6 +1475,8 @@ export function AlphaXTuiApp({
         standalone: true,
         store,
         pad: contentHeight !== null,
+        pendingPlan: planDetail?.active_plan ?? null,
+        experiments,
       });
     }
     return (
@@ -1280,6 +1600,8 @@ export function AlphaXTuiApp({
       overlayOpen={false}
       exitArmed={exitArmed}
       scrollResetKey={scrollResetKey}
+      pendingPlan={planDetail?.active_plan ?? null}
+      experiments={experiments}
     />
   );
 }

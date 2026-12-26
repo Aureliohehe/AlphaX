@@ -30,7 +30,12 @@ import {
 } from '../layout.js';
 import { renderMarkdownLines } from '../markdown.js';
 import { SYMBOLS } from '../symbols.js';
-import type { ShowData } from '../bridge/protocol.js';
+import type {
+  ExperimentSummary,
+  ResearchPlan,
+  ShowData,
+} from '../bridge/protocol.js';
+import { buildResearchPlanLines } from './experiment-builders.js';
 import {
   evaluationCards,
   projectTurns,
@@ -797,6 +802,8 @@ export interface InspectorBuildOptions {
   store?: string;
   pad?: boolean;
   spinnerFrame?: number;
+  pendingPlan?: ResearchPlan | null;
+  experiments?: ExperimentSummary[];
 }
 
 function section(title: string, body: StyledLine[], extra?: string): StyledLine[] {
@@ -809,7 +816,7 @@ function section(title: string, body: StyledLine[], extra?: string): StyledLine[
 export function buildSessionInspectorLines(options: InspectorBuildOptions): StyledLine[] {
   const {
     width, height, show, live, running, cancelling, focus, selectedEval,
-    standalone = false, store, pad = true, spinnerFrame = 0,
+    standalone = false, store, pad = true, spinnerFrame = 0, pendingPlan = null,
   } = options;
   const turns = projectTurns(show);
   const cards = evaluationCards(show);
@@ -881,6 +888,13 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
     }
   }
   sections.push(section('SCOPE', scopeBody));
+
+  // RESEARCH PLAN — compact read-only context for the active plan.
+  if (pendingPlan) {
+    sections.push(
+      buildResearchPlanLines(pendingPlan, { width, variant: 'inspector' }).map(trim),
+    );
+  }
 
   // EXPERIMENTS
   const expBody: StyledLine[] = [];
