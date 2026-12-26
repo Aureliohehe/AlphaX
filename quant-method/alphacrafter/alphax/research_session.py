@@ -19,6 +19,7 @@ from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, Tool, ToolCall, research_tools, run_agent
 from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
 from .research_context import HISTORY_BYTES, compact_history, research_prompt, split_history, summary_message
+from .research_experiments import migrate_experiments
 
 
 _SCHEMA = """
@@ -66,6 +67,7 @@ class ResearchSessions:
         with self._db() as db:
             db.executescript(_SCHEMA)
             migrate(db)
+            migrate_experiments(db)
 
     @contextmanager
     def _db(self):
