@@ -415,6 +415,8 @@ S&P 500 面板/交易日历并预填研究区间与模型；`Enter` 一次创建
    交互研究任务（Discover new alpha factors / Evaluate factor robustness /
    Compare historical experiments）；支持键盘选择、直接输入研究问题启动真实会话，
    `Ctrl+N` 打开快速开始（自动检测内置 S&P 500 数据），`a` 才进入高级设置。
+   Welcome 是独立的稳定启动页状态，不随后台会话列表加载而消失；已有会话按 `Tab`
+   进入会话列表，列表内 `Esc`/`Tab` 返回 Welcome。
 3. **Inspector**：`padSurfacePanel` 为每一行每个 span 统一铺满 `surface` 背景，
    消除“跟随文字长短的破碎色块”；标题右对齐 `Ctrl+B`；合并 Prototype 的
    Plan/Experiment 为 `PROGRESS`（统一 10 格进度条 + Stage）；默认减少重复信息，

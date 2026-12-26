@@ -94,7 +94,7 @@ export function AlphaXTuiApp({
   const [, setVersion] = useState(0);
   const [activeTheme, setActiveTheme] = useState<Theme>(uiTheme);
   const [themeSelected, setThemeSelected] = useState(0);
-  const [screen, setScreen] = useState<'home' | 'session'>(controller.currentSessionId ? 'session' : 'home');
+  const [screen, setScreen] = useState<'welcome' | 'home' | 'session'>(controller.currentSessionId ? 'session' : 'welcome');
   const [overlay, setOverlay] = useState<OverlayKind>(initialOverlay);
   const [message, setMessage] = useState<string | null>(null);
   const [query, setQuery] = useState('');
@@ -171,7 +171,7 @@ export function AlphaXTuiApp({
   }, [controller]);
 
   useEffect(() => {
-    if (screen === 'home') {
+    if (screen === 'welcome' || screen === 'home') {
       void refreshSessions();
     }
   }, [screen]);
@@ -632,7 +632,7 @@ export function AlphaXTuiApp({
   };
 
   const handleHomeInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
-    const welcomeMode = sessions.length === 0;
+    const welcomeMode = screen === 'welcome';
     if (welcomeMode) {
       if (homeCreating) return;
       if ((key.ctrl && input === 'c') || input === '\u0003' || (key.ctrl && input === 'd')) {
@@ -641,6 +641,14 @@ export function AlphaXTuiApp({
       }
       if (key.ctrl && (input === 'n' || input === 'N')) {
         openNewSession();
+        return;
+      }
+      if (key.tab) {
+        if (sessions.length > 0) {
+          setQuery('');
+          setSelected(0);
+          setScreen('home');
+        }
         return;
       }
       if (key.upArrow || key.downArrow) {
@@ -670,6 +678,12 @@ export function AlphaXTuiApp({
       if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
         setQuery((value) => value + input);
       }
+      return;
+    }
+    if (key.escape || key.tab) {
+      setQuery('');
+      setMessage(null);
+      setScreen('welcome');
       return;
     }
     if (key.upArrow || key.downArrow) {
@@ -734,7 +748,7 @@ export function AlphaXTuiApp({
         return true;
       }
       updateDraft('');
-      setScreen('home');
+      setScreen(sessions.length > 0 ? 'home' : 'welcome');
       setOverlay(null);
       setFocus('composer');
       setMessage(null);
@@ -1051,7 +1065,7 @@ export function AlphaXTuiApp({
       handleOverlayInput(input, key);
       return;
     }
-    if (screen === 'home') {
+    if (screen === 'welcome' || screen === 'home') {
       handleHomeInput(input, key);
     } else {
       handleSessionInput(input, key);
@@ -1212,22 +1226,24 @@ export function AlphaXTuiApp({
     );
   }
 
+  if (screen === 'welcome') {
+    return (
+      <WelcomeScreen
+        store={store}
+        query={query}
+        selected={welcomeSelected}
+        creating={homeCreating}
+        message={message}
+        columns={width}
+        heightRows={rows}
+        theme={theme}
+        preset={newPreset}
+        sessionsCount={sessions.length}
+      />
+    );
+  }
+
   if (screen === 'home' || !controller.currentSessionId) {
-    if (sessions.length === 0) {
-      return (
-        <WelcomeScreen
-          store={store}
-          query={query}
-          selected={welcomeSelected}
-          creating={homeCreating}
-          message={message}
-          columns={width}
-          heightRows={rows}
-          theme={theme}
-          preset={newPreset}
-        />
-      );
-    }
     return (
       <HomeScreen
         store={store}

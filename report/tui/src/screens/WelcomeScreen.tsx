@@ -68,6 +68,7 @@ export function WelcomeScreen({
   heightRows = null,
   theme,
   preset,
+  sessionsCount = 0,
 }: {
   store: string;
   query: string;
@@ -78,6 +79,7 @@ export function WelcomeScreen({
   heightRows?: number | null;
   theme: Theme;
   preset: SessionPreset;
+  sessionsCount?: number;
 }) {
   const contentWidth = Math.min(Math.max(28, columns - 6), 72);
   const safeSelected = RESEARCH_SUGGESTIONS.length === 0
@@ -142,11 +144,14 @@ export function WelcomeScreen({
     span(' · ', 'muted'),
     span(`${preset.name} local`, 'secondary'),
   ];
+  const sessionsHint = sessionsCount > 0 ? `Tab Sessions (${sessionsCount}) · ` : '';
   const rightText = (columns - 2) >= 104
-    ? '↑↓ Select · Enter Start · Ctrl+N Custom · ? Help · Ctrl+C Quit'
-    : (columns - 2) >= 72
-      ? 'Enter Start · Ctrl+N · ? Help'
-      : '? Help';
+    ? `↑↓ Select · Enter Start · ${sessionsHint}Ctrl+N · ? Help · Ctrl+C Quit`
+    : (columns - 2) >= 86
+      ? `Enter Start · ${sessionsHint}Ctrl+N · ? Help`
+      : (columns - 2) >= 72
+        ? (sessionsCount > 0 ? 'Tab Sessions · Ctrl+N · ?' : 'Enter Start · Ctrl+N · ? Help')
+        : '? Help';
   const statusLine = twoSided(leftFooter, [span(rightText, 'secondary')], Math.max(8, columns - 2));
 
   return (

@@ -138,6 +138,11 @@ test('home lists sessions, filters by typing and opens selected with Enter', asy
   };
   const app = renderApp(controller);
   await tick();
+  await tick();
+  // Welcome stays stable even after sessions load; Tab opens the saved session list.
+  assert.match(app.lastFrame() ?? '', /START RESEARCH/);
+  assert.match(app.lastFrame() ?? '', /Tab Sessions \(2\)|Tab Sessions/);
+  await key(app, '\t', 20);
   assert.match(app.lastFrame() ?? '', /beta-two/);
   assert.match(app.lastFrame() ?? '', /alpha-one/);
   await type(app, 'beta');

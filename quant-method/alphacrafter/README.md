@@ -288,7 +288,7 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 
 **功能**
 
-- 空会话首页显示 `◈ AlphaX` Welcome 启动页：三项可交互研究任务建议（因子发现 / 稳健性评估 / 历史实验对比）、可直接输入问题的 Composer；`Enter` 使用内置 S&P 500 默认 scope 创建真实会话并发送问题；`Ctrl+N` 打开快速开始自定义参数（`a` 高级设置）。
+- 空会话首页显示 `◈ AlphaX` Welcome 启动页：三项可交互研究任务建议（因子发现 / 稳健性评估 / 历史实验对比）、可直接输入问题的 Composer；`Enter` 使用内置 S&P 500 默认 scope 创建真实会话并发送问题；`Ctrl+N` 打开快速开始自定义参数（`a` 高级设置）；Welcome 始终是稳定启动页，已有会话按 `Tab` 进入会话列表，列表内 `Esc`/`Tab` 返回 Welcome。
 - 有会话时首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选。
 - 会话页采用 Quiet Quant 工作台：转录投影真实轮次、Markdown、工具调用摘要（`Ctrl+O` 展开参数/输出）、上下文压缩、流式回复与失败/取消原因；`RESEARCH RESULTS` 展示真实训练期配对诊断（1d/5d control / variant / Δ 的 Rank IC、ICIR、Turnover、paired rows/sessions）。
 - Inspector 展示真实 Agent 状态、scope/训练窗口/特征数、评估列表、来自 `model_finished.usage` 的 token 统计、已完成评估产物和运行信息；宽屏（≥93 列）分栏，窄屏 `Ctrl+B` 打开独立视图。40 列保留核心内容，低于 32 列显示“终端窗口过小”占位。
@@ -303,7 +303,7 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 | 通用 | `/sessions`、`/new`、`/branch`、`/evals`、`/history`、`/artifacts`、`/refresh`、`/cancel`、`/theme`、`/help`、`/quit` | 命令面板入口；未知 `/` 命令按普通消息发送 |
 | 通用 | `Ctrl+B` / `Ctrl+R` / `Ctrl+O` / `Ctrl+E` | Inspector 开关 / 实验历史 / 执行详情 / 加载更早轮次 |
 | 通用 | `Tab` / `Shift+Tab` | 循环焦点：Composer → Transcript → Inspector |
-| Welcome 首页 | `↑`/`↓`、`Enter`、输入问题、`Ctrl+N`、`Ctrl+C` | 选择研究建议 / 启动研究 / 输入自定义问题 / 打开快速开始 / 退出 |
+| Welcome 首页 | `↑`/`↓`、`Enter`、输入问题、`Ctrl+N`、`Tab`、`Ctrl+C` | 选择研究建议 / 启动研究 / 输入自定义问题 / 打开快速开始 / 查看已保存会话 / 退出 |
 | 会话列表 | `↑`/`↓`、`Enter`、`n`、输入文字、`q` | 选择、打开、新建、筛选、退出（筛选为空时 `n`/`q` 生效） |
 | 新建会话 | `Enter` / `a` / `Tab` / `Esc` | 快速开始直接创建 / 进入高级设置 / 切换高级字段 / 返回或取消 |
 | 输入框 | `Enter` / `Shift+Enter` / `Ctrl+J` | 发送 / 换行（命令面板打开时 Enter 执行选中命令，Tab 补全） |
