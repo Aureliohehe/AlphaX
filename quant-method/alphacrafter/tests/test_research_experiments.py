@@ -1320,6 +1320,69 @@ class ResearchExperimentsTests(unittest.TestCase):
         )
         self.assertEqual(detail["run_status"], "failed")
 
+    def test_run_status_refreshes_live_after_evaluation_transitions(self):
+        sessions, session_id = self._sessions("live-status-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+        self._insert_evaluation(sessions, session_id, "eval-live")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00", created["id"], 1, session_id, "eval-live",
+        )
+        self.assertEqual(detail["run_status"], "queued")
+        self.assertEqual(detail["stage"], "Queued")
+
+        # Transition the evaluation without re-recording evidence, exactly as evaluate() does.
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='running' WHERE session_id=? AND id=?",
+                (session_id, "eval-live"),
+            )
+        running = sessions.get_experiment(created["id"])
+        self.assertEqual(running["run_status"], "running")
+        self.assertEqual(running["stage"], "Running")
+        self.assertEqual(
+            [item["run_status"] for item in sessions.list_experiments(session_id=session_id)],
+            ["running"],
+        )
+
+        directory = sessions.root / "sessions" / session_id / "evaluations" / "eval-live"
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "result.json"
+        pair = {"control": CONTROL, "variant": VARIANT}
+        path.write_text(json.dumps({
+            "schema_version": 1, "evaluation_id": "eval-live", "pair": pair,
+            "horizons": {"5d": {"variant_minus_control": {"rank_ic": 0.02}}},
+        }), encoding="utf-8")
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='completed' WHERE session_id=? AND id=?",
+                (session_id, "eval-live"),
+            )
+        completed = sessions.get_experiment(created["id"])
+        self.assertEqual(completed["run_status"], "completed")
+        self.assertEqual(completed["stage"], "Training diagnostic")
+        self.assertIsNotNone(completed["primary_metric"])
+        self.assertEqual(
+            [item["stage"] for item in sessions.list_experiments(session_id=session_id)],
+            ["Training diagnostic"],
+        )
+
+        # A gate failure on the current revision (no published artifact) yields failed/Failed.
+        path.unlink()
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='failed', reason='gate' WHERE session_id=? AND id=?",
+                (session_id, "eval-live"),
+            )
+        failed = sessions.get_experiment(created["id"])
+        self.assertEqual(failed["run_status"], "failed")
+        self.assertEqual(failed["stage"], "Failed")
+        self.assertEqual(
+            [item["run_status"] for item in sessions.list_experiments(session_id=session_id)],
+            ["failed"],
+        )
+
     def test_revision_two_excludes_revision_one_evidence_from_active_projections(self):
         sessions, session_id = self._sessions("revision-filter-store")
         with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):

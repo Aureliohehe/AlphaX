@@ -556,6 +556,14 @@ class ResearchSessionTests(unittest.TestCase):
         matched_detail = self.sessions.get_experiment(matched["id"])
         self.assertIsNotNone(matched_detail["primary_metric"])
         self.assertEqual(matched_detail["evidence"][0]["status"], "completed")
+        self.assertEqual(matched_detail["run_status"], "completed")
+        self.assertEqual(matched_detail["stage"], "Training diagnostic")
+        self.assertEqual(
+            [item["run_status"] for item in
+             self.sessions.list_experiments(session_id=self.session_id)
+             if item["id"] == matched["id"]],
+            ["completed"],
+        )
         self.assertEqual(
             {check["name"]: check for check in matched_detail["checks"]}
             ["evaluation_evidence"]["state"],
@@ -584,6 +592,9 @@ class ResearchSessionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Code version changed"):
                 self.sessions.evaluate(self.session_id, code_id, evaluate_pair)
         self.assert_evaluation_failed(code_id, "Code version changed")
+        code_detail = self.sessions.get_experiment(code_plan["id"])
+        self.assertEqual(code_detail["run_status"], "failed")
+        self.assertEqual(code_detail["stage"], "Failed")
 
         drift_pair = PAIR | {"variant": low_vol(15)}
         drift_plan = self.approve_plan(drift_pair, hypothesis="Data drift plan.")
@@ -629,6 +640,86 @@ class ResearchSessionTests(unittest.TestCase):
             evaluation_id,
             checks["evaluation_evidence"]["evidence"]["evaluation_ids"],
         )
+
+    def test_completed_evaluation_is_idempotent_after_plan_edit(self):
+        experiment = self.approve_plan(PAIR)
+        evaluation_id = self.submit_planned(experiment, PAIR, "complete-rev1")
+        first = self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        self.assertEqual(first["status"], "completed")
+        self.assertTrue(Path(first["artifact"]).is_file())
+        detail = self.sessions.get_experiment(experiment["id"])
+        self.assertEqual(detail["run_status"], "completed")
+
+        # Editing the plan must not retroactively fail the already-completed evaluation.
+        self.sessions.edit_plan(experiment["id"], 1, {"variant": low_vol(7)})
+
+        def must_not_run(_scope, _pair):
+            raise AssertionError("evaluator must not run for a completed evaluation")
+
+        again = self.sessions.evaluate(self.session_id, evaluation_id, must_not_run)
+        self.assertEqual(again["status"], "completed")
+        self.assertEqual(again["result"], first["result"])
+        self.assertEqual(again["attempts"], first["attempts"])
+        summary = self.sessions.get_evaluation(self.session_id, evaluation_id)
+        self.assertEqual(summary["status"], "completed")
+        self.assertIsNotNone(summary["result"])
+        with self.sessions._db() as db:
+            row = db.execute(
+                "SELECT status FROM evaluations WHERE session_id=? AND id=?",
+                (self.session_id, evaluation_id),
+            ).fetchone()
+        self.assertEqual(row["status"], "completed")
+
+        # Retrying the unchanged completed evaluation is still a no-op.
+        retry = self.sessions.evaluate(self.session_id, evaluation_id, must_not_run)
+        self.assertEqual(retry["status"], "completed")
+        self.assertEqual(retry["attempts"], first["attempts"])
+        self.assertEqual(retry["result"], first["result"])
+
+    def test_rejected_duplicate_sibling_does_not_block_shared_evaluation(self):
+        a = self.approve_plan(PAIR, hypothesis="Primary plan.")
+        b = self.approve_plan(PAIR, hypothesis="Duplicate plan.")
+        self.assertEqual(a["config_fingerprint"], b["config_fingerprint"])
+        evaluation_id = self.submit_planned(a, PAIR, "dup-a")
+        self.assertEqual(self.submit_planned(b, PAIR, "dup-b"), evaluation_id)
+        self.sessions.reject_plan(b["id"], 1)
+        # A is fully current/approved, so the shared evaluation must still run.
+        result = self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        self.assertEqual(result["status"], "completed")
+        a_detail = self.sessions.get_experiment(a["id"])
+        self.assertEqual(a_detail["run_status"], "completed")
+        self.assertIsNotNone(a_detail["primary_metric"])
+        b_detail = self.sessions.get_experiment(b["id"])
+        self.assertEqual(b_detail["plan_status"], "rejected")
+
+    def test_rejected_sibling_does_not_block_resubmitted_current_revision(self):
+        a = self.approve_plan(PAIR, hypothesis="Primary plan.")
+        b = self.approve_plan(PAIR, hypothesis="Duplicate plan.")
+        evaluation_id = self.submit_planned(a, PAIR, "dup-a")
+        self.assertEqual(self.submit_planned(b, PAIR, "dup-b"), evaluation_id)
+        self.sessions.reject_plan(b["id"], 1)
+        # Edit A to revision 2 (hypothesis only, same pair/config), approve and resubmit
+        # before evaluating so the gate runs against a fresh, unpublished evaluation.
+        self.sessions.edit_plan(a["id"], 1, {"hypothesis": "Revised primary hypothesis."})
+        approved = self.sessions.approve_plan(a["id"], 2)
+        self.assertEqual(self.submit_planned(approved, PAIR, "dup-a-rev2"), evaluation_id)
+        result = self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        self.assertEqual(result["status"], "completed")
+        detail = self.sessions.get_experiment(a["id"])
+        self.assertEqual(detail["active_revision"], 2)
+        self.assertEqual(detail["run_status"], "completed")
+        self.assertIsNotNone(detail["primary_metric"])
+
+    def test_gate_fails_when_no_linked_experiment_is_current_and_approved(self):
+        a = self.approve_plan(PAIR, hypothesis="Primary plan.")
+        b = self.approve_plan(PAIR, hypothesis="Duplicate plan.")
+        evaluation_id = self.submit_planned(a, PAIR, "stale-a")
+        self.assertEqual(self.submit_planned(b, PAIR, "stale-b"), evaluation_id)
+        self.sessions.reject_plan(a["id"], 1)
+        self.sessions.reject_plan(b["id"], 1)
+        with self.assertRaisesRegex(ValueError, "rejected"):
+            self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        self.assert_evaluation_failed(evaluation_id, "rejected")
 
     def test_legacy_evaluation_without_evidence_remains_readable_and_evaluable(self):
         pair = {role: canonical_expression(PAIR[role]) for role in ("control", "variant")}

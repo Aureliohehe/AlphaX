@@ -741,6 +741,7 @@ class TuiBridgeExperimentTests(BridgeTestBase):
 
         queued = self.call("get_experiment", {"experimentId": experiment_id})["result"]
         self.assertEqual(queued["run_status"], "queued")
+        self.assertEqual(queued["stage"], "Queued")
         self.assertEqual(queued["evidence"][0]["evaluation_id"], evaluation_id)
         self.assertEqual(queued["evidence"][0]["status"], "queued")
         self.assertIsNone(queued["primary_metric"])
@@ -756,6 +757,8 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         evidence = completed["evidence"][0]
         self.assertEqual(evidence["evaluation_id"], evaluation_id)
         self.assertEqual(evidence["status"], "completed")
+        self.assertEqual(completed["run_status"], "completed")
+        self.assertEqual(completed["stage"], "Training diagnostic")
         self.assertIsInstance(evidence["result"], dict)
         self.assertIsNotNone(completed["primary_metric"])
         self.assertEqual(completed["primary_metric"]["label"], "5d Δ Rank IC")
@@ -772,6 +775,41 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         self.assertEqual(retry_events[-1]["result"]["status"], "completed")
         after_retry = self.call("get_experiment", {"experimentId": experiment_id})["result"]
         self.assertEqual(after_retry["primary_metric"], completed["primary_metric"])
+
+    def test_completed_evaluation_retry_after_plan_edit_stays_finished(self):
+        session_id = self.create()
+        experiment_id = self.propose_plan(request_id="req-plan")
+        approved = self.call("approve_plan", {"experimentId": experiment_id, "revision": 1})
+        self.assertTrue(approved["ok"], approved)
+        self.model.experiment = {"id": experiment_id, "revision": 1}
+        self.call("send", {"prompt": "eval", "requestId": "req-eval"})
+        self.wait_turn("req-eval")
+        evaluation_id = self.call("refresh")["result"]["show"]["evaluations"][0]["evaluation_id"]
+        started = self.call("start_evaluation", {"evaluationId": evaluation_id})
+        self.assertTrue(started["ok"], started)
+        events = self.wait_evaluation(evaluation_id)
+        self.assertEqual(events[-1]["event"], "evaluation_finished", events)
+        self.assertEqual(events[-1]["result"]["status"], "completed")
+
+        edited = self.call("edit_plan", {
+            "experimentId": experiment_id, "baseRevision": 1,
+            "patch": {"variant": low_vol(7)},
+        })
+        self.assertTrue(edited["ok"], edited)
+        self.assertEqual(edited["result"]["active_revision"], 2)
+
+        # Retrying the completed evaluation after the edit must not emit a spurious failure.
+        retried = self.call("retry_evaluation", {"evaluationId": evaluation_id})
+        self.assertTrue(retried["ok"], retried)
+        retry_events = self.wait_evaluation(evaluation_id)
+        self.assertEqual(retry_events[-1]["event"], "evaluation_finished", retry_events)
+        self.assertEqual(retry_events[-1]["result"]["status"], "completed")
+        show = self.call("refresh")["result"]["show"]
+        evaluation = next(
+            item for item in show["evaluations"] if item["evaluation_id"] == evaluation_id
+        )
+        self.assertEqual(evaluation["status"], "completed")
+        self.assertIsNotNone(evaluation["result"])
 
     def test_edit_before_evaluation_run_fails_without_metrics(self):
         session_id = self.create()

@@ -478,15 +478,22 @@ class ResearchSessions:
             pair = json.loads(evaluation_row["pair"])
         except (TypeError, ValueError):
             pair = None
-        issues = []
-        if not isinstance(pair, dict) or set(pair) != {"control", "variant"}:
-            issues.append("Registered evaluation pair is invalid")
+        pair_invalid = not isinstance(pair, dict) or set(pair) != {"control", "variant"}
+        if pair_invalid:
             pair = None
         evidence_by_experiment = {}
         for evidence in rows:
             evidence_by_experiment.setdefault(evidence["experiment_id"], []).append(evidence)
+        # Any-valid semantics: the gate passes when at least one linked experiment is
+        # fully current/approved/pair-matching. Old, superseded or rejected sibling
+        # evidence must not poison a shared evaluation that a valid experiment backs.
+        issues = []
+        if pair_invalid:
+            issues.append("Registered evaluation pair is invalid")
+        any_valid = False
         for experiment_id, experiment_evidence in evidence_by_experiment.items():
             prefix = f"Experiment {experiment_id}"
+            experiment_issues = []
             experiment = db.execute(
                 "SELECT * FROM experiments WHERE id=?", (experiment_id,),
             ).fetchone()
@@ -495,9 +502,9 @@ class ResearchSessions:
                 continue
             if (experiment["source_session_id"] is not None
                     and experiment["source_session_id"] != session["id"]):
-                issues.append(f"{prefix} does not belong to this research session")
+                experiment_issues.append(f"{prefix} does not belong to this research session")
             if experiment["plan_status"] != "approved":
-                issues.append(
+                experiment_issues.append(
                     f"{prefix} plan status is {experiment['plan_status']}, not approved"
                 )
             active = experiment["active_revision"]
@@ -510,35 +517,42 @@ class ResearchSessions:
                     str(item["plan_revision"]) for item in experiment_evidence
                 )
                 label = "revision" if len(experiment_evidence) == 1 else "revisions"
-                issues.append(
+                experiment_issues.append(
                     f"{prefix} evidence {label} {revisions} is not the active revision {active}"
                 )
+                issues.extend(experiment_issues)
                 continue
             revision_row = db.execute(
                 "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
                 (experiment_id, active),
             ).fetchone()
             if revision_row is None:
-                issues.append(f"{prefix} active revision {active} is missing")
+                experiment_issues.append(f"{prefix} active revision {active} is missing")
+                issues.extend(experiment_issues)
                 continue
             if revision_row["state"] != "approved" or not revision_row["approved_at"]:
-                issues.append(
+                experiment_issues.append(
                     f"{prefix} plan revision {revision_row['revision']} state is "
                     f"{revision_row['state']}, not approved"
                 )
             for evidence in current_rows:
                 if (evidence["plan_fingerprint"] != revision_row["plan_fingerprint"]
                         or evidence["config_fingerprint"] != revision_row["config_fingerprint"]):
-                    issues.append(
+                    experiment_issues.append(
                         f"{prefix} evidence fingerprints do not match plan revision "
                         f"{revision_row['revision']}"
                     )
-            issues.extend(
+            experiment_issues.extend(
                 f"{prefix}: {issue}"
                 for issue in self._plan_revision_issues(
                     session, experiment, revision_row, pair,
                 )
             )
+            if not experiment_issues and not pair_invalid:
+                any_valid = True
+            issues.extend(experiment_issues)
+        if any_valid:
+            return []
         return issues
 
     @staticmethod
@@ -588,13 +602,14 @@ class ResearchSessions:
             self._primary_metric(active["protocol"], active, evidence)
             if active is not None else None
         )
+        run_status = self._derive_run_status(active, evidence)
         return {
             "id": row["id"],
             "title": row["title"],
             "parent_experiment_id": row["parent_experiment_id"],
             "plan_status": row["plan_status"],
-            "run_status": row["run_status"],
-            "stage": _experiment_stage(row["plan_status"], row["run_status"]),
+            "run_status": run_status,
+            "stage": _experiment_stage(row["plan_status"], run_status),
             "primary_metric": primary_metric,
             "active_revision": row["active_revision"],
             "config_fingerprint": row["config_fingerprint"],
@@ -617,6 +632,7 @@ class ResearchSessions:
             self._primary_metric(active["protocol"], active, evidence)
             if active is not None else None
         )
+        run_status = self._derive_run_status(active, evidence)
         checks = build_experiment_checks(
             dict(row), active, evidence, duplicate_of=duplicate_of,
         )
@@ -659,8 +675,8 @@ class ResearchSessions:
             "source_branch_id": row["source_branch_id"],
             "source_turn_id": row["source_turn_id"],
             "plan_status": row["plan_status"],
-            "run_status": row["run_status"],
-            "stage": _experiment_stage(row["plan_status"], row["run_status"]),
+            "run_status": run_status,
+            "stage": _experiment_stage(row["plan_status"], run_status),
             "active_revision": row["active_revision"],
             "active_plan_id": row["active_plan_id"],
             "config_fingerprint": row["config_fingerprint"],
@@ -1740,35 +1756,40 @@ class ResearchSessions:
 
     def evaluate(self, session_id, evaluation_id, evaluator):
         session = self.session(session_id)
-        evaluation_row = self._evaluation(session_id, evaluation_id)
-        with self._db() as db:
-            gate_issues = self._evaluation_gate_issues(db, session, evaluation_row)
-        if gate_issues:
-            reason = (
-                "Evaluation blocked by the research plan gate: "
-                + "; ".join(dict.fromkeys(gate_issues))
-                + ". Ensure the experiment plan revision is approved and current."
-            )
-            self._evaluation_state(session_id, evaluation_id, "failed", reason)
-            raise ValueError(reason)
         directory = self._evaluation_directory(session_id, evaluation_id)
         directory.mkdir(parents=True, exist_ok=True)
         with lock_run(directory):
             row = self._evaluation(session_id, evaluation_id)
             result = self._published(directory, row)
-            if result is None:
-                self._evaluation_state(session_id, evaluation_id, "running")
-                try:
-                    pair = json.loads(row["pair"])
-                    metrics = evaluator(session["scope"], pair)
-                    result = metrics | {"schema_version": _PAIR_VERSION, "evaluation_id": evaluation_id, "pair": pair}
-                    publish_json(directory / "result.json", result)
-                except KeyboardInterrupt:
-                    self._evaluation_state(session_id, evaluation_id, "interrupted", "Evaluation interrupted")
-                    raise
-                except Exception as error:
-                    self._evaluation_state(session_id, evaluation_id, "failed", str(error))
-                    raise
+            if result is not None:
+                # A valid published result is terminal: return it idempotently without
+                # re-applying the plan gate, so later plan edits never retroactively
+                # fail an already-completed evaluation.
+                self._evaluation_state(session_id, evaluation_id, "completed")
+                row = self._evaluation(session_id, evaluation_id)
+                return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
+            with self._db() as db:
+                gate_issues = self._evaluation_gate_issues(db, session, row)
+            if gate_issues:
+                reason = (
+                    "Evaluation blocked by the research plan gate: "
+                    + "; ".join(dict.fromkeys(gate_issues))
+                    + ". Ensure the experiment plan revision is approved and current."
+                )
+                self._evaluation_state(session_id, evaluation_id, "failed", reason)
+                raise ValueError(reason)
+            self._evaluation_state(session_id, evaluation_id, "running")
+            try:
+                pair = json.loads(row["pair"])
+                metrics = evaluator(session["scope"], pair)
+                result = metrics | {"schema_version": _PAIR_VERSION, "evaluation_id": evaluation_id, "pair": pair}
+                publish_json(directory / "result.json", result)
+            except KeyboardInterrupt:
+                self._evaluation_state(session_id, evaluation_id, "interrupted", "Evaluation interrupted")
+                raise
+            except Exception as error:
+                self._evaluation_state(session_id, evaluation_id, "failed", str(error))
+                raise
             self._evaluation_state(session_id, evaluation_id, "completed")
             row = self._evaluation(session_id, evaluation_id)
         return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
