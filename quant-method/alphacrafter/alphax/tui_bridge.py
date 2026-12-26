@@ -337,6 +337,105 @@ class TuiBridge:
         else:
             self.emit_event({"event": "evaluation_finished", "evaluationId": evaluation_id, "result": result})
 
+    # --- experiment registry ----------------------------------------------------------
+
+    def _require_open(self) -> None:
+        if self._closed:
+            raise BridgeError("invalid_state", "The TUI bridge is closed")
+
+    def _require_idle(self, action: str) -> None:
+        if self.running:
+            raise BridgeError(
+                "busy",
+                f"A research turn is still running; cancel or wait before {action}",
+            )
+
+    @staticmethod
+    def _required_text(params: dict, key: str) -> str:
+        value = params.get(key)
+        if not isinstance(value, str) or not value.strip():
+            raise BridgeError("invalid_argument", f"{key} must be a non-empty string")
+        return value
+
+    @staticmethod
+    def _required_revision(params: dict, key: str) -> int:
+        value = params.get(key)
+        if type(value) is not int or value <= 0:
+            raise BridgeError("invalid_argument", f"{key} must be a positive integer")
+        return value
+
+    def list_experiments(self, params: dict) -> list[dict]:
+        self._require_open()
+        session_id = params.get("sessionId")
+        if session_id is not None and (
+                not isinstance(session_id, str) or not session_id.strip()):
+            raise BridgeError("invalid_argument", "sessionId must be a non-empty string")
+        query = params.get("query", "")
+        if not isinstance(query, str):
+            raise BridgeError("invalid_argument", "query must be a string")
+        plan_status = params.get("planStatus")
+        if plan_status is not None and (
+                not isinstance(plan_status, str) or not plan_status.strip()):
+            raise BridgeError("invalid_argument", "planStatus must be a non-empty string")
+        return self.sessions.list_experiments(
+            session_id=session_id, query=query, plan_status=plan_status,
+        )
+
+    def get_experiment(self, params: dict) -> dict:
+        self._require_open()
+        experiment_id = self._required_text(params, "experimentId")
+        return self.sessions.get_experiment(experiment_id)
+
+    def approve_plan(self, params: dict) -> dict:
+        self._require_open()
+        experiment_id = self._required_text(params, "experimentId")
+        revision = self._required_revision(params, "revision")
+        self._require_idle("approving a research plan")
+        return self.sessions.approve_plan(experiment_id, revision)
+
+    def edit_plan(self, params: dict) -> dict:
+        self._require_open()
+        experiment_id = self._required_text(params, "experimentId")
+        base_revision = self._required_revision(params, "baseRevision")
+        patch = params.get("patch")
+        if not isinstance(patch, dict):
+            raise BridgeError("invalid_argument", "patch must be a JSON object")
+        self._require_idle("editing a research plan")
+        return self.sessions.edit_plan(experiment_id, base_revision, patch)
+
+    def reject_plan(self, params: dict) -> dict:
+        self._require_open()
+        experiment_id = self._required_text(params, "experimentId")
+        revision = self._required_revision(params, "revision")
+        self._require_idle("rejecting a research plan")
+        return self.sessions.reject_plan(experiment_id, revision)
+
+    def reproduce_experiment(self, params: dict) -> dict:
+        self._require_open()
+        experiment_id = self._required_text(params, "experimentId")
+        target_session_id = params.get("targetSessionId")
+        if target_session_id is not None and (
+                not isinstance(target_session_id, str) or not target_session_id.strip()):
+            raise BridgeError("invalid_argument", "targetSessionId must be a non-empty string")
+        self._require_idle("reproducing an experiment")
+        return self.sessions.reproduce_experiment(
+            experiment_id, target_session_id=target_session_id,
+        )
+
+    def compare_experiments(self, params: dict) -> dict:
+        self._require_open()
+        experiment_ids = params.get("experimentIds")
+        if not isinstance(experiment_ids, list) or len(experiment_ids) != 2:
+            raise BridgeError(
+                "invalid_argument",
+                "experimentIds must contain exactly two experiment IDs",
+            )
+        if any(not isinstance(item, str) or not item.strip() for item in experiment_ids):
+            raise BridgeError(
+                "invalid_argument", "experimentIds must contain non-empty strings",
+            )
+        return self.sessions.compare_experiments(experiment_ids)
+
     # --- lifecycle/protocol ---------------------------------------------------------
 
     def close(self, params: dict | None = None) -> dict:
@@ -363,6 +462,13 @@ class TuiBridge:
         "cancel": "cancel",
         "start_evaluation": "start_evaluation",
         "retry_evaluation": "retry_evaluation",
+        "list_experiments": "list_experiments",
+        "get_experiment": "get_experiment",
+        "approve_plan": "approve_plan",
+        "edit_plan": "edit_plan",
+        "reject_plan": "reject_plan",
+        "reproduce_experiment": "reproduce_experiment",
+        "compare_experiments": "compare_experiments",
         "close": "close",
     }
 

@@ -286,6 +286,8 @@ ALPHAX_TUI_STORE=/path/to/store ./tui
 
 TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临时流式草稿；Python 侧 `alphax/tui_bridge.py` 通过 stdio JSON Lines 协议提供会话、分支、流式 `send`/取消、配对评估与恢复，继续作为 SQLite、模型调用、评估、锁、权限、端点和凭据规则的真源。与 CLI/Web 交替打开同一 `--store` 不需要同步或迁移；浏览已有会话无需模型密钥，发送消息时才按现有规则要求模型密钥和有效端点。
 
+桥接协议同时提供 Phase 1 实验注册表接口：`list_experiments`、`get_experiment`、`approve_plan`、`edit_plan`、`reject_plan`、`reproduce_experiment` 和 `compare_experiments`。计划确认、编辑、拒绝与复现返回更新后的实验详情，研究轮次运行中会以 `busy` 拒绝这些修改；配对评估必须关联已批准计划的活动修订，评估前再次校验代码、范围快照和固定输入指纹。旧版无证据评估仍可读取和运行，但不会出现在实验注册表中。
+
 **功能**
 
 - 空会话首页显示带原创 5 行字符徽记（窄屏自动切换 3 行紧凑版）与 `A workspace for quantitative discovery.` 定位语的 `AlphaX` Welcome 启动页：三项可交互研究任务建议（因子发现 / 稳健性评估 / 历史实验对比）、可直接输入问题的 Composer；`Enter` 使用内置 S&P 500 默认 scope 创建真实会话并发送问题；`Ctrl+N` 打开快速开始自定义参数（`a` 高级设置）；Welcome 始终是稳定启动页，已有会话按 `Tab` 进入会话列表，列表内 `Esc`/`Tab` 返回 Welcome。
