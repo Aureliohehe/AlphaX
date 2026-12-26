@@ -1685,12 +1685,13 @@ export function AlphaXTuiApp({
         contentHeight,
       );
     } else if (overlay === 'experiments') {
-      overlayLines = fitPlanOverlayLines(
+      overlayLines = fitOverlayLines(
         buildExperimentRegistryLines(registryExperiments, {
           width: innerWidth,
           selectedIndex: registrySelected,
           checkedIds: registryChecked,
           error: registryError,
+          maxHeight: contentHeight ?? undefined,
         }),
         contentHeight,
       );

@@ -1153,6 +1153,91 @@ test('inspector splits EVALUATIONS and EXPERIMENTS summary and keeps evaluation 
   app.unmount();
 });
 
+test('overflowing registry preserves row order and bridge error visibility at 80x24', async () => {
+  const { bridge, controller } = setup();
+  const details = Array.from({ length: 20 }, (_, index) => {
+    const id = `exp-long${String(index).padStart(2, '0')}`;
+    if (index === 1) {
+      return makeApprovedDetail(id, { run_status: 'failed', stage: 'Failed', title: 'Failed row' });
+    }
+    if (index === 3) {
+      return makeApprovedDetail(id, {
+        plan_status: 'rejected',
+        stage: 'Rejected',
+        title: 'Rejected row',
+      });
+    }
+    return makeApprovedDetail(id, { title: `Row ${index}` });
+  });
+  for (const detail of details) bridge.seedDetail(detail);
+  bridge.experiments = details.map(detailToSummary);
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller, { columns: 80, rows: 24 });
+  await tick(60);
+
+  await key(app, '\u0012', 80);
+  bridge.failOnce.reproduce_experiment =
+    'Target session scope snapshot does not match the source plan snapshot';
+  await key(app, 'r', 80);
+  const frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ EXPERIMENTS\s+20/);
+  assert.match(frame, /scope snapshot does not match/);
+  assert.match(frame, /Failed/);
+  assert.match(frame, /Rejected/);
+  assert.match(frame, /Enter Inspect · Space Select · d Compare · r Reproduce · Esc Close/);
+  const errorIndex = frame.indexOf('scope snapshot does not match');
+  const firstRowIndex = frame.indexOf('exp-long00');
+  assert.ok(errorIndex >= 0 && firstRowIndex >= 0 && errorIndex < firstRowIndex);
+  let lastIndex = -1;
+  for (const id of ['exp-long00', 'exp-long01', 'exp-long02', 'exp-long03', 'exp-long04']) {
+    const position = frame.indexOf(id);
+    assert.ok(position > lastIndex, `${id} should remain in registry row order`);
+    lastIndex = position;
+  }
+  assert.doesNotMatch(frame, /exp-long13/);
+  app.unmount();
+});
+
+test('registry scrolling keeps the selected row off-screen safe and visible at 80x24', async () => {
+  const { bridge, controller } = setup();
+  const details = Array.from({ length: 25 }, (_, index) => {
+    const id = `exp-scroll${String(index).padStart(2, '0')}`;
+    return makeApprovedDetail(id, { title: `Scroll row ${index}` });
+  });
+  for (const detail of details) bridge.seedDetail(detail);
+  bridge.experiments = details.map(detailToSummary);
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller, { columns: 80, rows: 24 });
+  await tick(60);
+
+  await key(app, '\u0012', 80);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ EXPERIMENTS\s+25/);
+  assert.match(frame, /›\s+exp-scroll00/);
+  assert.doesNotMatch(frame, /exp-scroll24/);
+
+  for (let index = 0; index < 15; index += 1) {
+    await key(app, '\u001b[B', 12);
+  }
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /›\s+exp-scroll15/);
+  assert.doesNotMatch(frame, /exp-scroll01/);
+  assert.match(frame, /Enter Inspect · Space Select/);
+
+  await key(app, '\r', 80);
+  assert.equal(
+    callsOf(bridge, 'get_experiment').at(-1)?.params.experimentId,
+    'exp-scroll15',
+  );
+  assert.match(app.lastFrame() ?? '', /◇ EXPERIMENT\s+exp-scroll15/);
+
+  await key(app, '\u001b', 60);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /›\s+exp-scroll15/);
+  await key(app, '\u001b', 60);
+  app.unmount();
+});
+
 function assertWidthSafe(lines: StyledLine[], width: number): void {
   for (const item of lines) {
     const rendered = lineText(item);

@@ -479,6 +479,8 @@ export function buildExperimentRegistryLines(
     selectedIndex: number;
     checkedIds: string[];
     error?: string | null;
+    maxHeight?: number;
+    windowStart?: number;
   },
 ): StyledLine[] {
   const width = safeWidth(options.width);
@@ -502,7 +504,24 @@ export function buildExperimentRegistryLines(
     const safeSelected = Number.isFinite(options.selectedIndex)
       ? Math.min(Math.max(0, Math.floor(options.selectedIndex)), list.length - 1)
       : 0;
-    list.forEach((experiment, index) => {
+    let maxRows: number | null = null;
+    if (typeof options.maxHeight === 'number' && Number.isFinite(options.maxHeight)) {
+      const errorLines = options.error ? wrapDisplay(String(options.error), width).length : 0;
+      maxRows = Math.max(1, Math.max(1, Math.floor(options.maxHeight)) - 4 - errorLines);
+    }
+    let windowStart = 0;
+    if (maxRows !== null && list.length > maxRows) {
+      const maxStart = list.length - maxRows;
+      if (typeof options.windowStart === 'number' && Number.isFinite(options.windowStart)) {
+        windowStart = Math.min(Math.max(0, Math.floor(options.windowStart)), maxStart);
+      }
+      if (safeSelected < windowStart) windowStart = safeSelected;
+      else if (safeSelected >= windowStart + maxRows) windowStart = safeSelected - maxRows + 1;
+      windowStart = Math.min(Math.max(0, windowStart), maxStart);
+    }
+    const windowEnd = maxRows === null ? list.length : Math.min(list.length, windowStart + maxRows);
+    list.slice(windowStart, windowEnd).forEach((experiment, visibleIndex) => {
+      const index = windowStart + visibleIndex;
       const selected = index === safeSelected;
       const isChecked = checked.has(experiment.id);
       const stage = experimentStageMeta(experiment);
