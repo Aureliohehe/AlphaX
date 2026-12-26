@@ -920,22 +920,27 @@ class ResearchExperimentsTests(unittest.TestCase):
             created = sessions.create_research_plan(session_id, deepcopy(self.plan))
             approved = sessions.approve_plan(created["id"], 1)
 
-        def result_for(delta):
-            return {"horizons": {"5d": {"variant_minus_control": {"rank_ic": delta}}}}
+        pair = {"control": CONTROL, "variant": VARIANT}
+
+        def result_for(evaluation_id, delta):
+            return {
+                "schema_version": 1,
+                "evaluation_id": evaluation_id,
+                "pair": pair,
+                "horizons": {"5d": {"variant_minus_control": {"rank_ic": delta}}},
+            }
 
         evaluations = (
-            ("eval-old", "completed", 0.01, "2026-01-01T00:00:00+00:00", result_for(0.01), True),
-            ("eval-new", "completed", 0.02, "2026-01-02T00:00:00+00:00", result_for(0.02), True),
-            ("eval-failed", "failed", None, "2026-01-03T00:00:00+00:00", None, False),
+            ("eval-old", "completed", 0.01, "2026-01-01T00:00:00+00:00", True),
+            ("eval-new", "completed", 0.02, "2026-01-02T00:00:00+00:00", True),
+            ("eval-failed", "failed", None, "2026-01-03T00:00:00+00:00", False),
         )
-        artifact_path = None
         with sessions._db() as db:
-            for evaluation_id, status, _delta, created_at, result, _has_result in evaluations:
+            for evaluation_id, status, delta, created_at, has_result in evaluations:
                 db.execute(
                     "INSERT INTO evaluations(session_id,id,pair,status,attempts,reason) VALUES(?,?,?,?,?,?)",
                     (
-                        session_id, evaluation_id,
-                        json.dumps({"control": CONTROL, "variant": VARIANT}),
+                        session_id, evaluation_id, json.dumps(pair),
                         status, 1, "failed reason" if status == "failed" else None,
                     ),
                 )
@@ -950,12 +955,12 @@ class ResearchExperimentsTests(unittest.TestCase):
                         "paired_training_diagnostic", created_at,
                     ),
                 )
-                if result is not None:
+                if has_result:
                     directory = sessions.root / "sessions" / session_id / "evaluations" / evaluation_id
                     directory.mkdir(parents=True, exist_ok=True)
                     path = directory / "result.json"
+                    result = result_for(evaluation_id, delta)
                     path.write_text(json.dumps(result), encoding="utf-8")
-                    artifact_path = artifact_path or path
                     db.execute(
                         """INSERT INTO experiment_artifacts(
                                experiment_id,artifact_id,kind,path,sha256,created_at
@@ -989,6 +994,65 @@ class ResearchExperimentsTests(unittest.TestCase):
         checks = {check["name"]: check for check in detail["checks"]}
         self.assertEqual(checks["evaluation_evidence"]["state"], "checked")
         self.assertEqual(checks["evaluation_evidence"]["evidence"]["evaluation_ids"], ["eval-new", "eval-old"])
+        self.assertEqual(checks["revision_consistency"]["state"], "checked")
+
+    def test_get_experiment_marks_missing_or_mismatched_artifacts_unavailable(self):
+        sessions, session_id = self._sessions("invalid-evidence-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            approved = sessions.approve_plan(created["id"], 1)
+        pair = {"control": CONTROL, "variant": VARIANT}
+        horizons = {"5d": {"variant_minus_control": {"rank_ic": 0.02}}}
+        artifacts = (
+            ("eval-missing", None),
+            ("eval-no-id", {"schema_version": 1, "pair": pair, "horizons": horizons}),
+            ("eval-wrong-pair", {
+                "schema_version": 1, "evaluation_id": "eval-wrong-pair",
+                "pair": {"control": VARIANT, "variant": CONTROL}, "horizons": horizons,
+            }),
+            ("eval-wrong-schema", {
+                "schema_version": 2, "evaluation_id": "eval-wrong-schema",
+                "pair": pair, "horizons": horizons,
+            }),
+        )
+        with sessions._db() as db:
+            for index, (evaluation_id, payload) in enumerate(artifacts):
+                created_at = f"2026-01-0{index + 1}T00:00:00+00:00"
+                db.execute(
+                    "INSERT INTO evaluations(session_id,id,pair,status,attempts,reason) VALUES(?,?,?,?,?,?)",
+                    (session_id, evaluation_id, json.dumps(pair), "completed", 1, None),
+                )
+                db.execute(
+                    """INSERT INTO experiment_evidence(
+                           experiment_id,plan_revision,plan_fingerprint,config_fingerprint,
+                           session_id,evaluation_id,evidence_kind,created_at
+                       ) VALUES(?,?,?,?,?,?,?,?)""",
+                    (
+                        created["id"], 1, approved["active_plan"]["plan_fingerprint"],
+                        approved["config_fingerprint"], session_id, evaluation_id,
+                        "paired_training_diagnostic", created_at,
+                    ),
+                )
+                if payload is not None:
+                    directory = sessions.root / "sessions" / session_id / "evaluations" / evaluation_id
+                    directory.mkdir(parents=True, exist_ok=True)
+                    (directory / "result.json").write_text(json.dumps(payload), encoding="utf-8")
+
+        detail = sessions.get_experiment(created["id"])
+        self.assertEqual(len(detail["evidence"]), 4)
+        by_id = {item["evaluation_id"]: item for item in detail["evidence"]}
+        for item in detail["evidence"]:
+            self.assertEqual(item["status"], "unavailable")
+            self.assertIsNone(item["result"])
+            self.assertTrue(item["reason"])
+        self.assertIn("artifact is missing", by_id["eval-missing"]["reason"].lower())
+        for evaluation_id in ("eval-no-id", "eval-wrong-pair", "eval-wrong-schema"):
+            self.assertIn(
+                "does not match its registered pair", by_id[evaluation_id]["reason"],
+            )
+        self.assertIsNone(detail["primary_metric"])
+        checks = {check["name"]: check for check in detail["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
         self.assertEqual(checks["revision_consistency"]["state"], "checked")
 
 

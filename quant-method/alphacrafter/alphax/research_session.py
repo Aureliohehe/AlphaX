@@ -198,25 +198,35 @@ class ResearchSessions:
             )
         }
 
-    def _read_evidence_result(self, session_id, evaluation_id):
-        path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
+    def _evidence_status_and_result(self, row):
+        evaluation_id = row["evaluation_id"]
+        evaluation_status = row["evaluation_status"]
+        if evaluation_status is None:
+            return "unavailable", None, "Registered evaluation is missing"
+        path = self._evaluation_directory(row["session_id"], evaluation_id) / "result.json"
         if not path.exists():
-            return None
+            if evaluation_status == "completed":
+                return "unavailable", None, "Published evaluation artifact is missing"
+            return evaluation_status, None, row["evaluation_reason"]
         try:
             payload = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
-            return None
-        if not isinstance(payload, dict):
-            return None
-        artifact_id = payload.get("evaluation_id")
-        if artifact_id is not None and artifact_id != evaluation_id:
-            return None
-        return payload
+            return "unavailable", None, "Published evaluation artifact could not be read"
+        try:
+            expected_pair = json.loads(row["evaluation_pair"])
+        except (TypeError, ValueError):
+            return "unavailable", None, "Registered evaluation pair is invalid"
+        if (not isinstance(payload, dict)
+                or payload.get("evaluation_id") != evaluation_id
+                or payload.get("schema_version") != _PAIR_VERSION
+                or payload.get("pair") != expected_pair):
+            return "unavailable", None, "Published evaluation does not match its registered pair"
+        return "completed", payload, None
 
     def _experiment_evidence(self, db, experiment_id):
         rows = db.execute(
             """SELECT e.*,v.status AS evaluation_status,v.reason AS evaluation_reason,
-                      v.attempts AS evaluation_attempts
+                      v.attempts AS evaluation_attempts,v.pair AS evaluation_pair
                FROM experiment_evidence e
                LEFT JOIN evaluations v ON v.session_id=e.session_id AND v.id=e.evaluation_id
                WHERE e.experiment_id=?
@@ -225,13 +235,7 @@ class ResearchSessions:
         ).fetchall()
         evidence = []
         for row in rows:
-            result = self._read_evidence_result(row["session_id"], row["evaluation_id"])
-            if result is not None:
-                status = "completed"
-            elif row["evaluation_status"] is not None:
-                status = row["evaluation_status"]
-            else:
-                status = "missing"
+            status, result, reason = self._evidence_status_and_result(row)
             evidence.append({
                 "experiment_id": row["experiment_id"],
                 "plan_revision": row["plan_revision"],
@@ -242,7 +246,7 @@ class ResearchSessions:
                 "evidence_kind": row["evidence_kind"],
                 "created_at": row["created_at"],
                 "status": status,
-                "reason": None if result is not None else row["evaluation_reason"],
+                "reason": reason,
                 "attempts": row["evaluation_attempts"],
                 "result": result,
             })
