@@ -40,7 +40,18 @@ def main():
     fork.add_argument("--branch", default=MAIN_BRANCH, help="Source branch")
     fork.add_argument("--turn-id", type=int, required=True)
     fork.add_argument("--name")
+    tui = commands.add_parser("tui", help="Open the interactive research session terminal interface")
+    tui.add_argument("--session", help="Session ID to open after startup")
+    tui.add_argument("--branch", help="Branch ID to open after startup")
+    tui.add_argument("--theme", help="Theme name: alpha-night, alpha-day, ansi or auto")
     args = parser.parse_args()
+    if args.command == "tui":
+        from alphax.tui.cli import run as run_tui
+
+        try:
+            return run_tui(args)
+        except KeyboardInterrupt:
+            parser.exit(130, "Interrupted\n")
     try:
         sessions = ResearchSessions(args.store)
         if args.command == "list":
