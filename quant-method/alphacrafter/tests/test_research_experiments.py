@@ -1163,6 +1163,76 @@ class ResearchExperimentsTests(unittest.TestCase):
             "eval-queued-result", "eval-newer-result",
         })
 
+    def test_record_experiment_evidence_registers_only_valid_published_artifacts(self):
+        sessions, session_id = self._sessions("record-artifact-validation-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+        pair = {"control": CONTROL, "variant": VARIANT}
+        invalid_payloads = {
+            "eval-bad-schema": {
+                "schema_version": 2, "evaluation_id": "eval-bad-schema",
+                "pair": pair, "horizons": {},
+            },
+            "eval-bad-id": {
+                "schema_version": 1, "evaluation_id": "some-other-evaluation",
+                "pair": pair, "horizons": {},
+            },
+            "eval-bad-pair": {
+                "schema_version": 1, "evaluation_id": "eval-bad-pair",
+                "pair": {"control": VARIANT, "variant": CONTROL}, "horizons": {},
+            },
+        }
+        with sessions._db() as db:
+            for evaluation_id, payload in invalid_payloads.items():
+                db.execute(
+                    "INSERT INTO evaluations(session_id,id,pair,status,attempts,reason) VALUES(?,?,?,?,?,?)",
+                    (session_id, evaluation_id, json.dumps(pair), "completed", 1, None),
+                )
+                directory = sessions.root / "sessions" / session_id / "evaluations" / evaluation_id
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / "result.json").write_text(json.dumps(payload), encoding="utf-8")
+        for evaluation_id in invalid_payloads:
+            detail = self._record_with_time(
+                sessions, "2026-01-02T00:00:00+00:00",
+                created["id"], 1, session_id, evaluation_id,
+            )
+            self.assertEqual(detail["artifacts"], [])
+            evidence = next(
+                item for item in detail["evidence"] if item["evaluation_id"] == evaluation_id
+            )
+            self.assertEqual(evidence["status"], "unavailable")
+        self.assertIsNone(detail["primary_metric"])
+
+        self._insert_evaluation(
+            sessions, session_id, "eval-not-completed-valid", status="failed",
+        )
+        directory = sessions.root / "sessions" / session_id / "evaluations" / "eval-not-completed-valid"
+        directory.mkdir(parents=True, exist_ok=True)
+        (directory / "result.json").write_text(json.dumps({
+            "schema_version": 1, "evaluation_id": "eval-not-completed-valid",
+            "pair": pair, "horizons": {"5d": {"variant_minus_control": {"rank_ic": 0.5}}},
+        }), encoding="utf-8")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:01:00+00:00",
+            created["id"], 1, session_id, "eval-not-completed-valid",
+        )
+        self.assertEqual(detail["artifacts"], [])
+
+        valid_path = self._insert_evaluation(
+            sessions, session_id, "eval-valid-result", status="completed", delta=0.02,
+        )
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:02:00+00:00",
+            created["id"], 1, session_id, "eval-valid-result",
+        )
+        self.assertEqual(len(detail["artifacts"]), 1)
+        self.assertEqual(detail["artifacts"][0]["artifact_id"], "eval-valid-result-result")
+        self.assertEqual(detail["artifacts"][0]["kind"], "evaluation_result")
+        self.assertEqual(detail["artifacts"][0]["path"], str(valid_path))
+        self.assertEqual(detail["artifacts"][0]["sha256"], _sha256(valid_path))
+        self.assertEqual(detail["primary_metric"]["value"], 0.02)
+
     def test_record_experiment_evidence_run_status_priority_and_latest_terminal(self):
         sessions, session_id = self._sessions("record-status-store")
         with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):

@@ -840,7 +840,7 @@ class ResearchSessions:
             if session_row is None:
                 raise ValueError("Unknown research session")
             evaluation_row = db.execute(
-                "SELECT 1 FROM evaluations WHERE session_id=? AND id=?",
+                "SELECT * FROM evaluations WHERE session_id=? AND id=?",
                 (session_id, evaluation_id),
             ).fetchone()
             if evaluation_row is None:
@@ -873,16 +873,24 @@ class ResearchSessions:
                 ),
             )
             result_path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
-            if result_path.is_file():
-                db.execute(
-                    """INSERT OR IGNORE INTO experiment_artifacts(
-                           experiment_id,artifact_id,kind,path,sha256,created_at
-                       ) VALUES(?,?,?,?,?,?)""",
-                    (
-                        experiment["id"], f"{evaluation_id}-result", "evaluation_result",
-                        str(result_path), self._file_sha256(result_path), now,
-                    ),
-                )
+            if evaluation_row["status"] == "completed" and result_path.is_file():
+                artifact_status, payload, _ = self._evidence_status_and_result({
+                    "session_id": session_id,
+                    "evaluation_id": evaluation_id,
+                    "evaluation_status": evaluation_row["status"],
+                    "evaluation_reason": evaluation_row["reason"],
+                    "evaluation_pair": evaluation_row["pair"],
+                })
+                if artifact_status == "completed" and isinstance(payload, dict):
+                    db.execute(
+                        """INSERT OR IGNORE INTO experiment_artifacts(
+                               experiment_id,artifact_id,kind,path,sha256,created_at
+                           ) VALUES(?,?,?,?,?,?)""",
+                        (
+                            experiment["id"], f"{evaluation_id}-result", "evaluation_result",
+                            str(result_path), self._file_sha256(result_path), now,
+                        ),
+                    )
             evidence = self._experiment_evidence(db, experiment["id"])
             active = self._active_revision(db, experiment)
             status = self._derive_run_status(active, evidence)
