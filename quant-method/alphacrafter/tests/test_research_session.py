@@ -2,6 +2,7 @@
 
 from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -640,6 +641,68 @@ class ResearchSessionTests(unittest.TestCase):
             evaluation_id,
             checks["evaluation_evidence"]["evidence"]["evaluation_ids"],
         )
+
+    def test_evaluate_registers_evaluation_result_artifact_for_linked_experiments(self):
+        first = self.approve_plan(PAIR, hypothesis="Primary artifact plan.")
+        second = self.approve_plan(PAIR, hypothesis="Duplicate config artifact plan.")
+        evaluation_id = self.submit_planned(first, PAIR, "artifact-a")
+        self.assertEqual(self.submit_planned(second, PAIR, "artifact-b"), evaluation_id)
+
+        queued = self.sessions.get_experiment(first["id"])
+        self.assertEqual(queued["evidence"][0]["status"], "queued")
+        self.assertEqual(queued["artifacts"], [])
+
+        completed = self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        result_path = Path(completed["artifact"])
+        self.assertTrue(result_path.is_file())
+        expected_sha256 = hashlib.sha256(result_path.read_bytes()).hexdigest()
+        for experiment in (first, second):
+            detail = self.sessions.get_experiment(experiment["id"])
+            self.assertEqual(detail["run_status"], "completed")
+            self.assertEqual(len(detail["artifacts"]), 1)
+            artifact = detail["artifacts"][0]
+            self.assertEqual(artifact["artifact_id"], f"{evaluation_id}-result")
+            self.assertEqual(artifact["kind"], "evaluation_result")
+            self.assertEqual(artifact["path"], str(result_path))
+            self.assertEqual(artifact["sha256"], expected_sha256)
+
+        def must_not_run(_scope, _pair):
+            raise AssertionError("evaluator must not run for a completed evaluation")
+
+        # Re-running a completed evaluation stays idempotent and does not duplicate artifacts.
+        again = self.sessions.evaluate(self.session_id, evaluation_id, must_not_run)
+        self.assertEqual(again["status"], "completed")
+        for experiment in (first, second):
+            self.assertEqual(
+                len(self.sessions.get_experiment(experiment["id"])["artifacts"]), 1,
+            )
+
+        # The completed idempotent path repairs a missing artifact row for linked evidence.
+        with self.sessions._db() as db:
+            db.execute(
+                "DELETE FROM experiment_artifacts WHERE experiment_id=?",
+                (first["id"],),
+            )
+        self.assertEqual(self.sessions.get_experiment(first["id"])["artifacts"], [])
+        recovered = self.sessions.evaluate(self.session_id, evaluation_id, must_not_run)
+        self.assertEqual(recovered["status"], "completed")
+        restored = self.sessions.get_experiment(first["id"])["artifacts"]
+        self.assertEqual(len(restored), 1)
+        self.assertEqual(restored[0]["path"], str(result_path))
+        self.assertEqual(restored[0]["sha256"], expected_sha256)
+
+        # Invalid published payloads must not be registered as artifacts.
+        with self.sessions._db() as db:
+            db.execute(
+                "DELETE FROM experiment_artifacts WHERE experiment_id=?",
+                (first["id"],),
+            )
+        invalid_payload = json.loads(result_path.read_text(encoding="utf-8"))
+        invalid_payload["schema_version"] = 999
+        result_path.write_text(json.dumps(invalid_payload), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "does not match its registered pair"):
+            self.sessions.evaluate(self.session_id, evaluation_id, must_not_run)
+        self.assertEqual(self.sessions.get_experiment(first["id"])["artifacts"], [])
 
     def test_completed_evaluation_is_idempotent_after_plan_edit(self):
         experiment = self.approve_plan(PAIR)

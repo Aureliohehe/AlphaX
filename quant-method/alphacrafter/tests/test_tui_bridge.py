@@ -744,6 +744,7 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         self.assertEqual(queued["stage"], "Queued")
         self.assertEqual(queued["evidence"][0]["evaluation_id"], evaluation_id)
         self.assertEqual(queued["evidence"][0]["status"], "queued")
+        self.assertEqual(queued["artifacts"], [])
         self.assertIsNone(queued["primary_metric"])
         queued_checks = {check["name"]: check for check in queued["checks"]}
         self.assertEqual(queued_checks["evaluation_evidence"]["state"], "pending")
@@ -760,6 +761,13 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         self.assertEqual(completed["run_status"], "completed")
         self.assertEqual(completed["stage"], "Training diagnostic")
         self.assertIsInstance(evidence["result"], dict)
+        self.assertEqual(len(completed["artifacts"]), 1)
+        artifact = completed["artifacts"][0]
+        self.assertEqual(artifact["artifact_id"], f"{evaluation_id}-result")
+        self.assertEqual(artifact["kind"], "evaluation_result")
+        self.assertTrue(Path(artifact["path"]).is_file())
+        self.assertEqual(Path(artifact["path"]).name, "result.json")
+        self.assertRegex(artifact["sha256"], r"^[0-9a-f]{64}$")
         self.assertIsNotNone(completed["primary_metric"])
         self.assertEqual(completed["primary_metric"]["label"], "5d Δ Rank IC")
         self.assertNotEqual(completed["primary_metric"]["text"], "—")
@@ -942,6 +950,13 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         for detail in completed:
             self.assertEqual(len(detail["evidence"]), 1)
             self.assertEqual(detail["evidence"][0]["status"], "completed")
+            self.assertEqual(len(detail["artifacts"]), 1)
+            artifact = detail["artifacts"][0]
+            self.assertEqual(artifact["artifact_id"], f"{detail['evidence'][0]['evaluation_id']}-result")
+            self.assertEqual(artifact["kind"], "evaluation_result")
+            self.assertTrue(Path(artifact["path"]).is_file())
+            self.assertEqual(Path(artifact["path"]).name, "result.json")
+            self.assertRegex(artifact["sha256"], r"^[0-9a-f]{64}$")
             self.assertIsNotNone(detail["primary_metric"])
             checks = {check["name"]: check["state"] for check in detail["checks"]}
             self.assertEqual(checks["evaluation_evidence"], "checked")

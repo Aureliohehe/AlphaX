@@ -554,6 +554,10 @@ propose_research_plan（awaiting_confirmation）
   → Ctrl+R 全局 Experiments Registry：检查详情 / 对比 / 复现
 ```
 
+- **证据与产物登记**：提交计划评估时写入 evidence 并绑定当前已批准 revision；`evaluate()`
+  成功发布有效 `result.json` 后，会为所有关联该 session/evaluation evidence 的实验登记
+  `evaluation_result` artifact（真实路径与 `sha256`，重复写入幂等）。已完成评估的幂等
+  重跑若发现 artifact 缺失会补登记；缺失或校验失败的发布结果不会登记 artifact。
 - **Research Plan 浮层**：打开会话、完成一轮或评估结束并刷新后，若当前 session
   最新实验为 `awaiting_confirmation` 且该 revision 尚未展示过，自动打开 `Research Plan`
   浮层（同一 revision 不重复弹出）。显示 `◇ RESEARCH PLAN`、plan ID/revision、
@@ -617,7 +621,8 @@ python report/tui/test/fixtures/seed_session.py /tmp/alphax-phase1 --phase1
 - [02-experiments-registry.png](docs/screenshots/phase1/02-experiments-registry.png)：
   `Ctrl+R` 全局 Experiments Registry（多实验、待确认/已批准/已完成证据/重复标记）
 - [03-experiment-detail-checks.png](docs/screenshots/phase1/03-experiment-detail-checks.png)：
-  已完成实验只读详情与机械 Checks（Checked/Pending/Unverified 如实区分）
+  已完成实验只读详情（含真实 `result.json` artifact 路径/`sha256`）与机械 Checks
+  （Checked/Pending/Unverified 如实区分）
 - [04-experiment-compare.png](docs/screenshots/phase1/04-experiment-compare.png)：
   两个已完成实验的 `EXPERIMENT DIFF`
 - [05-research-plan-awaiting-80x24.png](docs/screenshots/phase1/05-research-plan-awaiting-80x24.png)：

@@ -1073,6 +1073,46 @@ class ResearchSessions:
             for row in rows
         ]
 
+    def _register_evaluation_artifact(
+        self, db, experiment_id, session_id, evaluation_id, now,
+    ):
+        row = db.execute(
+            """SELECT id AS evaluation_id, session_id, status AS evaluation_status,
+                      reason AS evaluation_reason, pair AS evaluation_pair
+               FROM evaluations WHERE session_id=? AND id=?""",
+            (session_id, evaluation_id),
+        ).fetchone()
+        if row is None or row["evaluation_status"] != "completed":
+            return False
+        status, payload, _ = self._evidence_status_and_result(row)
+        if status != "completed" or not isinstance(payload, dict):
+            return False
+        result_path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
+        db.execute(
+            """INSERT OR IGNORE INTO experiment_artifacts(
+                   experiment_id,artifact_id,kind,path,sha256,created_at
+               ) VALUES(?,?,?,?,?,?)""",
+            (
+                experiment_id, f"{evaluation_id}-result", "evaluation_result",
+                str(result_path), self._file_sha256(result_path), now,
+            ),
+        )
+        return True
+
+    def _register_linked_evaluation_artifacts(self, session_id, evaluation_id):
+        now = utc_now()
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT DISTINCT experiment_id FROM experiment_evidence
+                   WHERE session_id=? AND evaluation_id=?
+                   ORDER BY experiment_id ASC""",
+                (session_id, evaluation_id),
+            ).fetchall()
+            for row in rows:
+                self._register_evaluation_artifact(
+                    db, row["experiment_id"], session_id, evaluation_id, now,
+                )
+
     def record_experiment_evidence(
         self, experiment_id: str, revision: int, session_id: str, evaluation_id: str,
         *, kind: str = "paired_training_diagnostic",
@@ -1132,25 +1172,9 @@ class ResearchSessions:
                     kind.strip(), now,
                 ),
             )
-            result_path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
-            if evaluation_row["status"] == "completed" and result_path.is_file():
-                artifact_status, payload, _ = self._evidence_status_and_result({
-                    "session_id": session_id,
-                    "evaluation_id": evaluation_id,
-                    "evaluation_status": evaluation_row["status"],
-                    "evaluation_reason": evaluation_row["reason"],
-                    "evaluation_pair": evaluation_row["pair"],
-                })
-                if artifact_status == "completed" and isinstance(payload, dict):
-                    db.execute(
-                        """INSERT OR IGNORE INTO experiment_artifacts(
-                               experiment_id,artifact_id,kind,path,sha256,created_at
-                           ) VALUES(?,?,?,?,?,?)""",
-                        (
-                            experiment["id"], f"{evaluation_id}-result", "evaluation_result",
-                            str(result_path), self._file_sha256(result_path), now,
-                        ),
-                    )
+            self._register_evaluation_artifact(
+                db, experiment["id"], session_id, evaluation_id, now,
+            )
             evidence = self._experiment_evidence(db, experiment["id"])
             active = self._active_revision(db, experiment)
             status = self._derive_run_status(active, evidence)
@@ -1767,6 +1791,7 @@ class ResearchSessions:
                 # fail an already-completed evaluation.
                 self._evaluation_state(session_id, evaluation_id, "completed")
                 row = self._evaluation(session_id, evaluation_id)
+                self._register_linked_evaluation_artifacts(session_id, evaluation_id)
                 return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
             with self._db() as db:
                 gate_issues = self._evaluation_gate_issues(db, session, row)
@@ -1792,6 +1817,7 @@ class ResearchSessions:
                 raise
             self._evaluation_state(session_id, evaluation_id, "completed")
             row = self._evaluation(session_id, evaluation_id)
+            self._register_linked_evaluation_artifacts(session_id, evaluation_id)
         return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
 
     def show(self, session_id, branch_id=MAIN_BRANCH):
