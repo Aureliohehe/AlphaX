@@ -8,7 +8,8 @@ test-alphacrafter:
 	cd quant-method/alphacrafter && $(PYTHON) -m unittest discover -v
 
 test-tui:
-	cd quant-method/alphacrafter && $(PYTHON) -m unittest discover -s tests -p 'test_tui*.py' -v
+	ALPHAX_PYTHON="$(PYTHON)" npm --prefix report/tui test
+	cd quant-method/alphacrafter && $(PYTHON) -m unittest tests.test_tui_bridge -v
 
 test-machine-learn:
 	cd quant-method/machine-learn && $(PYTHON) -m unittest discover -v

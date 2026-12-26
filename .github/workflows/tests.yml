@@ -63,21 +63,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: report/tui/package-lock.json
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: |
-            requirements/core.lock
-            requirements/tui.lock
-      - name: Install core and optional TUI dependencies
+          cache-dependency-path: requirements/core.lock
+      - name: Install core Python environment
         run: |
           python -m pip install --require-hashes -r requirements/core.lock
-          python -m pip install --require-hashes -r requirements/tui.lock
-          python -m pip install --no-deps --no-build-isolation -e '.[tui]'
+          python -m pip install --no-deps --no-build-isolation -e .
           python -m pip check
-      - name: Run headless TUI tests
-        run: make test-tui PYTHON=python
+      - name: Install TypeScript TUI dependencies
+        run: npm ci --prefix report/tui
+      - name: Typecheck, build and test TUI
+        run: |
+          npm --prefix report/tui run typecheck
+          npm --prefix report/tui run build
+          make test-tui PYTHON=python
 
   lint:
     runs-on: ubuntu-latest

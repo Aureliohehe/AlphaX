@@ -33,22 +33,21 @@ pip-compile --allow-unsafe --generate-hashes --strip-extras --no-emit-index-url 
 
 | 环境 | 参考平台与 Python | 锁文件 | 验证命令 |
 | --- | --- | --- | --- |
-| TUI | Linux x86_64，3.13 | `tui.lock` | `make test-tui PYTHON=python` |
 | LLM | Linux x86_64，3.13 | `llm.lock` | `make test-llm PYTHON=python` |
 | Qlib 与 XGBoost | Linux x86_64，3.12 | `qlib.lock` | `make test-qlib PYTHON=python` |
 | 静态检查 | Linux x86_64，3.13 | `dev.lock` | `make lint PYTHON=python` |
 
-TUI 是可选交互界面，核心环境不安装 Textual。安装 TUI 依赖后可用以下方式启动：
+TUI 是独立的 TypeScript 前端（`report/tui`），使用 Node.js `^22.19 || >=24` 与 npm 安装和构建；核心 Python 环境不安装 Textual，也不把 TUI 依赖混入 Python 锁文件。安装核心 Python 环境和 Node 依赖后启动：
 
 ```bash
 python -m pip install --require-hashes -r requirements/core.lock
-python -m pip install --require-hashes -r requirements/tui.lock
-python -m pip install --no-deps --no-build-isolation -e '.[tui]'
-python -m pip check
-python quant-method/alphacrafter/run_research_session.py --store ./research-local tui
+python -m pip install --no-deps --no-build-isolation -e .
+npm --prefix report/tui ci
+npm --prefix report/tui run build
+./tui
 ```
 
-缺少 `textual` 时 `tui` 子命令会打印上述 `pip install -e '.[tui]'` 安装提示并以非零状态退出，不会创建或修改会话存储。
+`make test-tui PYTHON=python` 运行 TypeScript 测试与 Python 桥接测试。`report/tui` 的依赖版本锁定在 `report/tui/package-lock.json`。
 
 例如，在 Python 3.13 虚拟环境安装 LLM 依赖：
 
@@ -64,4 +63,4 @@ make test-llm PYTHON=python
 
 LLM 集成测试实际运行 LangGraph 分发、合并及局部失败处理，替换外部模型响应；LiteLLM 使用本地 mock_response 验证响应协议。测试禁用模型费用表的远程加载和 LangSmith 跟踪，并阻止测试期间的 socket 连接。它不验证供应商认证或线上模型行为。Qlib 测试实际运行归一化、DatasetH、XGBModel 训练和周频打分器，不下载行情。
 
-更新可选锁文件时，在表中指定 Python 的维护环境中运行相同的 pip-compile 命令，将 `core` 替换为 `tui`、`llm`、`qlib` 或 `dev`。这些锁文件仅针对各自参考环境解析；其他操作系统及 Python 版本需要单独验证。子目录原有 requirements 入口继续保留兼容，但不提供同等的传递依赖锁定保证。
+更新可选锁文件时，在表中指定 Python 的维护环境中运行相同的 pip-compile 命令，将 `core` 替换为 `llm`、`qlib` 或 `dev`。这些锁文件仅针对各自参考环境解析；其他操作系统及 Python 版本需要单独验证。子目录原有 requirements 入口继续保留兼容，但不提供同等的传递依赖锁定保证。

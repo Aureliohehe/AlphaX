@@ -265,60 +265,63 @@ python run_research_session.py --store ./research-local send "$SESSION_ID" --bra
 
 ### 研究会话终端界面（TUI，可选）
 
-核心环境不安装 Textual。要使用交互式终端界面，从仓库根目录在独立 Python 3.13 环境安装 `tui` 可选依赖及其锁文件：
+TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：
 
 ```bash
 python -m pip install --require-hashes -r requirements/core.lock
-python -m pip install --require-hashes -r requirements/tui.lock
-python -m pip install --no-deps --no-build-isolation -e '.[tui]'
-python -m pip check
+python -m pip install --no-deps --no-build-isolation -e .
+npm --prefix report/tui ci
+npm --prefix report/tui run build
 ```
-
-也可在已有核心虚拟环境中执行 `python -m pip install -e '.[tui]'` 安装声明的依赖版本。TUI 直接使用同一个 `--store` 的 SQLite 会话、分支、评估和实验产物，与 CLI/Web 交替打开不需要同步或迁移；不经过 Web 服务，也不改变本机存储权限、端点校验或模型凭据规则。浏览、筛选和检查已有会话无需模型密钥，发送消息时才按当前会话配置要求模型密钥和有效端点。
 
 从仓库根目录启动：
 
 ```bash
 ./tui
-./tui --session "$SESSION_ID" --branch "$BRANCH_ID" --theme alpha-day
+./tui --session "$SESSION_ID" --branch "$BRANCH_ID" --theme quiet-quant
 ALPHAX_TUI_STORE=/path/to/store ./tui
 ```
 
-启动器默认使用仓库内的 `research-local`。也可以继续通过 `run_research_session.py --store <目录> tui` 启动。`--session` 直接打开指定会话，`--branch` 配合 `--session` 指定分支，`--theme` 优先于环境变量和持久化偏好。缺少 `textual` 时命令在打开存储前退出并给出 `python -m pip install -e '.[tui]'` 安装提示。
+也可以通过 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui [--session ID] [--branch ID] [--theme NAME]` 启动兼容入口；它把参数转发到同一 TypeScript CLI。缺少 Node 或构建产物时在打开存储前给出安装/构建提示并退出。
 
-**执行日志原型**可用 `./tui --prototype` 启动。`/run` 演示工具执行和流式回复，`/permission` 演示写入审批，`/fail` 演示失败。`F6` 切换焦点，`Ctrl+B` 切换工作区侧栏，`F1` 打开帮助。宽屏可拖动分隔线，侧栏聚焦时用 `Shift+←/→` 切换标签。`--theme ansi` 可强制使用 ANSI 16 色。任务、指标和操作结果均为演示数据，目录、Git 分支和 `@file` 候选来自当前工作区。
+TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临时流式草稿；Python 侧 `alphax/tui_bridge.py` 通过 stdio JSON Lines 协议提供会话、分支、流式 `send`/取消、配对评估与恢复，继续作为 SQLite、模型调用、评估、锁、权限、端点和凭据规则的真源。与 CLI/Web 交替打开同一 `--store` 不需要同步或迁移；浏览已有会话无需模型密钥，发送消息时才按现有规则要求模型密钥和有效端点。
 
 **功能**
 
-- 会话首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选，`n` 新建会话（复用 `prepare_scope` 校验）。
-- 会话页显示轮次转录、工具卡、上下文压缩记录和流式回复，可继续发送、取消运行、切换/创建分支以及启动/重试配对评估。
-- 宽屏（至少 93 列）自动分栏显示评估侧栏；窄屏用全屏浮层。40 列下保留关键内容，低于 32 列显示“终端窗口过小”占位。
-- 长会话只渲染尾部窗口，`Ctrl+E` 加载更早轮次；工具卡默认折叠，`Ctrl+O` 展开参数与输出。流式事件按批次合并刷新，长文本限制显示尾部。
-- 外部 CLI/Web 占用会话锁或存在未完成轮次时给出可操作提示；`Ctrl+R` 重新读取并恢复 `interrupted` 状态。退出会取消活动请求、有限等待后台 worker 并恢复终端。
+- 空会话首页显示带原创 5 行字符徽记（窄屏自动切换 3 行紧凑版）与 `A workspace for quantitative discovery.` 定位语的 `AlphaX` Welcome 启动页：三项可交互研究任务建议（因子发现 / 稳健性评估 / 历史实验对比）、可直接输入问题的 Composer；`Enter` 使用内置 S&P 500 默认 scope 创建真实会话并发送问题；`Ctrl+N` 打开快速开始自定义参数（`a` 高级设置）；Welcome 始终是稳定启动页，已有会话按 `Tab` 进入会话列表，列表内 `Esc`/`Tab` 返回 Welcome。
+- 有会话时首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选。
+- 会话页采用 Quiet Quant 工作台：转录投影真实轮次、Markdown、工具调用摘要（`Ctrl+O` 展开参数/输出）、上下文压缩、流式回复与失败/取消原因；`RESEARCH RESULTS` 展示真实训练期配对诊断（1d/5d control / variant / Δ 的 Rank IC、ICIR、Turnover、paired rows/sessions）。
+- Inspector 展示真实 Agent 状态、scope/训练窗口/特征数、评估列表、来自 `model_finished.usage` 的 token 统计、已完成评估产物和运行信息；宽屏（≥93 列）分栏，窄屏 `Ctrl+B` 打开独立视图。40 列保留核心内容，低于 32 列显示“终端窗口过小”占位。
+- `Ctrl+R` 打开实验历史并用真实评估指标做差异对比（不会生成虚构的年化/回撤/净值）；`/refresh` 重新读取并恢复外部占用或 `interrupted` 状态。当前研究会话仅提供训练期配对诊断，界面明确标注“非样本外回测 / 无年化收益 / 最大回撤 / 净值曲线数据”。
+- 转录可滚动且流式输出不强制拉回底部；`/` 命令面板、`@` 产物补全、输入历史和 `Tab` 焦点切换全部可用；长会话只渲染尾部窗口，`Ctrl+E` 加载更早轮次。退出会取消活动请求、有限等待后台 worker 并恢复终端。
 
 **按键与命令**
 
 | 场景 | 按键/命令 | 行为 |
 | --- | --- | --- |
-| 通用 | `?` | 打开帮助浮层；`Esc` 关闭 |
-| 通用 | `/sessions`、`/new`、`/branch`、`/evals`、`/theme`、`/help`、`/quit` | 快捷入口；未知 `/` 命令按普通消息发送 |
-| 首页 | `↑`/`↓`、`Enter`、`n`、输入文字、`q` | 选择、打开、新建、筛选、退出（筛选为空时 `n`/`q` 生效） |
-| 输入框 | `Enter` | 空闲时发送当前消息 |
-| 输入框 | `Shift+Enter` / `Ctrl+J` | 插入换行 |
+| 通用 | `?` | 输入框为空时打开帮助浮层；`Esc` 关闭 |
+| 通用 | `/sessions`、`/new`、`/branch`、`/evals`、`/history`、`/artifacts`、`/refresh`、`/cancel`、`/theme`、`/help`、`/quit` | 命令面板入口；未知 `/` 命令按普通消息发送 |
+| 通用 | `Ctrl+B` / `Ctrl+R` / `Ctrl+O` / `Ctrl+E` | Inspector 开关 / 实验历史 / 执行详情 / 加载更早轮次 |
+| 通用 | `Tab` / `Shift+Tab` | 循环焦点：Composer → Transcript → Inspector |
+| Welcome 首页 | `↑`/`↓`、`Enter`、输入问题、`Ctrl+N`、`Tab`、`Ctrl+C` | 选择研究建议 / 启动研究 / 输入自定义问题 / 打开快速开始 / 查看已保存会话 / 退出 |
+| 会话列表 | `↑`/`↓`、`Enter`、`n`、输入文字、`q` | 选择、打开、新建、筛选、退出（筛选为空时 `n`/`q` 生效） |
+| 新建会话 | `Enter` / `a` / `Tab` / `Esc` | 快速开始直接创建 / 进入高级设置 / 切换高级字段 / 返回或取消 |
+| 输入框 | `Enter` / `Shift+Enter` / `Ctrl+J` | 发送 / 换行（命令面板打开时 Enter 执行选中命令，Tab 补全） |
+| 输入框 | `↑`/`↓` | 无补全时浏览已提交输入历史 |
 | 运行中 | `Esc` / `Ctrl+C` | 请求取消当前轮次，界面不退出 |
 | 空闲 | `Ctrl+C` | 清空草稿；空输入连续两次确认退出 |
 | 空闲 | `Ctrl+D` | 空输入连续两次确认退出 |
-| 会话页 | `Tab` | 打开分支选择器（`↑`/`↓` 选择、`Enter` 切换，聚焦表单后 `Enter` 创建） |
-| 会话页 | `Ctrl+B` | 宽屏切换评估侧栏；窄屏打开/关闭评估浮层 |
-| 会话页 | `/evals` 或评估面板 | `↑`/`↓` 选择，`Enter` 启动/重试或查看详情 |
-| 会话页 | `Ctrl+E` / `Ctrl+O` / `Ctrl+R` | 加载更早轮次 / 展开工具详情 / 重新读取并恢复会话 |
-| 浮层 | `↑`/`↓`、`Enter`、`Esc` | 浮层独占按键并逐层关闭 |
+| Transcript 聚焦 | `↑`/`↓`、`PgUp`/`PgDn` | 滚动转录；不强制跟随最新输出 |
+| Inspector 聚焦 | `↑`/`↓`、`Enter` | 选择配对评估，启动/重试或打开详情 |
+| 浮层 | `↑`/`↓`、`Enter`、`Esc`、`Ctrl+O` | 浮层独占按键；历史浮层可展开/收起表达式；逐层关闭 |
 
-**主题与偏好**
+**Quiet Quant 主题与偏好**
 
-缺省主题为 `alpha-night`，可选 `alpha-day`、`ansi`（16 色回退）或 `auto`（通过 OSC 11 探测背景，短超时或失败回落夜间）。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme` 和 `ALPHAX_TUI_THEME` 可覆盖。偏好文件只保存主题、最近位置和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
+缺省主题为 `quiet-quant`：固定语义 token（背景 `#101715`、表面 `#19231E`、边框 `#303C35`、正文 `#D6DED5`、弱化 `#84958B`、强调 `#B5CBA9`、成功 `#91B99B`、警告 `#D3B77C`、错误 `#D18C8C`），按终端能力自动降级到 256 色 / 16 色 ANSI；可选 `ansi` 强制 16 色、`auto` 等同 `quiet-quant`。旧偏好 `alpha-night` / `alpha-day` 读取时自动迁移为 `quiet-quant`。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme`、`ALPHAX_TUI_THEME`、`ALPHAX_TUI_COLOR`（`truecolor`/`ansi256`/`ansi16`/`none`）可覆盖。偏好文件只保存主题和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
 
-TUI 测试入口为 `make test-tui PYTHON=python`，包含无 TTY 控制器/投影测试、Textual 无头交互测试及真实 PTY 冒烟测试；核心环境运行 `make test-alphacrafter` 不要求 Textual。设计计划见 [`docs/alphacrafter/TUI_DESIGN_PLAN.md`](../../docs/alphacrafter/TUI_DESIGN_PLAN.md)，从 dsh-TUI 借鉴内容的 MIT 许可声明见 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](../../docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+**Quiet Quant 高保真原型**可用 `./tui --prototype` 或 `node report/tui/dist/cli.js --prototype` 启动（Stage 2）。原型覆盖一次完整模拟研究流程：输入问题或直接 `Enter` 启动 → 多 Agent 协作（Miner / Screener / Validator）→ 因子表（`Tab` 聚焦后 `s` 排序、`↑/↓` 选择、`Enter` 展开）→ 样本内外回测与带 `IS/OOS` 分界标记的 Braille 收益曲线 → Inspector 研究产物导航与只读预览（`Ctrl+B`；窄屏为独立视图）。会话区采用轻量时间线：`◆ You` 用户消息底带、`α AlphaX Agent` 状态行、`│` 轻轨内容与 `TOOLS` 摘要（`Ctrl+O` 展开参数/输出）、`◇ RESEARCH RESULT` 报告块；Inspector 仅展示当前 Agent 状态、进度、Scope、Context、Artifacts 与 Run，不重复转录区的 Agent 管道/产物列表。其他按键：`Ctrl+R` 实验历史与 ExperimentDiff、`Ctrl+O` 展开/隐藏执行详情、`Ctrl+T` 切换 Research/Review、`Shift+Enter`/`Ctrl+J` 换行、`PgUp/PgDn` 滚动、`/` 命令面板、`@` 产物引用、`?` 帮助、`Esc` 关闭/取消、`Ctrl+C` 取消/清空/双按退出。命令包括 `/run`、`/fail`、`/cancel`、`/history`、`/artifacts`、`/mode`、`/clear`、`/permission`、`/help`、`/quit`。所有任务、指标、曲线和产物均为模拟数据并在界面标注 `SIMULATED`，不代表真实回测。设计规范与原型截图见 [`report/tui/DESIGN.md`](../../report/tui/DESIGN.md) 和 `report/tui/docs/screenshots/`。
+
+TUI 测试入口为 `make test-tui PYTHON=python`，运行 `report/tui` 的 Node/Ink 无头测试、启动器测试、原型测试和 Python 桥接测试；核心环境运行 `make test-alphacrafter` 不要求 Node 或 Textual。设计文档见 [`docs/superpowers/specs/2026-12-25-tui-typescript-design.md`](../../docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，从 dsh-TUI 借鉴内容与 React/Ink 的 MIT 许可声明见 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](../../docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ### Miner 长期研究记忆
 

@@ -2,14 +2,23 @@
 set -eu
 
 repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-python=python3
-if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
-    python="$VIRTUAL_ENV/bin/python"
-elif [ -x "$repo_dir/.venv/bin/python" ]; then
-    python="$repo_dir/.venv/bin/python"
+
+if [ -n "${ALPHAX_NODE:-}" ]; then
+    node_bin="$ALPHAX_NODE"
+elif command -v node >/dev/null 2>&1; then
+    node_bin="node"
+else
+    echo "AlphaX TUI requires Node.js ^22.19 || >=24. Install Node.js and retry." >&2
+    exit 2
+fi
+
+cli="$repo_dir/report/tui/dist/cli.js"
+if [ ! -f "$cli" ]; then
+    echo "AlphaX TUI is not built. Run: npm --prefix report/tui ci && npm --prefix report/tui run build" >&2
+    exit 2
 fi
 
 store="${ALPHAX_TUI_STORE:-$repo_dir/research-local}"
-# This launcher explicitly starts the color interface. Keep the caller's environment intact.
+# Keep the caller's environment intact except enabling the color interface like the previous launcher.
 unset NO_COLOR
-exec "$python" "$repo_dir/quant-method/alphacrafter/run_research_session.py" --store "$store" tui "$@"
+exec "$node_bin" "$cli" --store "$store" "$@"

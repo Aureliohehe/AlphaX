@@ -88,20 +88,20 @@ python report/web/server.py
 
 ### 使用研究会话终端界面（TUI，可选）
 
-在独立的 Python 3.13 环境安装 TUI 可选依赖锁文件即可使用交互式终端界面；核心环境不需要 Textual：
+TUI 是 `report/tui/` 下的独立 TypeScript + React + Ink 终端应用，使用 Node.js `^22.19 || >=24`；核心 Python 环境不需要安装 Textual。首次使用在核心 Python 环境安装完成后，安装并构建 Node 依赖：
 
 ```bash
 python -m pip install --require-hashes -r requirements/core.lock
-python -m pip install --require-hashes -r requirements/tui.lock
-python -m pip install --no-deps --no-build-isolation -e '.[tui]'
-python -m pip check
+python -m pip install --no-deps --no-build-isolation -e .
+npm --prefix report/tui ci
+npm --prefix report/tui run build
 
 ./tui
 ```
 
-`./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。启动器依次选择已激活的虚拟环境、仓库的 `.venv` 和 `python3`，并在启动进程内启用彩色界面。`--session`、`--branch` 和 `--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题。
+`./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。空会话进入带原创像素徽记与 `A workspace for quantitative discovery.` 定位语的 `AlphaX` 欢迎页：可用 `↑/↓` 选择三个研究任务建议并 `Enter` 启动，也可直接输入研究问题；`Ctrl+N` 打开 **快速开始**（自动检测项目内置 S&P 500 数据与默认研究区间，`Enter` 创建真实研究会话，`a` 进入高级设置）；已有会话按 `Tab` 查看会话列表，列表内 `Esc`/`Tab` 返回 Welcome。研究页采用轻量时间线（`◆ You` / `α AlphaX Agent` / `│` 轻轨 / `TOOLS` / `◇ RESEARCH RESULT`），Inspector 只保留当前状态、实验切换、上下文与产物导航。`--session`、`--branch`、`--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题；`--prototype` 打开 Quiet Quant 高保真研究工作台原型（模拟研究流程，界面标注 `SIMULATED`）。Python CLI 的 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui` 会转发到同一 TypeScript 入口。
 
-TUI 复用现有本地存储、分支、配对评估和模型规则，浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行无头与 PTY 测试。设计计划见 [TUI 设计计划](docs/alphacrafter/TUI_DESIGN_PLAN.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+TypeScript 前端通过本地 JSON Lines 子进程桥接复用现有 Python 研究会话、SQLite、模型调用、配对评估和权限规则，与 CLI/Web 共用同一份数据；浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行 Node/Ink 测试和 Python 桥接测试。设计规范见 [Quiet Quant DESIGN.md](report/tui/DESIGN.md)，TypeScript 重构背景见 [TUI TypeScript 重构设计](docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ## 系统架构
 
@@ -266,4 +266,4 @@ python -m unittest discover -s integration -p test_workbench_agent.py -v
 
 仓库尚未通过 `LICENSE` 文件声明许可证。项目用于量化研究和教学。历史模拟与合成示例不构成投资建议，也不代表未来收益。
 
-研究会话 TUI 中参考并改编自 dsh-TUI 的小型 MIT 代码与设计说明，其版权与 MIT 许可全文记录在 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+研究会话 TUI 使用 React 与 Ink（MIT），并参考/改编自 dsh-TUI 的设计模式与小型 MIT 逻辑；版权与许可全文记录在 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
