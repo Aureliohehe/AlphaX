@@ -207,5 +207,5 @@ test('prototype shows an explicit small-terminal state below 32 columns', async 
   const app = render(<PrototypeScreen columns={24} theme={getTheme('quiet-quant')} />);
   await tick();
   const frame = app.lastFrame() ?? '';
-  assert.match(frame, /终端窗口过小/);
+  assert.match(frame, /终端过小/);
 });

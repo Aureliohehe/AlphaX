@@ -1,7 +1,9 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { Overlay } from '../components/Chrome.js';
+import { alignCell, displayWidth, truncateDisplay } from '../layout.js';
 import type { Theme } from '../theme.js';
+import { SYMBOLS } from '../symbols.js';
 
 export const NEW_SESSION_FIELDS: Array<{ key: string; label: string; defaultValue: string }> = [
   { key: 'market', label: '市场 (us/cn)', defaultValue: 'us' },
@@ -29,23 +31,47 @@ export function NewSessionScreen({
   columns: number;
   theme: Theme;
 }) {
+  const overlayWidth = Math.min(Math.max(36, columns - 4), 86);
+  const innerWidth = Math.max(18, overlayWidth - 6);
+  const labelWidth = Math.min(24, Math.max(12, Math.floor(innerWidth * 0.5)));
+  const valueWidth = Math.max(6, innerWidth - labelWidth - 4);
   return (
     <Overlay
       title="新建研究会话"
       width={columns}
       theme={theme}
-      footer="Enter 保存 · Esc 取消 · Tab 切换字段"
+      footer={columns < 52 ? 'Enter 保存 · Esc 取消' : 'Enter 保存 · Esc 取消 · Tab 切换字段'}
     >
-      {NEW_SESSION_FIELDS.map((field, index) => (
-        <Box key={field.key} flexDirection="column">
-          <Text color={index === fieldIndex ? theme.colors.accent : theme.colors.muted}>
-            {index === fieldIndex ? '› ' : '  '}
-            {field.label}
-          </Text>
-          <Text color={theme.colors.foreground}>  {values[field.key] || ' '}</Text>
+      {NEW_SESSION_FIELDS.map((field, index) => {
+        const focused = index === fieldIndex;
+        const value = values[field.key] ?? '';
+        const label = truncateDisplay(field.label, labelWidth);
+        const shownValue = value === '' ? '（空）' : truncateDisplay(value, valueWidth);
+        return (
+          <Box key={field.key} flexDirection="row" width={innerWidth}>
+            <Text color={focused ? theme.colors.accent : theme.colors.muted} bold={focused}>
+              {focused ? `${SYMBOLS.selected} ` : '  '}
+            </Text>
+            <Text color={focused ? theme.colors.accent : theme.colors.muted}>
+              {alignCell(label, labelWidth, 'left')}
+            </Text>
+            <Text color={theme.colors.muted}>  </Text>
+            <Text color={value === '' ? theme.colors.muted : focused ? theme.colors.foreground : theme.colors.foreground} bold={focused}>
+              {shownValue}
+            </Text>
+          </Box>
+        );
+      })}
+      {error ? (
+        <Box marginTop={1} width={innerWidth}>
+          <Text color={theme.colors.error}>{truncateDisplay(error, innerWidth)}</Text>
         </Box>
-      ))}
-      {error ? <Text color={theme.colors.error}>{error}</Text> : null}
+      ) : null}
+      <Text color={theme.colors.muted}>{' '.repeat(innerWidth)}</Text>
     </Overlay>
   );
+}
+
+export function newSessionFieldWidth(label: string): number {
+  return displayWidth(label);
 }

@@ -260,7 +260,7 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
   assert.match(text, /0\.0180/);
   assert.match(text, /\+0\.0057/);
   assert.match(text, /31\.0%/);
-  assert.match(text, /样本 paired_rows 420 · sessions 84/);
+  assert.match(text, /样本 420 行 · 84 个交易日/);
   assert.match(text, /训练期配对诊断 · 非样本外回测 · 无年化收益 \/ 最大回撤 \/ 净值曲线数据/);
   assert.doesNotMatch(text, /SIMULATED|52\.4%|16\.7%|EQUITY CURVE|BACKTEST/);
   assert.doesNotMatch(text, /"ok": true/);
@@ -425,7 +425,7 @@ test('real history, evaluation detail, suggestions and composer stay honest and 
   }, 86));
   assert.match(detail, /EVALUATION DETAIL/);
   assert.match(detail, /e1a2b3c4/);
-  assert.match(detail, /paired_rows 420 · sessions 84/);
+  assert.match(detail, /样本 420 行 · 84 个交易日/);
   assert.match(detail, /evaluations\/e1a2b3c4d5e6f7a8\/result\.json/);
   assert.match(detail, /Esc \/ Enter 关闭/);
 
@@ -610,6 +610,49 @@ test('real app streams live text, tools, usage and keeps reading position while 
     assert.match(frame, /筛选低波动因子/);
     assert.match(frame, /下方还有/);
     assert.doesNotMatch(frame, /后续流式内容XYZ/);
+  } finally {
+    app.unmount();
+    prefs.cleanup();
+  }
+});
+
+test('help overlay scrolls inside short terminals instead of clipping', async () => {
+  const { instance: app, prefs } = await renderReal({ columns: 80, rows: 24 });
+  try {
+    await key(app, '?', 40);
+    let frame = app.lastFrame() ?? '';
+    assert.match(frame, /AlphaX 研究终端帮助/);
+    assert.match(frame, /GLOBAL/);
+    assert.match(frame, /PgUp\/PgDn 滚动 1-\d+\/\d+/);
+    await key(app, '\u001b[6~', 40);
+    frame = app.lastFrame() ?? '';
+    assert.match(frame, /COMMANDS/);
+    assert.doesNotMatch(frame, /滚动 1-/);
+    await key(app, '\u001b[5~', 40);
+    frame = app.lastFrame() ?? '';
+    assert.match(frame, /GLOBAL/);
+    await key(app, '\u001b', 40);
+    assert.doesNotMatch(app.lastFrame() ?? '', /AlphaX 研究终端帮助/);
+  } finally {
+    app.unmount();
+    prefs.cleanup();
+  }
+});
+
+test('command palette keeps the selected suggestion visible beyond five rows', async () => {
+  const { instance: app, prefs } = await renderReal({ columns: 120, rows: 36 });
+  try {
+    await type(app, '/');
+    let frame = app.lastFrame() ?? '';
+    assert.match(frame, /› \/sessions/);
+    for (let index = 0; index < 7; index += 1) {
+      await key(app, '\u001b[B', 8);
+    }
+    frame = app.lastFrame() ?? '';
+    assert.match(frame, /› \/cancel/);
+    assert.doesNotMatch(frame, /› \/sessions/);
+    await key(app, '\u001b', 20);
+    await key(app, '\u001b', 20);
   } finally {
     app.unmount();
     prefs.cleanup();

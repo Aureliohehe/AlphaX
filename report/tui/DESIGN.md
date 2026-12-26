@@ -334,8 +334,11 @@ Agent 流式文本 → 多 Agent Pipeline → 工具调用摘要 → FactorTable
 - [06-narrow-transcript-80.png](docs/screenshots/06-narrow-transcript-80.png)：80 列窄屏转录与响应式回测/曲线
 - [07-narrow-inspector-80.png](docs/screenshots/07-narrow-inspector-80.png)：80 列独立 Inspector 视图
 - [08-failure-state.png](docs/screenshots/08-failure-state.png)：失败状态与原因
-- [09-real-session-wide.png](docs/screenshots/09-real-session-wide.png)：Stage 3 真实研究会话（SQLite 轮次/工具/配对评估/产物）
+- [09-real-session-wide.png](docs/screenshots/09-real-session-wide.png)：真实研究会话（SQLite 轮次/工具/配对评估/产物）
 - [10-real-history-diff.png](docs/screenshots/10-real-history-diff.png)：真实实验历史与评估差异对比
+- [11-real-narrow-inspector.png](docs/screenshots/11-real-narrow-inspector.png)：80 列独立 Inspector
+- [12-real-streaming.png](docs/screenshots/12-real-streaming.png)：真实 SSE 流式回复运行状态
+- [13-ansi-fallback.png](docs/screenshots/13-ansi-fallback.png)：16 色 ANSI 降级主题
 
 Stage 3 已将上述组件/布局接入现有 Python bridge 的真实 `ShowData`、AgentEvent、
 工具调用、评估与产物数据（不改动业务真源）；真实会话截图来自通过
@@ -363,3 +366,18 @@ Composer/Status 布局与语义 token：
   `↑/↓/PgUp/PgDn` 滚动且流式输出不会强制拉回底部（有 `↓ 下方还有 N 行` 提示）；
   `/` 命令面板、`@` 产物补全、输入历史、`/refresh`、`/history`、`/artifacts`、
   `/cancel` 等可用；真实终端 PTY 测试覆盖后端桥接、运行、历史浮层与退出清理。
+
+
+## 9. Stage 4 Visual Refinement Summary
+
+针对真实终端截图做了三轮审计与迭代：
+
+1. **第一轮**：修复 36 行终端下帮助浮层被裁剪（改为分页可滚动帮助）；修复 40/60
+   列窄屏的结果标题、诊断说明、样本行、Composer 提示与占位符硬折断；详情中的超长
+   `result.json` 路径改为中间省略；新建会话表单改为紧凑单行并适配窄屏。
+2. **第二轮**：Home 会话列表时间戳改为 `YYYY-MM-DD HH:mm`，状态栏固定底部；新建
+   会话头部统一品牌头；窄屏评估标题自适应；80×24 终端下独立 Inspector 进入紧凑
+   模式并保持底部返回提示可见；分支/主题窄屏提示精简。
+3. **第三轮**：用本地 SSE 假模型实际驱动 TUI 发送/流式/取消/错误路径并截图审计；
+   修复命令面板选中项超过 5 行时滚出可视区域的缺陷；验证帮助浮层 PgUp/PgDn 滚动、
+   ANSI 16 色降级配色和流式输出布局稳定性；补充自动化回归测试。

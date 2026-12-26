@@ -400,6 +400,11 @@ export interface SessionRow {
   detail: string;
 }
 
+function compactTimestamp(value: string): string {
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})/.exec(value);
+  return match ? `${match[1]} ${match[2]}` : value;
+}
+
 export function sessionRows(sessions: Array<Record<string, unknown>>): SessionRow[] {
   return sessions.map((session) => {
     const scope = (session.scope ?? {}) as Record<string, unknown>;
@@ -415,7 +420,7 @@ export function sessionRows(sessions: Array<Record<string, unknown>>): SessionRo
       asOf,
       createdAt,
       model: modelName,
-      label: `${universe} · ${asOf} · ${createdAt}`,
+      label: `${universe} · ${asOf} · ${compactTimestamp(createdAt)}`,
       detail: `${sessionId.slice(0, 8)} · ${modelName}`,
     };
   });

@@ -467,11 +467,16 @@ export function buildComposerLines(state: ComposerState): StyledLine[] {
   } = state;
   const lines: StyledLine[] = [line(span(SYMBOLS.horizontalRule.repeat(Math.max(0, width)), 'border'))];
 
-  const visibleSuggestions = suggestions.slice(0, 5);
+  const maxVisible = 5;
+  const safeIndex = suggestions.length > 0
+    ? Math.min(Math.max(0, suggestionIndex), suggestions.length - 1)
+    : 0;
+  const windowStart = Math.max(0, Math.min(safeIndex - 2, Math.max(0, suggestions.length - maxVisible)));
+  const visibleSuggestions = suggestions.slice(windowStart, windowStart + maxVisible);
   if (visibleSuggestions.length > 0 && !overlayOpen) {
     const labelWidth = Math.min(22, Math.max(...visibleSuggestions.map((item) => displayWidth(item.label))));
     visibleSuggestions.forEach((item, index) => {
-      const selected = index === Math.min(suggestionIndex, visibleSuggestions.length - 1);
+      const selected = windowStart + index === safeIndex;
       const label = alignCell(item.label, labelWidth, 'left');
       lines.push(clipStyledLine(line(
         span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),

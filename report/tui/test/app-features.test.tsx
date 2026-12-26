@@ -264,7 +264,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   flat = plain(frame);
   assert.match(flat, /completed/);
   assert.match(flat, /e1 unavailable/);
-  assert.match(flat, /paired_rows 12/);
+  assert.match(flat, /样本 12 行 · 4 个交易日/);
   assert.match(flat, /No common session/);
 
   // Move to completed e3, open detail and close back to Inspector focus.
@@ -272,7 +272,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await key(app, '\r', 30);
   frame = app.lastFrame() ?? '';
   assert.match(frame, /EVALUATION DETAIL/);
-  assert.match(frame, /paired_rows 12/);
+  assert.match(frame, /样本 12 行 · 4 个交易日/);
   assert.match(frame, /No common session/);
   assert.match(frame, /evaluations\/e3\/result\.json/);
   await key(app, '\u001b', 80);
@@ -343,7 +343,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
   assert.doesNotMatch(app.lastFrame() ?? '', /非常长的中文股票池名称用于测试截断和宽度适配/);
   rerender(24);
   await tick();
-  assert.match(app.lastFrame() ?? '', /终端窗口过小/);
+  assert.match(app.lastFrame() ?? '', /终端过小/);
   assert.doesNotMatch(app.lastFrame() ?? '', /保留草稿/);
   rerender(100);
   await tick();

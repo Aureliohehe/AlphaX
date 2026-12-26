@@ -8,7 +8,7 @@ import { SessionScreen } from './screens/SessionScreen.js';
 import { NEW_SESSION_FIELDS, NewSessionScreen } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
 import { PrototypeScreen } from './prototype/PrototypeScreen.js';
-import { canSplit, truncateDisplay } from './layout.js';
+import { canSplit, truncateDisplay, truncateMiddle } from './layout.js';
 import { loadPrefs, updatePref } from './prefs.js';
 import { resolveTheme, type Theme } from './theme.js';
 import { SYMBOLS } from './symbols.js';
@@ -936,20 +936,13 @@ export function AlphaXTuiApp({
   if (overlay === 'new') {
     return (
       <Box flexDirection="column" width={columns}>
-        {screen === 'session' ? (
-          <Header
-            lines={[
-              truncateDisplay(
-                `αx AlphaX  quant research · ${String(controller.show?.scope?.universe ?? '')} · as_of ${String(controller.show?.scope?.as_of ?? '')}`,
-                Math.max(8, columns - 4),
-              ),
-              `workspace ${store}`,
-            ]}
-            theme={theme}
-          />
-        ) : (
-          <Header lines={['αx AlphaX  quant research', `workspace ${store}`]} theme={theme} />
-        )}
+        <Header
+          lines={[
+            truncateDisplay('αx AlphaX  quant research', Math.max(8, columns - 4)),
+            truncateMiddle(`workspace ${store}`, Math.max(8, columns - 4)),
+          ]}
+          theme={theme}
+        />
         <Box justifyContent="center">
           <NewSessionScreen
             values={newValues}
@@ -967,7 +960,7 @@ export function AlphaXTuiApp({
     return (
       <Box flexDirection="column" width={columns}>
         <Box justifyContent="center">
-          <HelpScreen columns={columns} theme={theme} />
+          <HelpScreen columns={columns} rows={rows} theme={theme} />
         </Box>
       </Box>
     );
@@ -1055,7 +1048,9 @@ export function AlphaXTuiApp({
                   <Text color={theme.colors.muted}>Tab 切换字段 · Enter 创建 · Esc 返回</Text>
                 </Box>
               ) : (
-                <Text color={theme.colors.muted}>↑/↓ 选择分支 · Enter 切换 · c 创建分支 · Esc 关闭</Text>
+                <Text color={theme.colors.muted}>
+                  {columns < 56 ? '↑↓ Enter · c 创建 · Esc 关闭' : '↑/↓ 选择分支 · Enter 切换 · c 创建分支 · Esc 关闭'}
+                </Text>
               )}
               {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
             </>
@@ -1070,13 +1065,12 @@ export function AlphaXTuiApp({
                   {name === theme.name ? ' · 当前' : ''}
                 </Text>
               ))}
-              <Text color={theme.colors.muted}>↑/↓ 选择 · Enter 应用并保存 · Esc 取消</Text>
+              <Text color={theme.colors.muted}>
+                {columns < 56 ? '↑↓ Enter · Esc 关闭' : '↑/↓ 选择 · Enter 应用并保存 · Esc 取消'}
+              </Text>
             </>
           ) : null}
           {overlayLines ? <LinesView lines={overlayLines} theme={theme} /> : null}
-          {overlay === 'branch' || overlay === 'theme' ? null : message || controller.lastError ? (
-            <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
-          ) : null}
         </Box>
       </Box>
     );
@@ -1091,6 +1085,7 @@ export function AlphaXTuiApp({
         selected={safeSelected}
         message={message ?? ''}
         columns={width}
+        heightRows={rows}
         theme={theme}
       />
     );

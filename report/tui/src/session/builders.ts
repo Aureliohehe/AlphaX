@@ -399,13 +399,14 @@ export function buildEvaluationCardLines(
           ? SYMBOLS.cancelled
           : SYMBOLS.pending;
   if (showTitle) {
-    const prefix = options.titlePrefix ?? 'EVALUATION';
+    const compactTitle = width < 48;
+    const prefix = compactTitle ? 'EVAL' : (options.titlePrefix ?? 'EVALUATION');
     lines.push(clipStyledLine(line(
       span(`${prefix} `, 'muted', true),
       span(shortId(card.evaluationId), 'accent', true),
       span(' · ', 'muted'),
       span(`${glyph} ${card.status}`, statusRole),
-      span(` · attempts ${card.attempts}`, 'muted'),
+      ...(compactTitle ? [] : [span(` · attempts ${card.attempts}`, 'muted')]),
     ), width));
   }
   const controlPrefix = '对照  ';
@@ -528,19 +529,22 @@ export function buildEvaluationCardLines(
       }
       lines.push(clipStyledLine(row, width));
     });
-    const sampleParts = [`样本 paired_rows ${item.pairedRows}`];
-    if (item.pairedSessions !== null) sampleParts.push(`sessions ${item.pairedSessions}`);
-    lines.push(line(span(
-      truncateDisplay(`     ${sampleParts.join(' · ')}`, width),
-      'muted',
-    )));
+    const sampleText = item.pairedSessions !== null
+      ? `样本 ${item.pairedRows} 行 · ${item.pairedSessions} 个交易日`
+      : `样本 ${item.pairedRows} 行`;
+    lines.push(line(span(truncateDisplay(`  ${sampleText}`, width), 'muted')));
     if (item.reason) {
       for (const text of wrapDisplay(`    原因：${item.reason}`, width)) {
         lines.push(line(span(text, 'warning')));
       }
     }
   }
-  for (const text of wrapDisplay('训练期配对诊断 · 非样本外回测 · 无年化收益 / 最大回撤 / 净值曲线数据', width)) {
+  const diagnosticNote = width >= 64
+    ? '训练期配对诊断 · 非样本外回测 · 无年化收益 / 最大回撤 / 净值曲线数据'
+    : width >= 36
+      ? '训练期诊断 · 非样本外回测 · 无净值曲线'
+      : '训练期诊断 · 非回测';
+  for (const text of wrapDisplay(diagnosticNote, width)) {
     lines.push(line(span(text, 'muted')));
   }
   return lines;
@@ -595,13 +599,23 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
     const safeSelected = Math.min(Math.max(0, selectedEval), cards.length - 1);
     const card = cards[safeSelected]!;
     const done = cards.filter((item) => item.status === 'completed' && !item.unavailable).length;
+    const resultTitle = width >= 64
+      ? ` · ${done}/${cards.length} completed · training-only diagnostic`
+      : width >= 44
+        ? ` · ${done}/${cards.length} · diagnostic`
+        : ` · ${done}/${cards.length}`;
     lines.push(line(
       span('RESEARCH RESULTS', 'muted', true),
-      span(` · ${done}/${cards.length} completed · training-only diagnostic`, 'muted'),
+      span(resultTitle, 'muted'),
     ));
     lines.push(...buildEvaluationCardLines(card, { width, expanded: expandedTools }));
     if (cards.length > 1) {
-      lines.push(line(span('Ctrl+R 查看全部实验与差异 · Tab 聚焦 Inspector 选择实验', 'muted')));
+      const resultHint = width >= 62
+        ? 'Ctrl+R 查看全部实验与差异 · Tab 聚焦 Inspector 选择实验'
+        : width >= 40
+          ? 'Ctrl+R 历史 · Tab 聚焦 Inspector'
+          : 'Ctrl+R 历史';
+      lines.push(line(span(resultHint, 'muted')));
     }
     lines.push({ spans: [] });
   }
@@ -675,6 +689,7 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const turns = projectTurns(show);
   const cards = evaluationCards(show);
   const lastTurn = turns.at(-1) ?? null;
+  const dense = standalone && height < 22;
   const trim = (value: StyledLine) => clipStyledLine(value, width);
   const sections: StyledLine[][] = [];
 
@@ -705,11 +720,13 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
       span('Research Agent', 'foreground', true),
       span(` · ${status.label}`, status.role),
     )));
-    const counts: string[] = [];
-    if (lastTurn.modelCalls !== null) counts.push(`model calls ${lastTurn.modelCalls}`);
-    if (lastTurn.toolCalls !== null) counts.push(`tools ${lastTurn.toolCalls}`);
-    counts.push(`turns ${turns.length}`);
-    agentBody.push(trim(line(span(counts.join(' · '), 'muted'))));
+    if (!dense) {
+      const counts: string[] = [];
+      if (lastTurn.modelCalls !== null) counts.push(`model calls ${lastTurn.modelCalls}`);
+      if (lastTurn.toolCalls !== null) counts.push(`tools ${lastTurn.toolCalls}`);
+      counts.push(`turns ${turns.length}`);
+      agentBody.push(trim(line(span(counts.join(' · '), 'muted'))));
+    }
   } else {
     agentBody.push(trim(line(
       span(`${SYMBOLS.pending} `, 'muted'),
@@ -725,17 +742,23 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const windows = (scope.windows ?? {}) as Record<string, unknown>;
   const train = Array.isArray(windows.train) ? windows.train.map(String) : [];
   const features = Array.isArray(scope.features) ? scope.features : [];
-  const scopeBody: StyledLine[] = [
-    trim(line(span(`${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')}`, 'foreground'))),
-    trim(line(span(`as_of ${String(scope.as_of ?? '—')}`, 'muted'))),
-  ];
-  if (train.length >= 2) {
-    scopeBody.push(trim(line(span(`train ${train[0]} – ${train[1]}`, 'muted'))));
+  const scopeBody: StyledLine[] = [];
+  if (dense) {
+    scopeBody.push(trim(line(span(
+      `${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')} · as_of ${String(scope.as_of ?? '—')} · ${features.length} feature${features.length === 1 ? '' : 's'}`,
+      'foreground',
+    ))));
+  } else {
+    scopeBody.push(trim(line(span(`${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')}`, 'foreground'))));
+    scopeBody.push(trim(line(span(`as_of ${String(scope.as_of ?? '—')}`, 'muted'))));
+    if (train.length >= 2) {
+      scopeBody.push(trim(line(span(`train ${train[0]} – ${train[1]}`, 'muted'))));
+    }
+    scopeBody.push(trim(line(span(
+      `features ${features.length}${typeof scope.data_version === 'string' ? ` · data ${String(scope.data_version).slice(0, 8)}` : ''}`,
+      'muted',
+    ))));
   }
-  scopeBody.push(trim(line(span(
-    `features ${features.length}${typeof scope.data_version === 'string' ? ` · data ${String(scope.data_version).slice(0, 8)}` : ''}`,
-    'muted',
-  ))));
   sections.push(section('SCOPE', scopeBody));
 
   // EXPERIMENTS
@@ -771,7 +794,7 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
         span(truncateDisplay(label, Math.max(8, width - 5)), selected ? 'accent' : 'foreground', selected),
       )));
     });
-    if (focus === 'inspector') {
+    if (focus === 'inspector' && !dense) {
       expBody.push(line(span('↑↓ 选择 · Enter 启动/重试或查看详情', 'muted')));
     }
   }
@@ -782,27 +805,37 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const compactionCount = turns.reduce((sum, turn) => sum + turn.compactions.length, 0)
     + (live?.compactions.length ?? 0);
   const contextBody: StyledLine[] = [];
-  if (tokens) {
-    const tokenLine = line(
-      span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'),
-      span(` · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`, 'muted'),
-    );
-    if (spansWidth(tokenLine.spans) <= width) {
-      contextBody.push(trim(tokenLine));
-    } else {
-      contextBody.push(trim(line(span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'))));
-      contextBody.push(trim(line(span(
-        `prompt ${formatCompactTokens(tokens.prompt)} · completion ${formatCompactTokens(tokens.completion)}`,
-        'muted',
-      ))));
-    }
+  if (dense) {
+    const tokenText = tokens
+      ? `tokens ${formatCompactTokens(tokens.total)} · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`
+      : 'tokens — · usage not reported';
+    contextBody.push(trim(line(
+      span(tokenText, tokens ? 'foreground' : 'muted'),
+      span(` · ${compactionCount} compactions`, 'muted'),
+    )));
   } else {
-    contextBody.push(trim(line(span('tokens — · usage not reported', 'muted'))));
+    if (tokens) {
+      const tokenLine = line(
+        span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'),
+        span(` · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`, 'muted'),
+      );
+      if (spansWidth(tokenLine.spans) <= width) {
+        contextBody.push(trim(tokenLine));
+      } else {
+        contextBody.push(trim(line(span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'))));
+        contextBody.push(trim(line(span(
+          `prompt ${formatCompactTokens(tokens.prompt)} · completion ${formatCompactTokens(tokens.completion)}`,
+          'muted',
+        ))));
+      }
+    } else {
+      contextBody.push(trim(line(span('tokens — · usage not reported', 'muted'))));
+    }
+    contextBody.push(trim(line(span(
+      `compactions ${compactionCount}${lastTurn?.modelCalls !== null && lastTurn?.modelCalls !== undefined ? ` · last calls ${lastTurn.modelCalls}` : ''}`,
+      'muted',
+    ))));
   }
-  contextBody.push(trim(line(span(
-    `compactions ${compactionCount}${lastTurn?.modelCalls !== null && lastTurn?.modelCalls !== undefined ? ` · last calls ${lastTurn.modelCalls}` : ''}`,
-    'muted',
-  ))));
   sections.push(section('CONTEXT', contextBody));
 
   // ARTIFACTS
@@ -826,16 +859,22 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   // RUN
   const model = (show?.model ?? {}) as Record<string, unknown>;
   const branch = (show?.branch ?? {}) as Record<string, unknown>;
-  const runBody: StyledLine[] = [
-    trim(line(
+  const runBody: StyledLine[] = [];
+  if (dense) {
+    runBody.push(trim(line(
+      span(String(model.name ?? '—'), 'foreground'),
+      span(` · ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'muted'),
+    )));
+  } else {
+    runBody.push(trim(line(
       span(String(model.name ?? '—'), 'foreground'),
       span(' · ', 'muted'),
       span('Research', 'accent'),
-    )),
-    trim(line(span(`branch ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'muted'))),
-  ];
-  if (store) {
-    runBody.push(trim(line(span(`store ${truncateMiddle(store, Math.max(8, width - 6))}`, 'muted'))));
+    )));
+    runBody.push(trim(line(span(`branch ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'muted'))));
+    if (store) {
+      runBody.push(trim(line(span(`store ${truncateMiddle(store, Math.max(8, width - 6))}`, 'muted'))));
+    }
   }
   sections.push(section('RUN', runBody));
 
@@ -849,11 +888,14 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   };
   const spacious = build(true);
   const compact = build(false);
-  const chosen = spacious.length + 1 <= height ? spacious : compact;
-  if (standalone) {
-    chosen.push(line(span('Ctrl+B 返回 · ↑↓ 选择 · Enter 启动/重试/详情', 'muted')));
+  const footerLine = line(span('Ctrl+B 返回 · ↑↓ 选择 · Enter 启动/重试/详情', 'muted'));
+  const bodyBudget = standalone ? Math.max(1, height - 1) : Math.max(1, height);
+  const useSpacious = !dense && !standalone ? spacious.length <= bodyBudget : spacious.length <= bodyBudget;
+  const body = (useSpacious ? spacious : compact).slice(0, bodyBudget);
+  const sliced = standalone ? [...body, footerLine].slice(0, Math.max(1, height)) : body;
+  if (standalone && sliced[sliced.length - 1] !== footerLine && sliced.length >= 1) {
+    sliced[sliced.length - 1] = footerLine;
   }
-  const sliced = chosen.slice(0, Math.max(1, height));
   return pad ? padSurfacePanel(sliced, width, height) : sliced;
 }
 
@@ -870,7 +912,7 @@ function cardOutcome(card: EvaluationCard): string {
   const horizon = card.horizons['1d'].pairedRows !== null ? '1d' : card.horizons['5d'].pairedRows !== null ? '5d' : null;
   if (!horizon) return 'completed · no paired sample';
   const delta = card.horizons[horizon].delta?.rank_ic;
-  return `${horizon} ΔRank IC ${formatNumber(delta, 4, true)}`;
+  return `${horizon} Δ Rank IC ${formatNumber(delta, 4, true)}`;
 }
 
 function buildHistoryDiffLines(
@@ -998,7 +1040,7 @@ export function buildSessionHistoryLines(options: HistoryOverlayOptions): Styled
   const lines: StyledLine[] = [
     line(
       span('EXPERIMENT HISTORY', 'accent', true),
-      span(` · ${cards.length} evaluations`, 'muted'),
+      span(` · ${cards.length} evaluation${cards.length === 1 ? '' : 's'}`, 'muted'),
     ),
     { spans: [] },
   ];
@@ -1076,7 +1118,8 @@ export function buildEvaluationDetailLines(card: EvaluationCard, width: number):
   lines.push(...buildEvaluationCardLines(card, { width, expanded: true, showTitle: false }));
   if (card.status === 'completed' && !card.unavailable) {
     lines.push({ spans: [] });
-    lines.push(line(span(`产物 evaluations/${card.evaluationId}/result.json`, 'muted')));
+    const artifactPath = `evaluations/${card.evaluationId}/result.json`;
+    lines.push(line(span(`产物 ${truncateMiddle(artifactPath, Math.max(8, width - 5))}`, 'muted')));
   }
   lines.push({ spans: [] });
   lines.push(line(span('Esc / Enter 关闭', 'muted')));
@@ -1135,12 +1178,17 @@ export function buildSessionComposerLines(state: SessionComposerState): StyledLi
     message, lastError, scrollNotice, exitArmed,
   } = state;
   const lines: StyledLine[] = [line(span(SYMBOLS.horizontalRule.repeat(Math.max(0, width)), 'border'))];
-  const visibleSuggestions = suggestions.slice(0, 5);
+  const maxVisible = 5;
+  const safeIndex = suggestions.length > 0
+    ? Math.min(Math.max(0, suggestionIndex), suggestions.length - 1)
+    : 0;
+  const windowStart = Math.max(0, Math.min(safeIndex - 2, Math.max(0, suggestions.length - maxVisible)));
+  const visibleSuggestions = suggestions.slice(windowStart, windowStart + maxVisible);
   if (visibleSuggestions.length > 0 && !overlayOpen) {
     const maxLabel = Math.max(...visibleSuggestions.map((item) => displayWidth(item.label)));
     const labelWidth = Math.min(24, maxLabel);
     visibleSuggestions.forEach((item, index) => {
-      const selected = index === Math.min(suggestionIndex, visibleSuggestions.length - 1);
+      const selected = windowStart + index === safeIndex;
       lines.push(clipStyledLine(line(
         span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),
         span(alignCell(truncateDisplay(item.label, labelWidth), labelWidth, 'left'), selected ? 'accent' : 'foreground', selected),
@@ -1150,12 +1198,17 @@ export function buildSessionComposerLines(state: SessionComposerState): StyledLi
   }
   const draftLines = draft.split('\n').slice(-6);
   const promptRole: ColorRole = focus === 'composer' ? 'accent' : 'muted';
+  const placeholder = width >= 52
+    ? '输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行'
+    : width >= 34
+      ? '输入研究问题，Enter 发送'
+      : '输入研究问题';
   draftLines.forEach((text, index) => {
     const prefix = index === 0 && draft.split('\n').length <= 6 ? `${SYMBOLS.prompt} ` : '  ';
     if (draft === '') {
       lines.push(clipStyledLine(line(
         span(prefix, promptRole, focus === 'composer'),
-        span('输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行', 'muted'),
+        span(placeholder, 'muted'),
       ), width));
     } else {
       lines.push(clipStyledLine(line(
@@ -1184,7 +1237,12 @@ export function buildSessionComposerLines(state: SessionComposerState): StyledLi
   } else if (focus === 'inspector') {
     hint = [span('↑↓ 选择实验 · Enter 启动/重试或查看详情 · Tab 切换焦点', 'muted')];
   } else {
-    hint = [span('/ 命令 · @ 产物 · Tab 切换焦点 · Enter 发送 · Shift+Enter 换行 · ? 帮助', 'muted')];
+    const idleHint = width >= 70
+      ? '/ 命令 · @ 产物 · Tab 切换焦点 · Enter 发送 · Shift+Enter 换行 · ? 帮助'
+      : width >= 46
+        ? '/ 命令 · @ 产物 · Tab 焦点 · Enter 发送 · ? 帮助'
+        : '/ 命令 · Tab 焦点 · ? 帮助';
+    hint = [span(idleHint, 'muted')];
   }
   lines.push(clipStyledLine({ spans: hint }, width));
   return lines;

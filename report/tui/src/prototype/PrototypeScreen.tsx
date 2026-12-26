@@ -605,7 +605,7 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
   if (columns < TOO_SMALL_COLUMNS) {
     return (
       <Box width={columns} paddingX={1} flexDirection="column">
-        <Text color={theme.colors.warning}>终端窗口过小，请放大窗口（至少 32 列）</Text>
+        <Text color={theme.colors.warning}>终端过小（至少 32 列）</Text>
       </Box>
     );
   }

@@ -12,6 +12,7 @@ export function HomeScreen({
   selected,
   message,
   columns,
+  heightRows = null,
   theme,
 }: {
   store: string;
@@ -20,6 +21,7 @@ export function HomeScreen({
   selected: number;
   message: string;
   columns: number;
+  heightRows?: number | null;
   theme: Theme;
 }) {
   const safeSelected = rows.length === 0 ? 0 : Math.min(selected, rows.length - 1);
@@ -27,6 +29,7 @@ export function HomeScreen({
     <Box
       flexDirection="column"
       width={columns}
+      height={heightRows !== null && heightRows > 0 ? heightRows : undefined}
       backgroundColor={theme.colors.background}
     >
       <Header
@@ -36,7 +39,7 @@ export function HomeScreen({
         ]}
         theme={theme}
       />
-      <Box flexDirection="column" paddingX={1}>
+      <Box flexDirection="column" paddingX={1} flexGrow={1}>
         <Text color={theme.colors.muted}>
           筛选：{query || '（输入即筛选）'}
         </Text>
@@ -45,7 +48,10 @@ export function HomeScreen({
           SESSIONS {SYMBOLS.separator} {rows.length}
         </Text>
         {rows.length === 0 ? (
-          <Text color={theme.colors.foreground}>暂无研究会话</Text>
+          <Box flexDirection="column">
+            <Text color={theme.colors.foreground}>暂无研究会话</Text>
+            <Text color={theme.colors.muted}>按 n 新建研究会话，或切换 store 目录。</Text>
+          </Box>
         ) : (
           rows.map((row, index) => (
             <Box key={row.sessionId} flexDirection="column">
