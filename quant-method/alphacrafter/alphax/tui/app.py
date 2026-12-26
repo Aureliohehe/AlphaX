@@ -50,6 +50,9 @@ HELP_TEXT = """AlphaX 研究会话 TUI 帮助
   Tab            打开分支选择器
   Ctrl+B         宽屏切换评估侧栏；窄屏打开/关闭评估浮层
   配对评估面板    ↑/↓ 选择，Enter 启动/重试或查看评估详情，Esc 返回输入框
+  Ctrl+E         长会话加载更早轮次
+  Ctrl+O         展开/收起工具参数与输出详情
+  Ctrl+R         重新读取会话并恢复中断/被占用状态
   浮层           ↑/↓ 选择，Enter 确认，Esc 返回上一层
 """
 
@@ -685,6 +688,9 @@ class SessionScreen(Screen):
         Binding("ctrl+b", "toggle_evals", show=False, priority=True),
         Binding("tab", "open_branches", show=False, priority=True),
         Binding("question_mark", "help", show=False, priority=True),
+        Binding("ctrl+e", "load_earlier_turns", show=False, priority=True),
+        Binding("ctrl+o", "toggle_details", show=False, priority=True),
+        Binding("ctrl+r", "reload_session", show=False, priority=True),
     ]
 
     def __init__(self):
@@ -693,8 +699,14 @@ class SessionScreen(Screen):
         self.message: str | None = None
         self._exit_armed = False
         self.sidebar_open = True
+        self.tail_turns = 20
+        self.visible_turns = 20
+        self.expanded_tools = False
+        self._was_too_small = False
+        self._focus_before_small: str | None = None
 
     def compose(self) -> ComposeResult:
+        yield Static("终端窗口过小，请放大窗口（至少 32 列）", id="too-small", markup=False)
         yield Static(id="session-header", markup=False)
         with Horizontal(id="session-body"):
             with Vertical(id="chat-column"):
@@ -712,6 +724,8 @@ class SessionScreen(Screen):
         yield Static(id="status-line", markup=False)
 
     def on_mount(self) -> None:
+        self.tail_turns = max(1, int(getattr(self.app, "tail_turns", 20)))
+        self.visible_turns = self.tail_turns
         try:
             saved = prefs.load_prefs(self.app.prefs_path, self.app.env)
             self.sidebar_open = bool(saved.get("sidebar_open", True))
@@ -730,10 +744,37 @@ class SessionScreen(Screen):
 
     def on_resize(self, event: events.Resize) -> None:
         try:
+            scroll = self.query_one("#transcript-scroll", VerticalScroll)
+            anchor = scroll.scroll_y
+            at_end = anchor >= max(0, scroll.max_scroll_y - 1)
+        except Exception:  # pragma: no cover
+            anchor = 0
+            at_end = False
+        try:
             self._apply_layout(event.size.width)
             self._render_header()
             self._update_status()
         except Exception:  # pragma: no cover - widgets may not be mounted yet
+            pass
+        else:
+            self.call_after_refresh(self._restore_scroll, anchor, at_end)
+
+    def _restore_focus_by_id(self, identifier: str) -> None:
+        try:
+            if self.app.focused is None:
+                target = self.query_one(f"#{identifier}")
+                target.focus()
+        except Exception:  # pragma: no cover - focus restoration is best effort
+            pass
+
+    def _restore_scroll(self, anchor: float, at_end: bool) -> None:
+        try:
+            scroll = self.query_one("#transcript-scroll", VerticalScroll)
+            if at_end:
+                scroll.scroll_end(animate=False)
+            else:
+                scroll.scroll_to(y=min(max(0.0, anchor), scroll.max_scroll_y), animate=False)
+        except Exception:  # pragma: no cover - best effort
             pass
 
     def _reload_session_view(self) -> None:
@@ -761,7 +802,14 @@ class SessionScreen(Screen):
             )
         else:
             text = f"{scope.get('universe', '')} · {scope.get('as_of', '')}\n分支 {branch}"
+        content_width = max(1, columns - 4)
+        text = "\n".join(layout.truncate_display(line, content_width) for line in text.splitlines())
         self.query_one("#session-header", Static).update(text)
+
+    @staticmethod
+    def _detail_text(value: str, limit: int = 1200) -> str:
+        clipped = value if len(value) <= limit else value[:limit] + "…（已折叠）"
+        return clipped.replace("\n", "\n      ")
 
     def _format_turn(self, turn: view.TurnView) -> str:
         lines = [f"# 轮次 {turn.turn_id} · {turn.status}"]
@@ -774,6 +822,11 @@ class SessionScreen(Screen):
             lines.append("助手：（无完整回复）")
         for tool in turn.tools:
             lines.append(f"  [工具] {tool.name} · {tool.status}")
+            if self.expanded_tools:
+                if tool.arguments:
+                    lines.append("    参数：" + self._detail_text(tool.arguments))
+                if tool.output:
+                    lines.append("    输出：" + self._detail_text(tool.output))
         for compaction in turn.compactions:
             lines.append(
                 f"  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}"
@@ -785,7 +838,13 @@ class SessionScreen(Screen):
         if not turns:
             text = "还没有研究轮次。输入问题后按 Enter 发送。"
         else:
-            text = "\n\n".join(self._format_turn(turn) for turn in turns)
+            hidden = max(0, len(turns) - self.visible_turns)
+            visible = turns[hidden:]
+            parts = []
+            if hidden:
+                parts.append(f"… 已折叠 {hidden} 个更早轮次，按 Ctrl+E 加载更早轮次 …")
+            parts.extend(self._format_turn(turn) for turn in visible)
+            text = "\n\n".join(parts)
         self.query_one("#transcript", Static).update(text)
 
     def _render_live(self) -> None:
@@ -799,10 +858,18 @@ class SessionScreen(Screen):
         if live.reason:
             lines.append(f"原因：{live.reason}")
         lines.append(f"用户：{live.prompt}")
-        if live.text:
-            lines.append(f"助手：{live.text}")
+        live_text = live.text
+        if len(live_text) > 20000:
+            live_text = "…（较早流式文本已折叠）\n" + live_text[-20000:]
+        if live_text:
+            lines.append(f"助手：{live_text}")
         for tool in live.tools:
             lines.append(f"  [工具] {tool.name} · {tool.status}")
+            if self.expanded_tools:
+                if tool.arguments:
+                    lines.append("    参数：" + self._detail_text(tool.arguments))
+                if tool.output:
+                    lines.append("    输出：" + self._detail_text(tool.output))
         for compaction in live.compactions:
             lines.append(
                 f"  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}"
@@ -839,6 +906,26 @@ class SessionScreen(Screen):
         if columns is None:
             columns = self.app.size.width
         info = layout.layout_info(columns, panel_open=self.sidebar_open)
+        too_small = self.query_one("#too-small", Static)
+        header = self.query_one("#session-header", Static)
+        body = self.query_one("#session-body", Horizontal)
+        status = self.query_one("#status-line", Static)
+        if info.too_small and not self._was_too_small:
+            focused = self.app.focused
+            identifier = getattr(focused, "id", None) if focused is not None else None
+            self._focus_before_small = identifier if identifier in ("prompt-input", "eval-sidebar") else None
+        restored_focus = self._was_too_small and not info.too_small and self._focus_before_small
+        self._was_too_small = info.too_small
+        too_small.display = info.too_small
+        header.display = not info.too_small
+        body.display = not info.too_small
+        status.display = not info.too_small
+        if info.too_small:
+            return
+        if restored_focus:
+            identifier = self._focus_before_small
+            self._focus_before_small = None
+            self.call_after_refresh(self._restore_focus_by_id, identifier)
         chat = self.query_one("#chat-column", Vertical)
         divider = self.query_one("#column-divider", Static)
         panel = self.query_one("#eval-sidebar", EvaluationPanel)
@@ -851,8 +938,6 @@ class SessionScreen(Screen):
             chat.styles.width = "100%"
             panel.display = False
             divider.display = False
-        header = self.query_one("#session-header", Static)
-        header.display = not info.too_small
 
     def _scroll_to_end(self) -> None:
         try:
@@ -1015,6 +1100,43 @@ class SessionScreen(Screen):
             self._update_status()
             self._scroll_to_end()
 
+    def action_load_earlier_turns(self) -> None:
+        turns = view.project_turns(self.app.controller.show or {})
+        if self.visible_turns >= len(turns):
+            self.message = "已显示全部轮次"
+            self._update_status()
+            return
+        self.visible_turns = min(len(turns), self.visible_turns + self.tail_turns)
+        self._render_transcript()
+        self.message = f"已加载更早轮次（显示 {self.visible_turns}/{len(turns)}）"
+        self._update_status()
+
+    def action_toggle_details(self) -> None:
+        self.expanded_tools = not self.expanded_tools
+        self._render_transcript()
+        self._render_live()
+        self.message = "已展开工具详情" if self.expanded_tools else "已折叠工具详情"
+        self._update_status()
+
+    def action_reload_session(self) -> None:
+        controller = self.app.controller
+        if controller.running:
+            self.message = "正在运行；按 Esc 或 Ctrl+C 取消后再刷新"
+            self._update_status()
+            return
+        try:
+            controller.refresh()
+        except Exception as error:  # noqa: BLE001 - actionable inline feedback
+            self.message = str(error)
+            self._update_status()
+            return
+        self.message = None
+        self._reload_session_view()
+        self._apply_layout()
+        if controller.external_busy:
+            self.message = controller.last_error
+        self._update_status()
+
     def action_cancel_if_running(self) -> None:
         controller = self.app.controller
         if controller.running:
@@ -1145,6 +1267,7 @@ class AlphaXTuiApp(App):
         height: auto; padding: 0 2; background: $alpha-surface; color: $alpha-muted;
         border-top: solid $alpha-line;
     }
+    #too-small { display: none; padding: 2; color: $alpha-warning; }
     #session-body { height: 1fr; }
     #chat-column { width: 100%; height: 100%; }
     #column-divider { width: 1; height: 100%; background: $alpha-line; }
@@ -1194,6 +1317,7 @@ class AlphaXTuiApp(App):
         theme_choice: str | None = None,
         prefs_path: Path | None = None,
         env: dict[str, str] | None = None,
+        tail_turns: int = 20,
     ):
         self.ui_theme = ui_theme
         super().__init__()
@@ -1202,6 +1326,7 @@ class AlphaXTuiApp(App):
         self.theme_choice = getattr(ui_theme, "name", None) if theme_choice is None else theme_choice
         self.prefs_path = prefs_path
         self.env = env
+        self.tail_turns = max(1, int(tail_turns))
         self.title = "AlphaX 研究会话"
 
     def get_css_variables(self) -> dict[str, str]:
