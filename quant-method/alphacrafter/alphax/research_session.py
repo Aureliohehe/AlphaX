@@ -482,8 +482,10 @@ class ResearchSessions:
         if not isinstance(pair, dict) or set(pair) != {"control", "variant"}:
             issues.append("Registered evaluation pair is invalid")
             pair = None
+        evidence_by_experiment = {}
         for evidence in rows:
-            experiment_id = evidence["experiment_id"]
+            evidence_by_experiment.setdefault(evidence["experiment_id"], []).append(evidence)
+        for experiment_id, experiment_evidence in evidence_by_experiment.items():
             prefix = f"Experiment {experiment_id}"
             experiment = db.execute(
                 "SELECT * FROM experiments WHERE id=?", (experiment_id,),
@@ -499,31 +501,38 @@ class ResearchSessions:
                     f"{prefix} plan status is {experiment['plan_status']}, not approved"
                 )
             active = experiment["active_revision"]
-            if evidence["plan_revision"] != active:
-                issues.append(
-                    f"{prefix} evidence revision {evidence['plan_revision']} "
-                    f"is not the active revision {active}"
+            current_rows = [
+                item for item in experiment_evidence
+                if item["plan_revision"] == active
+            ]
+            if not current_rows:
+                revisions = ", ".join(
+                    str(item["plan_revision"]) for item in experiment_evidence
                 )
+                label = "revision" if len(experiment_evidence) == 1 else "revisions"
+                issues.append(
+                    f"{prefix} evidence {label} {revisions} is not the active revision {active}"
+                )
+                continue
             revision_row = db.execute(
                 "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
-                (experiment_id, evidence["plan_revision"]),
+                (experiment_id, active),
             ).fetchone()
             if revision_row is None:
-                issues.append(
-                    f"{prefix} evidence revision {evidence['plan_revision']} is missing"
-                )
+                issues.append(f"{prefix} active revision {active} is missing")
                 continue
             if revision_row["state"] != "approved" or not revision_row["approved_at"]:
                 issues.append(
                     f"{prefix} plan revision {revision_row['revision']} state is "
                     f"{revision_row['state']}, not approved"
                 )
-            if (evidence["plan_fingerprint"] != revision_row["plan_fingerprint"]
-                    or evidence["config_fingerprint"] != revision_row["config_fingerprint"]):
-                issues.append(
-                    f"{prefix} evidence fingerprints do not match plan revision "
-                    f"{revision_row['revision']}"
-                )
+            for evidence in current_rows:
+                if (evidence["plan_fingerprint"] != revision_row["plan_fingerprint"]
+                        or evidence["config_fingerprint"] != revision_row["config_fingerprint"]):
+                    issues.append(
+                        f"{prefix} evidence fingerprints do not match plan revision "
+                        f"{revision_row['revision']}"
+                    )
             issues.extend(
                 f"{prefix}: {issue}"
                 for issue in self._plan_revision_issues(
@@ -959,11 +968,16 @@ class ResearchSessions:
             ).fetchone()
             if revision_row is None:
                 raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
-            if (revision_row["state"] not in ("awaiting_confirmation", "approved")
-                    or experiment["plan_status"] not in ("awaiting_confirmation", "approved")):
+            if revision_row["state"] not in ("awaiting_confirmation", "approved"):
                 raise ValueError(
-                    f"Research plan revision {revision} is not awaiting confirmation "
-                    f"or approved (current state: {revision_row['state']}) and cannot be rejected"
+                    f"Research plan revision {revision} is not awaiting confirmation or approved "
+                    f"(current state: {revision_row['state']}) and cannot be rejected"
+                )
+            if experiment["plan_status"] not in ("awaiting_confirmation", "approved"):
+                raise ValueError(
+                    f"Research plan revision {revision} cannot be rejected because experiment "
+                    f"{experiment_id} plan status is {experiment['plan_status']}, not awaiting "
+                    "confirmation or approved"
                 )
             db.execute(
                 """UPDATE experiment_plan_revisions SET state='rejected'

@@ -830,6 +830,37 @@ class ResearchExperimentsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "cannot be edited"):
             sessions.edit_plan(created["id"], 1, {"metrics": ["rank_ic"]})
 
+    def test_reject_plan_allows_approved_revision_and_reports_precise_state_errors(self):
+        sessions, session_id = self._sessions("reject-approved-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+            rejected = sessions.reject_plan(created["id"], 1)
+        self.assertEqual(rejected["plan_status"], "rejected")
+        self.assertEqual(rejected["stage"], "Rejected")
+        self.assertEqual(rejected["active_plan"]["state"], "rejected")
+        self.assertEqual(rejected["revisions"][0]["state"], "rejected")
+        with self.assertRaisesRegex(ValueError, "not awaiting confirmation"):
+            sessions.approve_plan(created["id"], 1)
+        with self.assertRaisesRegex(
+            ValueError, "not awaiting confirmation or approved.*cannot be rejected",
+        ):
+            sessions.reject_plan(created["id"], 1)
+
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            second = sessions.create_research_plan(session_id, deepcopy(self.plan) | {
+                "hypothesis": "Second plan for status mismatch.",
+            })
+            sessions.approve_plan(second["id"], 1)
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE experiments SET plan_status='stale' WHERE id=?", (second["id"],),
+            )
+        with self.assertRaisesRegex(
+            ValueError, "plan status is stale, not awaiting confirmation or approved",
+        ):
+            sessions.reject_plan(second["id"], 1)
+
     def test_get_and_list_experiments_filter_and_exclude_legacy_evaluations(self):
         sessions = ResearchSessions(self.root / "registry-store")
         session_one = sessions.create(self.scope, {"name": "test-model", "base_url": ""})

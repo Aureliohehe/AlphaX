@@ -594,6 +594,42 @@ class ResearchSessionTests(unittest.TestCase):
             self.sessions.evaluate(self.session_id, drift_id, evaluate_pair)
         self.assert_evaluation_failed(drift_id, "Pinned panel fingerprint changed")
 
+    def test_edit_plan_and_resubmit_same_pair_evaluates_with_current_revision_evidence(self):
+        experiment = self.approve_plan(PAIR)
+        evaluation_id = self.submit_planned(experiment, PAIR, "rev-one")
+        edited = self.sessions.edit_plan(
+            experiment["id"], 1, {"hypothesis": "Revised hypothesis for the same pair."},
+        )
+        self.assertEqual(edited["active_revision"], 2)
+        approved = self.sessions.approve_plan(experiment["id"], 2)
+        self.assertEqual(approved["active_revision"], 2)
+        resubmitted = self.submit_planned(approved, PAIR, "rev-two")
+        self.assertEqual(resubmitted, evaluation_id)
+        evidence = self.sessions.experiment_evidence_for_evaluation(
+            self.session_id, evaluation_id,
+        )
+        self.assertEqual(
+            {item["plan_revision"] for item in evidence}, {1, 2},
+        )
+        result = self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        self.assertEqual(result["status"], "completed")
+        detail = self.sessions.get_experiment(experiment["id"])
+        self.assertEqual(detail["active_revision"], 2)
+        self.assertEqual(
+            {item["plan_revision"] for item in detail["evidence"]}, {1, 2},
+        )
+        self.assertIsNotNone(detail["primary_metric"])
+        checks = {check["name"]: check for check in detail["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "checked")
+        self.assertEqual(checks["revision_consistency"]["state"], "warning")
+        self.assertTrue(
+            checks["revision_consistency"]["evidence"]["revision_history_has_evidence"],
+        )
+        self.assertIn(
+            evaluation_id,
+            checks["evaluation_evidence"]["evidence"]["evaluation_ids"],
+        )
+
     def test_legacy_evaluation_without_evidence_remains_readable_and_evaluable(self):
         pair = {role: canonical_expression(PAIR[role]) for role in ("control", "variant")}
         with self.sessions._db() as db:
