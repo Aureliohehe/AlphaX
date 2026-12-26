@@ -51,6 +51,8 @@ export interface AlphaXTuiAppProps {
   initialOverlay?: OverlayKind;
   prototype?: boolean;
   onThemeChange?: (theme: Theme) => void;
+  /** Optional repo root override for built-in dataset preset detection. */
+  presetRoot?: string;
 }
 
 interface BranchCreateState {
@@ -86,6 +88,7 @@ export function AlphaXTuiApp({
   initialOverlay = null,
   prototype = false,
   onThemeChange,
+  presetRoot,
 }: AlphaXTuiAppProps) {
   const app = useApp();
   const windowSize = useWindowSize();
@@ -125,7 +128,7 @@ export function AlphaXTuiApp({
   const [newField, setNewField] = useState(0);
   const [newError, setNewError] = useState('');
   const [newMode, setNewMode] = useState<NewSessionMode>('quick');
-  const [newPreset, setNewPreset] = useState<SessionPreset>(() => detectDefaultPreset());
+  const [newPreset, setNewPreset] = useState<SessionPreset>(() => detectDefaultPreset(presetRoot));
   const [newCreating, setNewCreating] = useState(false);
   const [welcomeSelected, setWelcomeSelected] = useState(0);
   const [homeCreating, setHomeCreating] = useState(false);
@@ -244,7 +247,7 @@ export function AlphaXTuiApp({
   };
 
   const openNewSession = () => {
-    const preset = detectDefaultPreset();
+    const preset = detectDefaultPreset(presetRoot);
     setNewPreset(preset);
     setNewMode('quick');
     setNewField(0);

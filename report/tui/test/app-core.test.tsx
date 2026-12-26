@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { render, cleanup } from 'ink-testing-library';
 import React from 'react';
 import test from 'node:test';
@@ -8,6 +11,20 @@ import { AlphaXTuiApp } from '../src/app.js';
 import { getTheme } from '../src/theme.js';
 
 const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
+const tempRoots: string[] = [];
+
+function presetFixture(): string {
+  const root = mkdtempSync(join(tmpdir(), 'alphax-tui-preset-'));
+  tempRoots.push(root);
+  const processed = join(root, 'quant-method', 'machine-learn', 'data', 'processed');
+  mkdirSync(processed, { recursive: true });
+  writeFileSync(join(processed, 'sp500_features_label_dates.csv.gz'), '');
+  writeFileSync(
+    join(processed, 'sp500_xnys_xcal_4_13_3.csv'),
+    'date\n2016-01-04\n2022-12-30\n',
+  );
+  return root;
+}
 
 class FakeBridge implements BridgeLike {
   handlers = new Set<(event: BridgeEvent) => void>();
@@ -102,7 +119,12 @@ async function key(instance: ReturnType<typeof render>, value: string, wait = 15
   await new Promise<void>((resolve) => setTimeout(resolve, wait));
 }
 
-test.afterEach(() => cleanup());
+test.afterEach(() => {
+  cleanup();
+  for (const root of tempRoots.splice(0)) {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 test('empty home shows header, store and new-session guidance', async () => {
   const { bridge, controller } = fixture();
@@ -162,7 +184,7 @@ test('home lists sessions, filters by typing and opens selected with Enter', asy
 
 test('new session quick start validates errors and creates with built-in defaults', async () => {
   const { bridge, controller } = fixture();
-  const app = renderApp(controller);
+  const app = renderApp(controller, { presetRoot: presetFixture() });
   await tick();
   app.stdin.write('\u000e');
   await tick();
@@ -212,7 +234,7 @@ test('new session quick start validates errors and creates with built-in default
 
 test('advanced new session can override fields before creating', async () => {
   const { bridge, controller } = fixture();
-  const app = renderApp(controller);
+  const app = renderApp(controller, { presetRoot: presetFixture() });
   await tick();
   app.stdin.write('\u000e');
   await tick();
@@ -250,9 +272,40 @@ test('welcome keeps brand center on short narrow terminals with compact emblem',
   app.unmount();
 });
 
+test('missing built-in data degrades to explicit guidance in quick start and welcome', async () => {
+  const emptyRoot = mkdtempSync(join(tmpdir(), 'alphax-tui-empty-preset-'));
+  tempRoots.push(emptyRoot);
+  const { bridge, controller } = fixture();
+  const app = renderApp(controller, { presetRoot: emptyRoot });
+  await tick();
+  await key(app, '\u000e');
+  await tick();
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /快速开始/);
+  assert.match(frame, /未检测到内置数据/);
+  assert.match(frame, /按 a 打开高级设置/);
+  await key(app, 'a');
+  await tick();
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /高级设置/);
+  await key(app, '\u001b', 40);
+  await tick();
+  assert.match(app.lastFrame() ?? '', /快速开始/);
+  await key(app, '\u001b', 40);
+  await tick();
+  await key(app, '\r', 40);
+  await tick();
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /未检测到内置数据/);
+  assert.match(frame, /未检测到内置 S&P 500 数据文件/);
+  assert.equal(controller.currentSessionId, null);
+  assert.equal(bridge.calls.some((call) => call.method === 'create_session'), false);
+  app.unmount();
+});
+
 test('welcome suggestions start research and custom shortcut opens quick start', async () => {
   const { bridge, controller } = fixture();
-  const app = renderApp(controller);
+  const app = renderApp(controller, { presetRoot: presetFixture() });
   await tick();
   assert.match(app.lastFrame() ?? '', /Start Research|START RESEARCH/);
   await key(app, '\u000e');
@@ -277,7 +330,7 @@ test('welcome suggestions start research and custom shortcut opens quick start',
 
 test('welcome composer accepts a typed research question', async () => {
   const { bridge, controller } = fixture();
-  const app = renderApp(controller);
+  const app = renderApp(controller, { presetRoot: presetFixture() });
   await tick();
   await type(app, 'find robust factors');
   assert.match(app.lastFrame() ?? '', /find robust factors/);
