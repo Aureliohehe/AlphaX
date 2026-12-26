@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
+from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
 import json
@@ -12,6 +13,7 @@ import sqlite3
 from urllib.parse import urlsplit
 from uuid import uuid4
 
+from . import research_experiments
 from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
@@ -19,7 +21,25 @@ from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, Tool, ToolCall, research_tools, run_agent
 from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
 from .research_context import HISTORY_BYTES, compact_history, research_prompt, split_history, summary_message
-from .research_experiments import migrate_experiments
+from .research_experiments import (
+    PLAN_STATUSES,
+    build_experiment_checks,
+    build_scope_snapshot,
+    dataset_fingerprint,
+    migrate_experiments,
+    primary_metric_projection,
+    research_config_fingerprint,
+    research_plan_fingerprint,
+    validate_research_plan,
+)
+
+
+def code_version_snapshot(repo_root=None):
+    return research_experiments.code_version_snapshot(repo_root)
+
+
+def verify_scope_snapshot(snapshot):
+    return research_experiments.verify_scope_snapshot(snapshot)
 
 
 _SCHEMA = """
@@ -43,10 +63,68 @@ CREATE TABLE IF NOT EXISTS evaluations(
 """
 
 _PAIR_VERSION = 1
+_TITLE_LIMIT = 80
 
 
 class _MissingArtifact(ValueError):
     pass
+
+
+def _truncate_title(text: str, limit: int = _TITLE_LIMIT) -> str:
+    clean = " ".join(text.split())
+    if len(clean) <= limit:
+        return clean
+    return clean[: limit - 3].rstrip() + "..."
+
+
+def _explicit_title(value: object) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("Research plan title must be non-empty text")
+    return " ".join(value.split())
+
+
+def _plan_title(plan: dict, hypothesis: str) -> str:
+    if "title" in plan:
+        return _explicit_title(plan["title"])
+    return _truncate_title(hypothesis)
+
+
+def _merge_plan_patch(protocol: dict, hypothesis: str, patch: dict) -> dict:
+    if not isinstance(patch, dict):
+        raise ValueError("Research plan patch must be a JSON object")
+    merged = deepcopy(protocol)
+    merged["hypothesis"] = hypothesis
+    nested = patch.get("protocol")
+    for key, value in patch.items():
+        if key in ("protocol", "title"):
+            continue
+        merged[key] = deepcopy(value)
+    if "protocol" in patch:
+        if not isinstance(nested, dict):
+            raise ValueError("Research plan patch protocol must be a JSON object")
+        for key, value in nested.items():
+            merged[key] = deepcopy(value)
+    return merged
+
+
+def _experiment_stage(plan_status: str, run_status: str) -> str:
+    if plan_status == "awaiting_confirmation":
+        return "Awaiting confirmation"
+    if plan_status == "rejected":
+        return "Rejected"
+    if plan_status == "stale":
+        return "Plan stale"
+    if run_status == "running":
+        return "Running"
+    if run_status == "queued":
+        return "Queued"
+    if run_status == "failed":
+        return "Failed"
+    if run_status == "cancelled":
+        return "Cancelled"
+    if run_status == "completed":
+        return "Training diagnostic"
+    return "Approved"
 
 
 def _message(data):
@@ -79,6 +157,593 @@ class ResearchSessions:
                 yield db
         finally:
             db.close()
+
+    @staticmethod
+    def _experiment_row(db, experiment_id):
+        if not isinstance(experiment_id, str) or not experiment_id.strip():
+            raise ValueError("Experiment ID must be non-empty text")
+        row = db.execute("SELECT * FROM experiments WHERE id=?", (experiment_id,)).fetchone()
+        if row is None:
+            raise ValueError(f"Unknown experiment: {experiment_id}")
+        return row
+
+    @staticmethod
+    def _revision_record(row):
+        return {
+            "experiment_id": row["experiment_id"],
+            "revision": row["revision"],
+            "plan_id": row["plan_id"],
+            "created_at": row["created_at"],
+            "state": row["state"],
+            "plan_fingerprint": row["plan_fingerprint"],
+            "hypothesis": row["hypothesis"],
+            "protocol": json.loads(row["protocol_json"]),
+            "scope_snapshot": json.loads(row["scope_snapshot_json"]),
+            "dataset_fingerprint": row["dataset_fingerprint"],
+            "code_version": row["code_version"],
+            "config_fingerprint": row["config_fingerprint"],
+            "created_from": row["created_from"],
+            "approved_at": row["approved_at"],
+            "notes": row["notes"],
+        }
+
+    @staticmethod
+    def _revision_summary(record):
+        return {
+            key: record[key]
+            for key in (
+                "revision", "plan_id", "state", "plan_fingerprint", "config_fingerprint",
+                "dataset_fingerprint", "code_version", "hypothesis", "created_from",
+                "created_at", "approved_at", "notes",
+            )
+        }
+
+    def _read_evidence_result(self, session_id, evaluation_id):
+        path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
+        if not path.exists():
+            return None
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        if not isinstance(payload, dict):
+            return None
+        artifact_id = payload.get("evaluation_id")
+        if artifact_id is not None and artifact_id != evaluation_id:
+            return None
+        return payload
+
+    def _experiment_evidence(self, db, experiment_id):
+        rows = db.execute(
+            """SELECT e.*,v.status AS evaluation_status,v.reason AS evaluation_reason,
+                      v.attempts AS evaluation_attempts
+               FROM experiment_evidence e
+               LEFT JOIN evaluations v ON v.session_id=e.session_id AND v.id=e.evaluation_id
+               WHERE e.experiment_id=?
+               ORDER BY e.created_at DESC, e.rowid DESC""",
+            (experiment_id,),
+        ).fetchall()
+        evidence = []
+        for row in rows:
+            result = self._read_evidence_result(row["session_id"], row["evaluation_id"])
+            if result is not None:
+                status = "completed"
+            elif row["evaluation_status"] is not None:
+                status = row["evaluation_status"]
+            else:
+                status = "missing"
+            evidence.append({
+                "experiment_id": row["experiment_id"],
+                "plan_revision": row["plan_revision"],
+                "plan_fingerprint": row["plan_fingerprint"],
+                "config_fingerprint": row["config_fingerprint"],
+                "session_id": row["session_id"],
+                "evaluation_id": row["evaluation_id"],
+                "evidence_kind": row["evidence_kind"],
+                "created_at": row["created_at"],
+                "status": status,
+                "reason": None if result is not None else row["evaluation_reason"],
+                "attempts": row["evaluation_attempts"],
+                "result": result,
+            })
+        return evidence
+
+    @staticmethod
+    def _experiment_artifacts(db, experiment_id):
+        rows = db.execute(
+            """SELECT * FROM experiment_artifacts WHERE experiment_id=?
+               ORDER BY created_at ASC, artifact_id ASC""",
+            (experiment_id,),
+        ).fetchall()
+        return [
+            {
+                "artifact_id": row["artifact_id"],
+                "kind": row["kind"],
+                "path": row["path"],
+                "sha256": row["sha256"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    @staticmethod
+    def _duplicate_of(db, experiment_id, config_fingerprint):
+        if not isinstance(config_fingerprint, str) or not config_fingerprint:
+            return None
+        canonical = db.execute(
+            """SELECT id FROM experiments WHERE config_fingerprint=?
+               ORDER BY created_at ASC, rowid ASC LIMIT 1""",
+            (config_fingerprint,),
+        ).fetchone()
+        if canonical is None or canonical["id"] == experiment_id:
+            return None
+        return canonical["id"]
+
+    def _active_revision(self, db, experiment_row):
+        row = db.execute(
+            "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+            (experiment_row["id"], experiment_row["active_revision"]),
+        ).fetchone()
+        return self._revision_record(row) if row is not None else None
+
+    @staticmethod
+    def _primary_metric(protocol, active_revision, evidence):
+        if not isinstance(protocol, dict):
+            return None
+        completed = [
+            item for item in evidence
+            if item.get("plan_revision") == active_revision
+            and item.get("status") == "completed"
+            and isinstance(item.get("result"), dict)
+        ]
+        completed.sort(key=lambda item: item.get("created_at") or "", reverse=True)
+        return primary_metric_projection(protocol, completed)
+
+    def _experiment_summary(self, db, row):
+        active = self._active_revision(db, row)
+        evidence = self._experiment_evidence(db, row["id"])
+        duplicate_of = self._duplicate_of(db, row["id"], row["config_fingerprint"])
+        primary_metric = (
+            self._primary_metric(active["protocol"], row["active_revision"], evidence)
+            if active is not None else None
+        )
+        return {
+            "id": row["id"],
+            "title": row["title"],
+            "parent_experiment_id": row["parent_experiment_id"],
+            "plan_status": row["plan_status"],
+            "run_status": row["run_status"],
+            "stage": _experiment_stage(row["plan_status"], row["run_status"]),
+            "primary_metric": primary_metric,
+            "active_revision": row["active_revision"],
+            "config_fingerprint": row["config_fingerprint"],
+            "dataset_fingerprint": row["dataset_fingerprint"],
+            "code_version": row["code_version"],
+            "source_session_id": row["source_session_id"],
+            "source_branch_id": row["source_branch_id"],
+            "source_turn_id": row["source_turn_id"],
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "duplicate_of": duplicate_of,
+        }
+
+    def _experiment_detail(self, db, row):
+        active = self._active_revision(db, row)
+        evidence = self._experiment_evidence(db, row["id"])
+        artifacts = self._experiment_artifacts(db, row["id"])
+        duplicate_of = self._duplicate_of(db, row["id"], row["config_fingerprint"])
+        primary_metric = (
+            self._primary_metric(active["protocol"], row["active_revision"], evidence)
+            if active is not None else None
+        )
+        checks = build_experiment_checks(
+            dict(row), active, evidence, duplicate_of=duplicate_of,
+        )
+        revision_rows = db.execute(
+            """SELECT * FROM experiment_plan_revisions WHERE experiment_id=?
+               ORDER BY revision ASC""",
+            (row["id"],),
+        ).fetchall()
+        revisions = [
+            self._revision_summary(self._revision_record(revision_row))
+            for revision_row in revision_rows
+        ]
+        active_plan = None
+        if active is not None:
+            active_plan = {
+                "revision": active["revision"],
+                "plan_id": active["plan_id"],
+                "hypothesis": active["hypothesis"],
+                "protocol": active["protocol"],
+                "scope_snapshot": active["scope_snapshot"],
+                "plan_fingerprint": active["plan_fingerprint"],
+                "config_fingerprint": active["config_fingerprint"],
+                "dataset_fingerprint": active["dataset_fingerprint"],
+                "code_version": active["code_version"],
+                "state": active["state"],
+                "created_at": active["created_at"],
+                "approved_at": active["approved_at"],
+                "created_from": active["created_from"],
+                "notes": active["notes"],
+            }
+        try:
+            evaluation_config = json.loads(row["evaluation_config_json"])
+        except (TypeError, ValueError):
+            evaluation_config = None
+        return {
+            "id": row["id"],
+            "title": row["title"],
+            "parent_experiment_id": row["parent_experiment_id"],
+            "source_session_id": row["source_session_id"],
+            "source_branch_id": row["source_branch_id"],
+            "source_turn_id": row["source_turn_id"],
+            "plan_status": row["plan_status"],
+            "run_status": row["run_status"],
+            "stage": _experiment_stage(row["plan_status"], row["run_status"]),
+            "active_revision": row["active_revision"],
+            "active_plan_id": row["active_plan_id"],
+            "config_fingerprint": row["config_fingerprint"],
+            "dataset_fingerprint": row["dataset_fingerprint"],
+            "code_version": row["code_version"],
+            "evaluation_config": evaluation_config,
+            "created_at": row["created_at"],
+            "updated_at": row["updated_at"],
+            "created_by": row["created_by"],
+            "active_plan": active_plan,
+            "revisions": revisions,
+            "evidence": evidence,
+            "artifacts": artifacts,
+            "checks": checks,
+            "primary_metric": primary_metric,
+            "duplicate_of": duplicate_of,
+        }
+
+    def create_research_plan(
+        self, session_id: str, plan: dict, *, branch_id: str = MAIN_BRANCH,
+        source_turn_id: int | None = None, created_from: str = "agent",
+    ) -> dict:
+        if not isinstance(created_from, str) or not created_from.strip():
+            raise ValueError("created_from must be non-empty text")
+        now = utc_now()
+        with self._db() as db:
+            session_row = db.execute(
+                "SELECT * FROM sessions WHERE id=?", (session_id,),
+            ).fetchone()
+            if session_row is None:
+                raise ValueError("Unknown research session")
+            branch(db, session_id, branch_id)
+            if source_turn_id is not None:
+                if type(source_turn_id) is not int or source_turn_id <= 0:
+                    raise ValueError("source_turn_id must be a positive integer")
+                turn_row = db.execute(
+                    "SELECT 1 FROM turns WHERE id=? AND session_id=?",
+                    (source_turn_id, session_id),
+                ).fetchone()
+                if turn_row is None:
+                    raise ValueError("Unknown source turn in this research session")
+            scope = json.loads(session_row["scope"])
+            validated = validate_research_plan(plan, scope)
+            nested = plan.get("protocol") if isinstance(plan, dict) else None
+            if isinstance(nested, dict) and "hypothesis" in nested:
+                hypothesis = nested["hypothesis"]
+            else:
+                hypothesis = plan.get("hypothesis") if isinstance(plan, dict) else None
+            hypothesis = hypothesis.strip()
+            title = _plan_title(plan, hypothesis)
+            protocol = validated["protocol"]
+            snapshot = build_scope_snapshot(scope)
+            dataset_fp = dataset_fingerprint(scope)
+            code_version = code_version_snapshot()
+            plan_fp = research_plan_fingerprint(hypothesis, protocol)
+            config_fp = research_config_fingerprint(
+                protocol, snapshot, dataset_fp, code_version,
+            )
+            plan_id = uuid4().hex
+            experiment_id = None
+            for _ in range(100):
+                candidate = f"exp-{uuid4().hex[:8]}"
+                exists = db.execute(
+                    "SELECT 1 FROM experiments WHERE id=?", (candidate,),
+                ).fetchone()
+                if exists is None:
+                    experiment_id = candidate
+                    break
+            if experiment_id is None:
+                raise ValueError("Could not allocate a unique experiment ID")
+            evaluation_config = {
+                "protocol": protocol,
+                "dataset_fingerprint": dataset_fp,
+                "code_version": code_version,
+                "config_fingerprint": config_fp,
+            }
+            db.execute(
+                """INSERT INTO experiments(
+                       id,created_at,updated_at,parent_experiment_id,source_session_id,source_branch_id,
+                       source_turn_id,title,plan_status,run_status,active_revision,active_plan_id,
+                       config_fingerprint,dataset_fingerprint,code_version,evaluation_config_json,created_by
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    experiment_id, now, now, None, session_id, branch_id, source_turn_id,
+                    title, "awaiting_confirmation", "idle", 1, plan_id, config_fp,
+                    dataset_fp, code_version, encode(evaluation_config), "local_user",
+                ),
+            )
+            db.execute(
+                """INSERT INTO experiment_plan_revisions(
+                       experiment_id,revision,plan_id,created_at,state,plan_fingerprint,
+                       hypothesis,protocol_json,scope_snapshot_json,dataset_fingerprint,
+                       code_version,config_fingerprint,created_from,approved_at,notes
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    experiment_id, 1, plan_id, now, "awaiting_confirmation", plan_fp,
+                    hypothesis, encode(protocol), encode(snapshot), dataset_fp,
+                    code_version, config_fp, created_from.strip(), None, protocol.get("notes"),
+                ),
+            )
+        return self.get_experiment(experiment_id)
+
+    def approve_plan(self, experiment_id: str, revision: int) -> dict:
+        if type(revision) is not int or revision <= 0:
+            raise ValueError("Revision must be a positive integer")
+        now = utc_now()
+        with self._db() as db:
+            experiment = self._experiment_row(db, experiment_id)
+            if revision != experiment["active_revision"]:
+                raise ValueError(
+                    f"Revision {revision} is not the active revision "
+                    f"{experiment['active_revision']} for {experiment_id}"
+                )
+            revision_row = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (experiment_id, revision),
+            ).fetchone()
+            if revision_row is None:
+                raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
+            if (revision_row["state"] != "awaiting_confirmation"
+                    or experiment["plan_status"] != "awaiting_confirmation"):
+                raise ValueError(
+                    f"Research plan revision {revision} is not awaiting confirmation "
+                    f"(current state: {revision_row['state']}) and cannot be approved"
+                )
+
+            reasons = []
+            stored_snapshot = None
+            try:
+                stored_snapshot = json.loads(revision_row["scope_snapshot_json"])
+            except (TypeError, ValueError):
+                reasons.append("Stored scope snapshot is unreadable")
+            if stored_snapshot is not None:
+                try:
+                    verify_scope_snapshot(stored_snapshot)
+                except ValueError as error:
+                    reasons.append(str(error))
+
+            scope = None
+            session_row = None
+            if experiment["source_session_id"] is not None:
+                session_row = db.execute(
+                    "SELECT * FROM sessions WHERE id=?",
+                    (experiment["source_session_id"],),
+                ).fetchone()
+            if session_row is None:
+                reasons.append("Source session is missing")
+            else:
+                try:
+                    scope = json.loads(session_row["scope"])
+                except (TypeError, ValueError):
+                    reasons.append("Session scope is unreadable")
+                if scope is not None:
+                    try:
+                        current_snapshot = build_scope_snapshot(scope)
+                    except ValueError as error:
+                        reasons.append(f"Session scope is invalid: {error}")
+                    else:
+                        if stored_snapshot is not None and current_snapshot != stored_snapshot:
+                            reasons.append(
+                                "Session scope snapshot changed since the plan revision was created"
+                            )
+                    try:
+                        current_dataset = dataset_fingerprint(scope)
+                    except ValueError as error:
+                        reasons.append(f"Dataset fingerprint is invalid: {error}")
+                    else:
+                        if current_dataset != revision_row["dataset_fingerprint"]:
+                            reasons.append(
+                                "Dataset fingerprint changed since the plan revision was created"
+                            )
+            current_code = code_version_snapshot()
+            if current_code != revision_row["code_version"]:
+                reasons.append(
+                    "Code version changed since the plan revision was created "
+                    f"({revision_row['code_version']!r} -> {current_code!r})"
+                )
+            if reasons:
+                db.execute(
+                    """UPDATE experiment_plan_revisions SET state='stale'
+                       WHERE experiment_id=? AND revision=?""",
+                    (experiment_id, revision),
+                )
+                db.execute(
+                    "UPDATE experiments SET plan_status='stale', updated_at=? WHERE id=?",
+                    (now, experiment_id),
+                )
+                db.commit()
+                raise ValueError(
+                    f"Research plan revision {revision} is stale and cannot be approved: "
+                    f"{'; '.join(reasons)}. Edit the plan to create a new revision and try again."
+                )
+            db.execute(
+                """UPDATE experiment_plan_revisions SET state='approved', approved_at=?
+                   WHERE experiment_id=? AND revision=?""",
+                (now, experiment_id, revision),
+            )
+            db.execute(
+                "UPDATE experiments SET plan_status='approved', updated_at=? WHERE id=?",
+                (now, experiment_id),
+            )
+        return self.get_experiment(experiment_id)
+
+    def edit_plan(self, experiment_id: str, base_revision: int, patch: dict) -> dict:
+        if type(base_revision) is not int or base_revision <= 0:
+            raise ValueError("Base revision must be a positive integer")
+        if not isinstance(patch, dict):
+            raise ValueError("Research plan patch must be a JSON object")
+        now = utc_now()
+        with self._db() as db:
+            experiment = self._experiment_row(db, experiment_id)
+            if base_revision != experiment["active_revision"]:
+                raise ValueError(
+                    f"Base revision {base_revision} is not the active revision "
+                    f"{experiment['active_revision']} for {experiment_id}"
+                )
+            base_row = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (experiment_id, base_revision),
+            ).fetchone()
+            if base_row is None:
+                raise ValueError(f"Unknown plan revision {base_revision} for {experiment_id}")
+            if (base_row["state"] not in ("awaiting_confirmation", "approved", "stale")
+                    or experiment["plan_status"] not in ("awaiting_confirmation", "approved", "stale")):
+                raise ValueError(
+                    f"Research plan revision {base_revision} cannot be edited "
+                    f"(current state: {base_row['state']})"
+                )
+            session_row = db.execute(
+                "SELECT * FROM sessions WHERE id=?", (experiment["source_session_id"],),
+            ).fetchone()
+            if session_row is None:
+                raise ValueError("Source session is missing for this experiment")
+            scope = json.loads(session_row["scope"])
+            base_record = self._revision_record(base_row)
+            merged = _merge_plan_patch(
+                base_record["protocol"], base_record["hypothesis"], patch,
+            )
+            validated = validate_research_plan(merged, scope)
+            protocol = validated["protocol"]
+            hypothesis = merged["hypothesis"].strip()
+            title = experiment["title"]
+            if "title" in patch:
+                title = _explicit_title(patch["title"])
+            snapshot = build_scope_snapshot(scope)
+            dataset_fp = dataset_fingerprint(scope)
+            code_version = code_version_snapshot()
+            plan_fp = research_plan_fingerprint(hypothesis, protocol)
+            config_fp = research_config_fingerprint(
+                protocol, snapshot, dataset_fp, code_version,
+            )
+            new_revision = base_revision + 1
+            plan_id = uuid4().hex
+            evaluation_config = {
+                "protocol": protocol,
+                "dataset_fingerprint": dataset_fp,
+                "code_version": code_version,
+                "config_fingerprint": config_fp,
+            }
+            db.execute(
+                """UPDATE experiment_plan_revisions SET state='superseded'
+                   WHERE experiment_id=? AND revision=?""",
+                (experiment_id, base_revision),
+            )
+            db.execute(
+                """INSERT INTO experiment_plan_revisions(
+                       experiment_id,revision,plan_id,created_at,state,plan_fingerprint,
+                       hypothesis,protocol_json,scope_snapshot_json,dataset_fingerprint,
+                       code_version,config_fingerprint,created_from,approved_at,notes
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    experiment_id, new_revision, plan_id, now, "awaiting_confirmation",
+                    plan_fp, hypothesis, encode(protocol), encode(snapshot), dataset_fp,
+                    code_version, config_fp, "user_edit", None, protocol.get("notes"),
+                ),
+            )
+            db.execute(
+                """UPDATE experiments SET
+                       title=?,plan_status='awaiting_confirmation',run_status='idle',
+                       active_revision=?,active_plan_id=?,config_fingerprint=?,
+                       dataset_fingerprint=?,code_version=?,evaluation_config_json=?,
+                       updated_at=?
+                   WHERE id=?""",
+                (
+                    title, new_revision, plan_id, config_fp, dataset_fp, code_version,
+                    encode(evaluation_config), now, experiment_id,
+                ),
+            )
+        return self.get_experiment(experiment_id)
+
+    def reject_plan(self, experiment_id: str, revision: int) -> dict:
+        if type(revision) is not int or revision <= 0:
+            raise ValueError("Revision must be a positive integer")
+        now = utc_now()
+        with self._db() as db:
+            experiment = self._experiment_row(db, experiment_id)
+            if revision != experiment["active_revision"]:
+                raise ValueError(
+                    f"Revision {revision} is not the active revision "
+                    f"{experiment['active_revision']} for {experiment_id}"
+                )
+            revision_row = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (experiment_id, revision),
+            ).fetchone()
+            if revision_row is None:
+                raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
+            if (revision_row["state"] != "awaiting_confirmation"
+                    or experiment["plan_status"] != "awaiting_confirmation"):
+                raise ValueError(
+                    f"Research plan revision {revision} is not awaiting confirmation "
+                    f"(current state: {revision_row['state']}) and cannot be rejected"
+                )
+            db.execute(
+                """UPDATE experiment_plan_revisions SET state='rejected'
+                   WHERE experiment_id=? AND revision=?""",
+                (experiment_id, revision),
+            )
+            db.execute(
+                "UPDATE experiments SET plan_status='rejected', updated_at=? WHERE id=?",
+                (now, experiment_id),
+            )
+        return self.get_experiment(experiment_id)
+
+    def list_experiments(
+        self, *, session_id: str | None = None, query: str = "",
+        plan_status: str | None = None,
+    ) -> list[dict]:
+        if plan_status is not None and plan_status not in PLAN_STATUSES:
+            raise ValueError(f"Unsupported plan status: {plan_status}")
+        if not isinstance(query, str):
+            raise ValueError("Search query must be text")
+        conditions = []
+        parameters = []
+        if session_id is not None:
+            if not isinstance(session_id, str) or not session_id:
+                raise ValueError("Session ID must be non-empty text")
+            conditions.append("e.source_session_id = ?")
+            parameters.append(session_id)
+        if plan_status is not None:
+            conditions.append("e.plan_status = ?")
+            parameters.append(plan_status)
+        needle = query.strip().lower()
+        if needle:
+            conditions.append(
+                "(instr(lower(e.id), ?) > 0 OR instr(lower(e.title), ?) > 0 OR EXISTS ("
+                "SELECT 1 FROM experiment_plan_revisions r WHERE r.experiment_id=e.id "
+                "AND instr(lower(r.hypothesis), ?) > 0))"
+            )
+            parameters.extend([needle, needle, needle])
+        statement = "SELECT e.* FROM experiments e"
+        if conditions:
+            statement += " WHERE " + " AND ".join(conditions)
+        statement += " ORDER BY e.updated_at DESC, e.created_at DESC, e.rowid DESC"
+        with self._db() as db:
+            rows = db.execute(statement, parameters).fetchall()
+            summaries = [self._experiment_summary(db, row) for row in rows]
+        return summaries
+
+    def get_experiment(self, experiment_id: str) -> dict:
+        with self._db() as db:
+            row = self._experiment_row(db, experiment_id)
+            detail = self._experiment_detail(db, row)
+        return detail
 
     def create(self, scope: dict, model: dict) -> str:
         if (set(model) != {"name", "base_url"} or not isinstance(model["name"], str)
