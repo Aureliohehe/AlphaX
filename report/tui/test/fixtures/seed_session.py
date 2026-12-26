@@ -4,6 +4,11 @@
 Used only by terminal-interaction tests and design screenshots. It exercises
 ResearchSessions (SQLite turns/events/evaluations + result.json artifact) with
 a deterministic fake model and the real evaluate_pair implementation.
+
+With ``--phase1`` it also seeds one approved duplicate experiment and a second
+session whose latest experiment is awaiting plan confirmation, covering the
+Phase 1 registry states (completed evidence, duplicate, awaiting plan) for
+screenshots and acceptance verification. Default output/semantics are unchanged.
 """
 from __future__ import annotations
 
@@ -79,9 +84,10 @@ class SeedModel:
 
 
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: seed_session.py <root>", file=sys.stderr)
+    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--phase1"):
+        print("usage: seed_session.py <root> [--phase1]", file=sys.stderr)
         return 2
+    phase1 = len(sys.argv) == 3
     root = Path(sys.argv[1])
     root.mkdir(parents=True, exist_ok=True)
     dates = pd.bdate_range("2022-01-03", periods=48)
@@ -114,6 +120,7 @@ def main() -> int:
     scope = prepare_scope(config, root)
     session_id = sessions.create(scope, {"name": "fake-model", "base_url": ""})
     model = SeedModel()
+    plans = {}
     for window in (5, 9):
         plan = {
             "title": f"低波动窗口 {window} 诊断",
@@ -131,6 +138,7 @@ def main() -> int:
             "falsification_criteria": "5d delta rank IC <= 0.",
             "notes": "Training-only diagnostic.",
         }
+        plans[window] = plan
         created = sessions.create_research_plan(session_id, plan)
         approved = sessions.approve_plan(created["id"], created["active_revision"])
         model.experiments[window] = {
@@ -144,7 +152,29 @@ def main() -> int:
     for evaluation in show["evaluations"]:
         if evaluation["status"] == "queued":
             sessions.evaluate(session_id, evaluation["evaluation_id"], evaluate_pair)
-    print(json.dumps({"session_id": session_id, "store": str(store)}))
+    result = {"session_id": session_id, "store": str(store)}
+    if phase1:
+        duplicate_plan = {
+            **plans[5],
+            "hypothesis": plans[5]["hypothesis"],
+        }
+        duplicate = sessions.create_research_plan(session_id, duplicate_plan)
+        duplicate = sessions.approve_plan(duplicate["id"], duplicate["active_revision"])
+        awaiting_session_id = sessions.create(scope, {"name": "fake-model", "base_url": ""})
+        awaiting_plan = {
+            **plans[5],
+            "title": "低波动窗口 13 诊断",
+            "hypothesis": "低波动窗口 13 相对窗口 2 改善训练期配对诊断。",
+            "variant": low_vol(13),
+        }
+        awaiting = sessions.create_research_plan(awaiting_session_id, awaiting_plan)
+        result.update({
+            "awaiting_session_id": awaiting_session_id,
+            "awaiting_experiment_id": awaiting["id"],
+            "duplicate_experiment_id": duplicate["id"],
+            "duplicate_of": duplicate["duplicate_of"],
+        })
+    print(json.dumps(result))
     return 0
 
 

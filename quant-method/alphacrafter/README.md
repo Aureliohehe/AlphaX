@@ -293,8 +293,8 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 - 空会话首页显示带原创 5 行字符徽记（窄屏自动切换 3 行紧凑版）与 `A workspace for quantitative discovery.` 定位语的 `AlphaX` Welcome 启动页：三项可交互研究任务建议（因子发现 / 稳健性评估 / 历史实验对比）、可直接输入问题的 Composer；`Enter` 使用内置 S&P 500 默认 scope 创建真实会话并发送问题；`Ctrl+N` 打开快速开始自定义参数（`a` 高级设置）；Welcome 始终是稳定启动页，已有会话按 `Tab` 进入会话列表，列表内 `Esc`/`Tab` 返回 Welcome。
 - 有会话时首页按创建时间从新到旧列出股票池、信息截止日和创建时间，输入即时筛选。
 - 会话页采用 Quiet Quant 工作台：转录投影真实轮次、Markdown、工具调用摘要（`Ctrl+O` 展开参数/输出）、上下文压缩、流式回复与失败/取消原因；`RESEARCH RESULTS` 展示真实训练期配对诊断（1d/5d control / variant / Δ 的 Rank IC、ICIR、Turnover、paired rows/sessions）。
-- Inspector 展示真实 Agent 状态、scope/训练窗口/特征数、评估列表、来自 `model_finished.usage` 的 token 统计、已完成评估产物和运行信息；宽屏（≥93 列）分栏，窄屏 `Ctrl+B` 打开独立视图。40 列保留核心内容，低于 32 列显示“终端窗口过小”占位。
-- `Ctrl+R` 打开实验历史并用真实评估指标做差异对比（不会生成虚构的年化/回撤/净值）；`/refresh` 重新读取并恢复外部占用或 `interrupted` 状态。当前研究会话仅提供训练期配对诊断，界面明确标注“非样本外回测 / 无年化收益 / 最大回撤 / 净值曲线数据”。
+- Inspector 展示真实 Agent 状态、scope/训练窗口/特征数、`EVALUATIONS` 评估列表（保留选择、启动/重试与详情）、只读 `EXPERIMENTS` 摘要、来自 `model_finished.usage` 的 token 统计、已完成评估产物和运行信息；待确认/当前计划以紧凑只读 `RESEARCH PLAN` 区块显示。宽屏（≥93 列）分栏，窄屏 `Ctrl+B` 打开独立视图。40 列保留核心内容，低于 32 列显示“终端窗口过小”占位。
+- Phase 1 研究计划与实验注册表：Agent 提出 `Research Plan` 后自动打开待确认浮层（`Enter` 批准、`e` 编辑生成新 revision 回到待确认、`Esc` 拒绝并保留审计）；只有已批准且指纹/范围未漂移的活动 revision 才能提交配对评估并绑定证据。`Ctrl+R` 打开跨会话的全局 `◇ EXPERIMENTS` 注册表：`↑/↓` 选择、`Space` 最多勾选 2 个、`d` 对比真实 diff、`r` 复现选中实验、`Enter` 查看只读详情（协议、scope、指纹、代码版本、证据、产物与 Checks）、`Esc` 关闭/返回。复现子实验始终回到 `awaiting_confirmation`，不继承旧批准或证据。无证据主指标显示 `—`，无真实样本外/成本/生存偏差证据的 Checks 保持 `Pending/Unverified`，不会伪造通过；运行中禁止计划变更并在浮层内显示 bridge 错误。旧版会话评估历史仍通过 `/history` 打开并用真实评估指标做差异对比（不会生成虚构的年化/回撤/净值）；`/refresh` 重新读取并恢复外部占用或 `interrupted` 状态。当前研究会话仅提供训练期配对诊断，界面明确标注“非样本外回测 / 无年化收益 / 最大回撤 / 净值曲线数据”；旧版无证据评估不出现在注册表中。
 - 转录可滚动且流式输出不强制拉回底部；`/` 命令面板、`@` 产物补全、输入历史和 `Tab` 焦点切换全部可用；长会话只渲染尾部窗口，`Ctrl+E` 加载更早轮次。退出会取消活动请求、有限等待后台 worker 并恢复终端。
 
 **按键与命令**
@@ -302,8 +302,8 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 | 场景 | 按键/命令 | 行为 |
 | --- | --- | --- |
 | 通用 | `?` | 输入框为空时打开帮助浮层；`Esc` 关闭 |
-| 通用 | `/sessions`、`/new`、`/branch`、`/evals`、`/history`、`/artifacts`、`/refresh`、`/cancel`、`/theme`、`/help`、`/quit` | 命令面板入口；未知 `/` 命令按普通消息发送 |
-| 通用 | `Ctrl+B` / `Ctrl+R` / `Ctrl+O` / `Ctrl+E` | Inspector 开关 / 实验历史 / 执行详情 / 加载更早轮次 |
+| 通用 | `/sessions`、`/new`、`/branch`、`/evals`、`/history`、`/artifacts`、`/refresh`、`/cancel`、`/theme`、`/help`、`/quit` | 命令面板入口；`/history` 为旧版会话评估历史（legacy）；未知 `/` 命令按普通消息发送 |
+| 通用 | `Ctrl+B` / `Ctrl+R` / `Ctrl+O` / `Ctrl+E` | Inspector 开关 / 全局 Experiments Registry / 执行详情 / 加载更早轮次 |
 | 通用 | `Tab` / `Shift+Tab` | 循环焦点：Composer → Transcript → Inspector |
 | Welcome 首页 | `↑`/`↓`、`Enter`、输入问题、`Ctrl+N`、`Tab`、`Ctrl+C` | 选择研究建议 / 启动研究 / 输入自定义问题 / 打开快速开始 / 查看已保存会话 / 退出 |
 | 会话列表 | `↑`/`↓`、`Enter`、`n`、输入文字、`q` | 选择、打开、新建、筛选、退出（筛选为空时 `n`/`q` 生效） |
@@ -315,6 +315,8 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 | 空闲 | `Ctrl+D` | 空输入连续两次确认退出 |
 | Transcript 聚焦 | `↑`/`↓`、`PgUp`/`PgDn` | 滚动转录；不强制跟随最新输出 |
 | Inspector 聚焦 | `↑`/`↓`、`Enter` | 选择配对评估，启动/重试或打开详情 |
+| Research Plan 浮层 | `Enter` / `e` / `Esc` | 批准 / 打开编辑器（`Tab` 切字段、`Enter` 保存新 revision、`Esc` 取消编辑）/ 拒绝当前 revision |
+| Experiments Registry | `↑`/`↓`、`Space`、`Enter`、`d`、`r`、`Esc` | 选择 / 勾选最多 2 个实验 / 只读详情 / 对比已选 2 个实验 / 复现选中实验 / 关闭；详情与对比中 `Esc` 返回 Registry |
 | 浮层 | `↑`/`↓`、`Enter`、`Esc`、`Ctrl+O` | 浮层独占按键；历史浮层可展开/收起表达式；逐层关闭 |
 
 **Quiet Quant 主题与偏好**

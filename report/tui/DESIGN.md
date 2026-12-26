@@ -316,7 +316,7 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
 | 按键 | 作用 | 说明 |
 | --- | --- | --- |
 | `Ctrl+B` | 展开/折叠 Inspector | 宽屏切换侧栏；窄屏切换独立 Inspector 视图 |
-| `Ctrl+R` | 研究实验历史 | 打开历史列表 + 真实评估差异对比；刷新使用 `/refresh` |
+| `Ctrl+R` | 全局 Experiments Registry | 打开跨会话实验注册表（`↑/↓` 选择、`Space` 最多选 2 项、`d` 对比、`r` 复现、`Enter` 详情）；旧版会话评估历史通过 `/history` 打开 |
 | `Ctrl+O` | 展开/折叠执行详情 | 工具参数/输出、Agent 详情、diff 全量字段 |
 | `Ctrl+C` | 取消当前运行 / 清空草稿 / 连续两次退出 | 运行中取消；空闲有草稿清空；空输入双按退出 |
 | `Ctrl+D` | 空输入连续两次退出 | 保留现有行为 |
@@ -332,7 +332,7 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
 | `?` | 快捷键帮助 | 仅在 Composer 为空或浮层外触发；输入中按 `?` 是普通字符 |
 | `q` | 首页退出 | 仅在首页筛选为空时；会话页/Composer 中为普通输入 |
 
-`/` 命令集合（保留兼容 + 新增）：`/run`、`/clear`、`/mode`、`/history`、
+`/` 命令集合（保留兼容 + 新增）：`/run`、`/clear`、`/mode`、`/history`（legacy 会话评估历史）、
 `/artifacts`、`/branch`、`/evals`、`/theme`、`/help`、`/quit`；未知命令不发送。
 `/permission`、`/fail` 用于原型/测试状态演示。
 
@@ -408,8 +408,9 @@ Composer/Status 布局与语义 token：
 - Inspector 展示真实 Agent 状态、scope（窗口/特征/数据版本）、评估列表、来自
   `model_finished.usage` 的 token 统计、已完成评估产物列表与运行信息；窄屏仍为
   独立视图（`Ctrl+B`）。
-- `Ctrl+R` 打开真实实验历史，对比两个已完成评估的真实诊断指标（无虚构年化/
-  Sharpe/回撤/净值）；产物详情与 `@result-*.json` 引用均来自真实评估产物。
+- `/history` 打开旧版会话评估历史，对比两个已完成评估的真实诊断指标（legacy，
+  保留兼容）；`Ctrl+R` 现打开全局 Experiments Registry（见第 12 节）；产物详情与
+  `@result-*.json` 引用均来自真实评估产物。
 - 当前研究会话后端仅提供训练期配对诊断，不提供样本外回测或净值曲线；界面明确
   显示“非样本外回测 / 无年化收益 / 最大回撤 / 净值曲线数据”，不伪造曲线或指标。
 - 交互：`Tab` 切换 Composer → Transcript → Inspector；Transcript 聚焦时
@@ -535,3 +536,91 @@ S&P 500 面板/交易日历并预填研究区间与模型；`Enter` 一次创建
 最大回撤/净值曲线数据；Prototype 的所有回测指标与收益曲线均为 `SIMULATED` 演示数据。
 动画仅为宽度不变的符号脉冲与状态更新，截图不展示动态过程，可在真实终端中运行原型
 观察。
+
+## 12. Phase 1 — Research Plan 与 Experiment Registry
+
+Phase 1 将研究资产从 Session 内评估卡片提升为 **store 级全局 Experiment**：
+Agent 先提出结构化 Research Plan，研究者显式确认后，评估才可排队执行，结果作为
+证据绑定到对应计划 revision；Registry 支持跨 Session 检查、对比与复现实验。
+
+**真实工作流**
+
+```text
+propose_research_plan（awaiting_confirmation）
+  → Enter Approve / e Edit（生成新 revision）/ Esc Cancel（rejected，保留审计）
+  → submit_planned_pair_evaluation（仅已批准且当前 revision）
+  → evaluate（执行前再次校验 plan/fingerprint/scope/代码版本）
+  → evidence + result.json artifact 绑定当前 revision
+  → Ctrl+R 全局 Experiments Registry：检查详情 / 对比 / 复现
+```
+
+- **Research Plan 浮层**：打开会话、完成一轮或评估结束并刷新后，若当前 session
+  最新实验为 `awaiting_confirmation` 且该 revision 尚未展示过，自动打开 `Research Plan`
+  浮层（同一 revision 不重复弹出）。显示 `◇ RESEARCH PLAN`、plan ID/revision、
+  `Awaiting confirmation (Pending)`、`Checks Unverified`、Hypothesis、Universe、
+  Market/as_of、Training/Validation、Horizons、Metrics、Primary、Control/Variant、
+  Falsification、Notes；不伪造指标或通过状态。交互键（浮层独占，不泄漏到 Composer）：
+  `Enter` 批准；`e` 打开 `Edit Research Plan`（`Tab`/`Shift+Tab` 切换字段，文本/Backspace
+  编辑，`Enter` 保存为新 revision 并回到待确认状态，`Esc` 取消编辑不写入）；`Esc`
+  拒绝当前 revision（不删除审计记录）。运行中/评估中/外部占用时阻止变更并在浮层内
+  显示原因；bridge 校验错误保留在浮层内。Inspector 保留紧凑只读 `RESEARCH PLAN` 区块。
+- **全局 Experiments Registry（`Ctrl+R`）**：通过真实 bridge `list_experiments` 读取
+  store 内跨 session 实验（不再局限于当前会话）。每行显示实验 ID、后端计算的 Stage、
+  主指标文本或 `—`、以及重复配置标记 `dup <canonical-id>`。按键：`↑/↓` 选择；
+  `Space` 勾选最多 2 个（超出提示）；`d` 对比两个已选实验（`EXPERIMENT DIFF`：hypothesis、
+  protocol、windows、primary metric、plan/config/dataset fingerprint、code version、
+  duplicate_of、evidence count、primary metric value 的真实后端 diff）；`Enter` 打开
+  只读详情（Hypothesis、Protocol、Scope、Dataset/Config/Plan fingerprint、Code version、
+  Evidence、Artifacts、Checks）；`r` 基于选中已批准实验创建复现子实验（显示子实验
+  待确认计划或详情）；`Esc` 关闭，详情/对比中 `Esc` 返回 Registry。所有 bridge 错误
+  （选择数量、scope mismatch、stale、未知 ID）以 warning/error 留在浮层内，不崩溃、
+  不静默吞掉。
+- **复现语义**：`r` 创建带 `parent_experiment_id` 与 `created_from='reproduce'` 的子实验，
+  **始终为 `awaiting_confirmation`**，不继承旧批准或旧证据，必须重新确认；目标 scope/
+  dataset fingerprint 必须与源 revision 快照一致，否则返回明确错误且不创建。
+- **Inspector 与 legacy 路径**：Inspector 分区为可交互旧评估 `EVALUATIONS`（保留选择、
+  启动/重试与详情）和只读当前会话 `EXPERIMENTS` 摘要（`Ctrl+R Inspect`，空态
+  `No registered experiments`）。`/history` 保留旧版会话评估历史与差异对比；
+  `/refresh` 重载并恢复外部占用/`interrupted` 状态。无计划关联的历史评估仍可读取与
+  运行，但**不会**出现在 Experiment Registry 中，也不会被伪装为注册实验。
+- **数据诚实与机械 Guardrails**：所有计划校验、批准/编辑/拒绝、stale 判断、指纹、
+  registry 投影、主指标提取、重复检测与 Checks 都由 Python 后端
+  `ResearchSessions`/`research_experiments.py` 计算并通过 `alphax/tui_bridge.py` 暴露
+  （`list_experiments`、`get_experiment`、`approve_plan`、`edit_plan`、`reject_plan`、
+  `reproduce_experiment`、`compare_experiments`）；TypeScript 只投影与发起命令，不计算
+  指标/指纹或伪造状态。Checks 区分 `Checked`/`Warning`/`Failed`/`Pending`/`Unverified`：
+  Phase 1 无真实样本外评估、执行成本/敏感性或生存偏差证据时，相应检查保持
+  `Pending`/`Unverified`，绝不显示为通过；批准与执行前重新校验 scope pinned inputs、
+  dataset fingerprint 与代码版本，漂移时标记 `stale` 并阻止执行/发布结果，必须编辑
+  生成新 revision 重新确认。旧版无证据评估不进入注册表；Prototype 的 `SIMULATED`
+  演示数据完全独立，不写入真实 Registry。Phase 1 仍只提供训练期配对诊断，不提供
+  年化收益、最大回撤或净值曲线。
+
+**Phase 1 验收截图（真实 fixture + tmux TrueColor capture）**
+
+确定性 fixture（走真实 `ResearchSessions`/`evaluate_pair`）默认仍生成原有两会话
+评估数据；`--phase1` 额外生成一个已批准重复实验，以及一个最新实验处于待确认计划的
+第二会话，供 Plan 浮层、Registry、Detail/Checks、Compare 与窄屏截图使用：
+
+```bash
+python report/tui/test/fixtures/seed_session.py /tmp/alphax-phase1 --phase1
+# 输出 JSON 含 session_id（已完成/重复实验会话）、awaiting_session_id（待确认计划会话）、
+# store；随后用真实 CLI 启动：
+#   ALPHAX_PYTHON=/path/to/python node report/tui/dist/cli.js \
+#     --store /tmp/alphax-phase1/store --session <session_id|awaiting_session_id> --theme quiet-quant
+# Registry 截图使用 session_id 后按 Ctrl+R；Detail 选择已完成实验按 Enter；
+# Compare 用 Space 勾选两个已完成实验后按 d；窄屏使用 80x24 tmux 尺寸。
+```
+
+- [01-research-plan-awaiting.png](docs/screenshots/phase1/01-research-plan-awaiting.png)：
+  `Research Plan` 待确认浮层（120×34）
+- [02-experiments-registry.png](docs/screenshots/phase1/02-experiments-registry.png)：
+  `Ctrl+R` 全局 Experiments Registry（多实验、待确认/已批准/已完成证据/重复标记）
+- [03-experiment-detail-checks.png](docs/screenshots/phase1/03-experiment-detail-checks.png)：
+  已完成实验只读详情与机械 Checks（Checked/Pending/Unverified 如实区分）
+- [04-experiment-compare.png](docs/screenshots/phase1/04-experiment-compare.png)：
+  两个已完成实验的 `EXPERIMENT DIFF`
+- [05-research-plan-awaiting-80x24.png](docs/screenshots/phase1/05-research-plan-awaiting-80x24.png)：
+  80×24 窄屏 `Research Plan` 浮层
+- [06-experiments-registry-80x24.png](docs/screenshots/phase1/06-experiments-registry-80x24.png)：
+  80×24 窄屏 Experiments Registry

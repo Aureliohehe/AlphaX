@@ -474,6 +474,7 @@ test('experiment detail shows plan, scope, evidence, artifacts, checks and missi
   assert.match(text, /Protocol/);
   assert.match(text, /Universe/);
   assert.match(text, /CSI 300/);
+  assert.match(text, /Falsification\s+Reject if 5d delta Rank IC is not positive/);
   assert.match(text, /Dataset fingerprint/);
   assert.match(text, /Code version/);
   assert.match(text, /Evidence/);

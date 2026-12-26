@@ -889,6 +889,87 @@ class TuiBridgeExperimentTests(BridgeTestBase):
         self.assertEqual(payloads[2]["error"]["code"], "invalid_argument")
 
 
+    def test_phase1_seed_fixture_covers_registry_states_through_bridge(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        root = Path(temporary.name)
+        seed = HERE.parents[1] / "report" / "tui" / "test" / "fixtures" / "seed_session.py"
+        completed = subprocess.run(
+            [sys.executable, str(seed), str(root), "--phase1"],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        payload = json.loads(completed.stdout.strip().splitlines()[-1])
+        self.assertEqual(payload["store"], str(root / "store"))
+
+        bridge = TuiBridge(root / "store")
+        self.addCleanup(bridge.close)
+        counter = 0
+
+        def call(method, params=None):
+            nonlocal counter
+            counter += 1
+            response = bridge.handle({
+                "id": f"fixture-{counter}", "method": method, "params": params or {},
+            })
+            self.assertTrue(response["ok"], response)
+            return response["result"]
+
+        experiments = call("list_experiments")
+        self.assertEqual(len(experiments), 4)
+        details = {
+            item["id"]: call("get_experiment", {"experimentId": item["id"]})
+            for item in experiments
+        }
+        awaiting = [
+            detail for detail in details.values()
+            if detail["plan_status"] == "awaiting_confirmation"
+        ]
+        self.assertEqual(len(awaiting), 1)
+        self.assertEqual(awaiting[0]["id"], payload["awaiting_experiment_id"])
+        self.assertEqual(awaiting[0]["source_session_id"], payload["awaiting_session_id"])
+        self.assertEqual(awaiting[0]["run_status"], "idle")
+        self.assertEqual(awaiting[0]["evidence"], [])
+        awaiting_checks = {check["name"]: check["state"] for check in awaiting[0]["checks"]}
+        self.assertEqual(awaiting_checks["evaluation_evidence"], "pending")
+        self.assertEqual(awaiting_checks["lookahead_bias"], "unverified")
+
+        completed = [
+            detail for detail in details.values()
+            if detail["plan_status"] == "approved" and detail["run_status"] == "completed"
+        ]
+        self.assertEqual(len(completed), 2)
+        for detail in completed:
+            self.assertEqual(len(detail["evidence"]), 1)
+            self.assertEqual(detail["evidence"][0]["status"], "completed")
+            self.assertIsNotNone(detail["primary_metric"])
+            checks = {check["name"]: check["state"] for check in detail["checks"]}
+            self.assertEqual(checks["evaluation_evidence"], "checked")
+
+        duplicates = [
+            detail for detail in details.values() if detail["duplicate_of"] is not None
+        ]
+        self.assertEqual(len(duplicates), 1)
+        self.assertEqual(duplicates[0]["id"], payload["duplicate_experiment_id"])
+        self.assertEqual(duplicates[0]["plan_status"], "approved")
+        self.assertEqual(duplicates[0]["duplicate_of"], payload["duplicate_of"])
+        self.assertEqual(
+            details[payload["duplicate_of"]]["plan_status"], "approved",
+        )
+
+        awaiting_only = call("list_experiments", {
+            "sessionId": payload["awaiting_session_id"],
+        })
+        self.assertEqual([item["id"] for item in awaiting_only], [
+            payload["awaiting_experiment_id"],
+        ])
+        first, second = completed[0]["id"], completed[1]["id"]
+        comparison = call("compare_experiments", {"experimentIds": [first, second]})
+        self.assertEqual(comparison["base"]["id"], first)
+        self.assertEqual(comparison["current"]["id"], second)
+        self.assertTrue(any(row["changed"] for row in comparison["diff"]))
+
+
 class TuiLauncherShimTests(unittest.TestCase):
     def test_python_tui_shim_reports_missing_node_without_touching_store(self):
         script = HERE / "run_research_session.py"

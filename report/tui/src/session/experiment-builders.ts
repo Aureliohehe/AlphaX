@@ -164,14 +164,19 @@ function pushLabeledValue(
   },
 ): void {
   const labelWidth = Math.max(1, Math.min(options.labelWidth, width - 1));
-  const contentWidth = Math.max(1, width - labelWidth);
+  const shownLabelWidth = displayWidth(truncateDisplay(label, labelWidth));
+  const separator = shownLabelWidth < labelWidth ? '' : ' ';
+  const contentWidth = Math.max(1, width - labelWidth - separator.length);
   const role = value === MISSING ? (options.missingRole ?? 'muted') : (options.role ?? 'foreground');
   const pieces = options.compact || !options.wrap
     ? [truncateDisplay(value, contentWidth)]
     : wrapDisplay(value, contentWidth);
   pieces.forEach((piece, index) => {
+    const labelCell = index === 0
+      ? alignCell(label, labelWidth, 'left')
+      : ' '.repeat(labelWidth);
     lines.push(clip(line(
-      span(index === 0 ? alignCell(label, labelWidth, 'left') : ' '.repeat(labelWidth), 'secondary'),
+      span(`${labelCell}${separator}`, 'secondary'),
       span(piece, role),
     ), width));
   });
