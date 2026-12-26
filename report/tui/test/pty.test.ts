@@ -69,7 +69,7 @@ test('PTY smoke: real session renders backend data, history overlay and exits cl
     assert.equal(seeded.status, 0, seeded.stderr);
     const payload = JSON.parse(seeded.stdout.trim().split('\n').at(-1)!) as { session_id: string; store: string };
     const command = `node ${quote(CLI)} --store ${quote(payload.store)} --session ${quote(payload.session_id)} --theme quiet-quant`;
-    const input = '\u0012\u000f\u0003/quit\r';
+    const input = '/history\r\u000f\u0003/quit\r';
     const completed = runInPty(command, input, {
       ALPHAX_PYTHON: python,
       ALPHAX_TUI_COLOR: 'truecolor',

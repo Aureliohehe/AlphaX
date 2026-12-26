@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import type { TuiController } from './controller.js';
 import type {
+  ExperimentComparison,
   ExperimentDetail,
   ExperimentSummary,
   ResearchPlan,
@@ -47,6 +48,9 @@ import {
 } from './session/builders.js';
 import {
   PLAN_EDIT_FIELDS,
+  buildExperimentCompareLines,
+  buildExperimentDetailLines,
+  buildExperimentRegistryLines,
   buildPlanEditorLines,
   buildResearchPlanLines,
   planEditPatch,
@@ -62,7 +66,10 @@ export type OverlayKind =
   | 'eval-detail'
   | 'history'
   | 'plan'
-  | 'plan-edit';
+  | 'plan-edit'
+  | 'experiments'
+  | 'experiment-detail'
+  | 'experiment-compare';
 
 export const THEME_OPTIONS = ['quiet-quant', 'ansi', 'auto'] as const;
 
@@ -215,10 +222,20 @@ export function AlphaXTuiApp({
   const [planEditField, setPlanEditField] = useState(0);
   const [planEditValues, setPlanEditValues] = useState<Record<string, string>>({});
   const [planError, setPlanError] = useState('');
+  const [registryExperiments, setRegistryExperiments] = useState<ExperimentSummary[]>([]);
+  const [registrySelected, setRegistrySelected] = useState(0);
+  const [registryChecked, setRegistryChecked] = useState<string[]>([]);
+  const [registryError, setRegistryError] = useState('');
+  const [experimentDetail, setExperimentDetail] = useState<ExperimentDetail | null>(null);
+  const [experimentCompare, setExperimentCompare] = useState<ExperimentComparison | null>(null);
   const screenRef = useRef(screen);
   screenRef.current = screen;
+  const overlayRef = useRef(overlay);
+  overlayRef.current = overlay;
   const planOpenedKeyRef = useRef<string | null>(null);
   const planMutatingRef = useRef(false);
+  const experimentsRefreshSeqRef = useRef(0);
+  const registryRequestSeqRef = useRef(0);
 
   const refreshSessions = async () => {
     try {
@@ -232,12 +249,15 @@ export function AlphaXTuiApp({
     sessionId: string | null = controller.currentSessionId,
   ): Promise<void> => {
     if (prototype || !sessionId) return;
+    const sequence = ++experimentsRefreshSeqRef.current;
     let list: ExperimentSummary[];
     try {
       list = await controller.listExperiments(sessionId);
     } catch {
       return;
     }
+    if (sequence !== experimentsRefreshSeqRef.current) return;
+    if (controller.currentSessionId !== sessionId) return;
     setExperiments(list);
     const latest = latestSessionExperiment(list);
     if (!latest || latest.plan_status !== 'awaiting_confirmation') return;
@@ -246,14 +266,33 @@ export function AlphaXTuiApp({
     planOpenedKeyRef.current = key;
     try {
       const detail = await controller.getExperiment(latest.id);
-      setPlanDetail(detail);
+      if (sequence !== experimentsRefreshSeqRef.current) return;
+      if (controller.currentSessionId !== sessionId) return;
       if (detail.active_plan?.state === 'awaiting_confirmation') {
+        setPlanDetail(detail);
         setPlanError('');
         setOverlay('plan');
       }
     } catch (error) {
-      planOpenedKeyRef.current = null;
-      setMessage(errorMessage(error));
+      if (sequence === experimentsRefreshSeqRef.current) {
+        planOpenedKeyRef.current = null;
+        setMessage(errorMessage(error));
+      }
+    }
+  };
+
+  const refreshRegistryExperiments = async (): Promise<void> => {
+    const sequence = ++registryRequestSeqRef.current;
+    try {
+      const list = await controller.listExperiments();
+      if (sequence !== registryRequestSeqRef.current) return;
+      setRegistryExperiments(list);
+      setRegistrySelected((index) => Math.min(index, Math.max(0, list.length - 1)));
+      setRegistryChecked((ids) => ids.filter((id) => list.some((item) => item.id === id)));
+    } catch (error) {
+      if (sequence !== registryRequestSeqRef.current) return;
+      setRegistryExperiments([]);
+      setRegistryError(errorMessage(error));
     }
   };
 
@@ -513,6 +552,17 @@ export function AlphaXTuiApp({
     setOverlay('history');
   };
 
+  const openExperimentsOverlay = () => {
+    setRegistryExperiments([]);
+    setRegistrySelected(0);
+    setRegistryChecked([]);
+    setRegistryError('');
+    setExperimentDetail(null);
+    setExperimentCompare(null);
+    setOverlay('experiments');
+    void refreshRegistryExperiments();
+  };
+
   const openThemeOverlay = () => {
     const index = THEME_OPTIONS.findIndex((name) => name === activeTheme.name);
     setThemeSelected(index >= 0 ? index : 0);
@@ -706,6 +756,142 @@ export function AlphaXTuiApp({
       setSelectedEval(index);
       setEvalDetailFrom('history');
       setOverlay('eval-detail');
+    }
+  };
+
+  const selectedRegistryExperiment = (): ExperimentSummary | null => {
+    if (registryExperiments.length === 0) return null;
+    const index = Math.min(Math.max(0, registrySelected), registryExperiments.length - 1);
+    return registryExperiments[index] ?? null;
+  };
+
+  const inspectRegistryExperiment = async (experimentId: string) => {
+    setRegistryError('');
+    try {
+      const detail = await controller.getExperiment(experimentId);
+      if (overlayRef.current !== 'experiments') return;
+      setExperimentDetail(detail);
+      setOverlay('experiment-detail');
+    } catch (error) {
+      if (overlayRef.current !== 'experiments') return;
+      setRegistryError(errorMessage(error));
+    }
+  };
+
+  const compareRegistrySelection = async () => {
+    if (registryChecked.length !== 2) {
+      setRegistryError('Select exactly 2 experiments to compare');
+      return;
+    }
+    const ids: [string, string] = [registryChecked[0]!, registryChecked[1]!];
+    setRegistryError('');
+    try {
+      const comparison = await controller.compareExperiments(ids);
+      if (overlayRef.current !== 'experiments') return;
+      setExperimentCompare(comparison);
+      setOverlay('experiment-compare');
+    } catch (error) {
+      if (overlayRef.current !== 'experiments') return;
+      setRegistryError(errorMessage(error));
+    }
+  };
+
+  const reproduceRegistryExperiment = async () => {
+    const selected = selectedRegistryExperiment();
+    if (!selected) {
+      setRegistryError('Select an experiment to reproduce');
+      return;
+    }
+    setRegistryError('');
+    try {
+      const child = await controller.reproduceExperiment(selected.id);
+      if (overlayRef.current !== 'experiments') return;
+      if (
+        child.active_plan?.state === 'awaiting_confirmation'
+        || child.plan_status === 'awaiting_confirmation'
+      ) {
+        setPlanDetail(child);
+        if (child.active_plan) {
+          planOpenedKeyRef.current = `${child.id}:${child.active_plan.revision}`;
+        }
+        setPlanError('');
+        setOverlay('plan');
+      } else {
+        setExperimentDetail(child);
+        setOverlay('experiment-detail');
+      }
+      if (!prototype) {
+        void refreshExperiments(controller.currentSessionId);
+        void refreshRegistryExperiments();
+      }
+    } catch (error) {
+      if (overlayRef.current !== 'experiments') return;
+      setRegistryError(errorMessage(error));
+    }
+  };
+
+  const handleExperimentsOverlayInput = (
+    input: string,
+    key: Parameters<Parameters<typeof useInput>[0]>[1],
+  ) => {
+    if (key.escape) {
+      setRegistryError('');
+      setOverlay(null);
+      return;
+    }
+    if (key.upArrow || key.downArrow) {
+      if (registryExperiments.length > 0) {
+        setRegistrySelected((index) => (
+          index + (key.downArrow ? 1 : -1) + registryExperiments.length
+        ) % registryExperiments.length);
+      }
+      return;
+    }
+    if (!key.ctrl && !key.meta && input === ' ') {
+      const selected = selectedRegistryExperiment();
+      if (!selected) return;
+      if (registryChecked.includes(selected.id)) {
+        setRegistryChecked((ids) => ids.filter((id) => id !== selected.id));
+        setRegistryError('');
+        return;
+      }
+      if (registryChecked.length >= 2) {
+        setRegistryError('Select at most 2 experiments to compare');
+        return;
+      }
+      setRegistryError('');
+      setRegistryChecked((ids) => [...ids, selected.id]);
+      return;
+    }
+    if (!key.ctrl && !key.meta && input === 'd') {
+      void compareRegistrySelection();
+      return;
+    }
+    if (!key.ctrl && !key.meta && input === 'r') {
+      void reproduceRegistryExperiment();
+      return;
+    }
+    if (key.return) {
+      const selected = selectedRegistryExperiment();
+      if (selected) void inspectRegistryExperiment(selected.id);
+    }
+  };
+
+  const handleExperimentDetailOverlayInput = (
+    input: string,
+    key: Parameters<Parameters<typeof useInput>[0]>[1],
+  ) => {
+    if (key.escape || (key.ctrl && input === 'c') || input === '\u0003') {
+      setOverlay('experiments');
+    }
+  };
+
+  const handleExperimentCompareOverlayInput = (
+    input: string,
+    key: Parameters<Parameters<typeof useInput>[0]>[1],
+  ) => {
+    if (key.escape || (key.ctrl && input === 'c') || input === '\u0003') {
+      setOverlay('experiments');
     }
   };
 
@@ -926,6 +1112,18 @@ export function AlphaXTuiApp({
     }
     if (overlay === 'history') {
       handleHistoryOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'experiments') {
+      handleExperimentsOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'experiment-detail') {
+      handleExperimentDetailOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'experiment-compare') {
+      handleExperimentCompareOverlayInput(input, key);
       return;
     }
     if (overlay === 'evals' || overlay === 'eval-detail') {
@@ -1201,7 +1399,7 @@ export function AlphaXTuiApp({
       return;
     }
     if (key.ctrl && input === 'r') {
-      openHistoryOverlay();
+      openExperimentsOverlay();
       return;
     }
     if (key.ctrl && input === 'o') {
@@ -1460,13 +1658,22 @@ export function AlphaXTuiApp({
     );
   }
 
-  if (overlay === 'branch' || overlay === 'theme' || overlay === 'evals' || overlay === 'eval-detail' || overlay === 'history') {
+  if (
+    overlay === 'branch'
+    || overlay === 'theme'
+    || overlay === 'evals'
+    || overlay === 'eval-detail'
+    || overlay === 'history'
+    || overlay === 'experiments'
+    || overlay === 'experiment-detail'
+    || overlay === 'experiment-compare'
+  ) {
     const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
     const overlayWidth = Math.min(Math.max(36, columns - 4), 92);
     const innerWidth = Math.max(20, overlayWidth - 6);
     const contentHeight = rows !== null && rows > 0 ? Math.max(6, rows - 6) : null;
     const selectedCard = cards[Math.min(selectedEval, Math.max(0, cards.length - 1))];
-    let overlayLines = null as ReturnType<typeof buildSessionHistoryLines> | null;
+    let overlayLines: StyledLine[] | null = null;
     if (overlay === 'history') {
       overlayLines = fitOverlayLines(
         buildSessionHistoryLines({
@@ -1475,6 +1682,48 @@ export function AlphaXTuiApp({
           selectedIndex: historySelected,
           expanded: expandedTools,
         }),
+        contentHeight,
+      );
+    } else if (overlay === 'experiments') {
+      overlayLines = fitPlanOverlayLines(
+        buildExperimentRegistryLines(registryExperiments, {
+          width: innerWidth,
+          selectedIndex: registrySelected,
+          checkedIds: registryChecked,
+          error: registryError,
+        }),
+        contentHeight,
+      );
+    } else if (overlay === 'experiment-detail') {
+      overlayLines = fitOverlayLines(
+        experimentDetail
+          ? [
+            ...buildExperimentDetailLines(experimentDetail, { width: innerWidth }),
+            { spans: [] },
+            clipStyledLine(line(span('Esc Back', 'secondary')), innerWidth),
+          ]
+          : [
+            clipStyledLine(line(span('◇ EXPERIMENT', 'heading', true)), innerWidth),
+            { spans: [] },
+            clipStyledLine(line(span('Experiment detail unavailable', 'warning')), innerWidth),
+            clipStyledLine(line(span('Esc Back', 'secondary')), innerWidth),
+          ],
+        contentHeight,
+      );
+    } else if (overlay === 'experiment-compare') {
+      overlayLines = fitOverlayLines(
+        experimentCompare
+          ? [
+            ...buildExperimentCompareLines(experimentCompare, { width: innerWidth }),
+            { spans: [] },
+            clipStyledLine(line(span('Esc Back', 'secondary')), innerWidth),
+          ]
+          : [
+            clipStyledLine(line(span('EXPERIMENT DIFF', 'heading', true)), innerWidth),
+            { spans: [] },
+            clipStyledLine(line(span('Experiment comparison unavailable', 'warning')), innerWidth),
+            clipStyledLine(line(span('Esc Back', 'secondary')), innerWidth),
+          ],
         contentHeight,
       );
     } else if (overlay === 'eval-detail') {

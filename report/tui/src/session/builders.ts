@@ -699,7 +699,7 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
       lines.push(line(span(text, 'secondary')));
     }
     lines.push({ spans: [] });
-    lines.push(line(span('Ctrl+B Inspector · Ctrl+R History · / Commands · ? Help', 'secondary')));
+    lines.push(line(span('Ctrl+B Inspector · Ctrl+R Experiments · / Commands · ? Help', 'secondary')));
     return lines;
   }
 
@@ -735,10 +735,10 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
     ];
     lines.push(...padSurfacePanel(resultLines, width, null));
     const resultHint = width >= 62
-      ? 'Ctrl+R · Compare experiments   Tab · Focus Inspector'
+      ? 'Ctrl+R Experiments   Tab · Focus Inspector'
       : width >= 40
-        ? 'Ctrl+R · Compare   Tab · Inspector'
-        : 'Ctrl+R · Compare';
+        ? 'Ctrl+R Experiments · Tab · Inspector'
+        : 'Ctrl+R Experiments';
     if (cards.length > 1 || width >= 40) {
       lines.push(line(span(resultHint, 'secondary')));
     }
@@ -817,6 +817,7 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const {
     width, height, show, live, running, cancelling, focus, selectedEval,
     standalone = false, store, pad = true, spinnerFrame = 0, pendingPlan = null,
+    experiments,
   } = options;
   const turns = projectTurns(show);
   const cards = evaluationCards(show);
@@ -890,16 +891,17 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   sections.push(section('SCOPE', scopeBody));
 
   // RESEARCH PLAN — compact read-only context for the active plan.
+  // On short inspectors collapse the plan summary so EVALUATIONS / EXPERIMENTS stay visible.
   if (pendingPlan) {
-    sections.push(
-      buildResearchPlanLines(pendingPlan, { width, variant: 'inspector' }).map(trim),
-    );
+    const planLines = buildResearchPlanLines(pendingPlan, { width, variant: 'inspector' }).map(trim);
+    const planBudget = height < 28 ? Math.min(4, planLines.length) : planLines.length;
+    sections.push(planLines.slice(0, planBudget));
   }
 
-  // EXPERIMENTS
-  const expBody: StyledLine[] = [];
+  // EVALUATIONS
+  const evalBody: StyledLine[] = [];
   if (cards.length === 0) {
-    expBody.push(line(span('暂无配对评估', 'secondary')));
+    evalBody.push(line(span('暂无配对评估', 'secondary')));
   } else {
     const safeSelected = Math.min(Math.max(0, selectedEval), cards.length - 1);
     cards.forEach((card, index) => {
@@ -930,13 +932,59 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
         span(`  ${card.status}${card.unavailable ? '?' : ''}`, statusRole),
         ...(viewing ? [span(viewing, 'accent')] : []),
       );
-      expBody.push(selected ? fillLineBackground(row, width, 'border') : trim(row));
+      evalBody.push(selected ? fillLineBackground(row, width, 'border') : trim(row));
     });
     if (focus === 'inspector' && !dense) {
-      expBody.push(line(span('↑↓ Select · Enter Run / Retry / Details', 'secondary')));
+      evalBody.push(line(span('↑↓ Select · Enter Run / Retry / Details', 'secondary')));
     }
   }
-  sections.push(section('EXPERIMENTS', expBody, String(cards.length)));
+  sections.push(section('EVALUATIONS', evalBody, String(cards.length)));
+
+  // EXPERIMENTS — read-only session experiment registry summary.
+  if (experiments !== undefined) {
+    const registered = Array.isArray(experiments) ? experiments : [];
+    const registryBody: StyledLine[] = [];
+    if (registered.length === 0) {
+      registryBody.push(line(span('No registered experiments', 'secondary')));
+    } else {
+      for (const experiment of registered) {
+        const id = typeof experiment.id === 'string' && experiment.id.trim()
+          ? experiment.id.trim()
+          : '—';
+        const stage = typeof experiment.stage === 'string' && experiment.stage.trim()
+          ? experiment.stage.trim()
+          : '—';
+        const metric = experiment.primary_metric;
+        const label = metric && typeof metric.label === 'string' ? metric.label.trim() : '';
+        const text = metric && typeof metric.text === 'string' ? metric.text.trim() : '';
+        const metricText = [label, text].filter((item) => item.length > 0).join(' ') || '—';
+        if (width < 52) {
+          registryBody.push(trim(line(
+            span(`${SYMBOLS.bullet} `, 'muted'),
+            span(id, 'strong'),
+            span(`  ${stage}`, 'secondary'),
+          )));
+          registryBody.push(trim(line(
+            span('  ', 'muted'),
+            span(metricText, metric ? 'foreground' : 'muted'),
+          )));
+        } else {
+          const row = twoSided(
+            [
+              span(`${SYMBOLS.bullet} `, 'muted'),
+              span(id, 'strong'),
+              span(`  ${stage}`, 'secondary'),
+            ],
+            [span(metricText, metric ? 'foreground' : 'muted')],
+            width,
+          );
+          registryBody.push(trim(row));
+        }
+      }
+    }
+    registryBody.push(trim(line(span('Ctrl+R Inspect', 'secondary'))));
+    sections.push(section('EXPERIMENTS', registryBody, String(registered.length)));
+  }
 
   // CONTEXT
   const tokens = totalTokens(turns, live);
@@ -1454,7 +1502,7 @@ export function buildSessionStatusLines(options: {
     span(stateLabel, running ? (cancelling ? 'warning' : 'accent') : 'secondary'),
   ];
   const shortcuts = width >= 100
-    ? 'Ctrl+B Inspector · Ctrl+R History · Ctrl+O Details · ? Help'
+    ? 'Ctrl+B Inspector · Ctrl+R Experiments · Ctrl+O Details · ? Help'
     : width >= 66
       ? 'Ctrl+B · Ctrl+R · Ctrl+O · ?'
       : '? 帮助';

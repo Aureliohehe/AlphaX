@@ -131,6 +131,33 @@ function makeDetail(
   };
 }
 
+function makeApprovedDetail(
+  id: string,
+  overrides: Partial<ExperimentDetail> = {},
+  planOverrides: Partial<ResearchPlan> = {},
+): ExperimentDetail {
+  const plan: ResearchPlan = {
+    ...AWAITING_PLAN,
+    state: 'approved',
+    approved_at: '2024-01-03T00:00:00Z',
+    plan_id: `plan-${id}`,
+    ...planOverrides,
+    protocol: {
+      ...AWAITING_PLAN.protocol,
+      ...(planOverrides.protocol ?? {}),
+    },
+  };
+  return makeDetail(plan, {
+    id,
+    title: `Experiment ${id}`,
+    plan_status: 'approved',
+    stage: 'Approved',
+    run_status: 'completed',
+    primary_metric: { label: '5d Rank IC', value: 0.0123, text: '+0.0123' },
+    ...overrides,
+  });
+}
+
 function makeShow(): ShowData {
   return {
     id: SESSION_ID,
@@ -173,6 +200,7 @@ class ExperimentBridge implements BridgeLike {
   experiments: ExperimentSummary[] = [];
   details: Record<string, ExperimentDetail> = {};
   failOnce: Record<string, string> = {};
+  reproduceDetailOverride: ExperimentDetail | null = null;
   closed = false;
 
   onEvent(handler: (event: BridgeEvent) => void): () => void {
@@ -188,6 +216,14 @@ class ExperimentBridge implements BridgeLike {
     const detail = makeDetail();
     this.details[detail.id] = detail;
     this.experiments = [detailToSummary(detail)];
+  }
+
+  seedDetail(detail: ExperimentDetail): void {
+    this.details[detail.id] = detail;
+    const summary = detailToSummary(detail);
+    const index = this.experiments.findIndex((item) => item.id === detail.id);
+    if (index >= 0) this.experiments[index] = summary;
+    else this.experiments.unshift(summary);
   }
 
   private requireDetail(id: string): ExperimentDetail {
@@ -315,6 +351,103 @@ class ExperimentBridge implements BridgeLike {
       };
       this.persist(updated);
       return updated as T;
+    }
+    if (method === 'reproduce_experiment') {
+      const source = this.requireDetail(String(params.experimentId));
+      if (this.reproduceDetailOverride) {
+        const override = this.reproduceDetailOverride;
+        this.details[override.id] = override;
+        if (!this.experiments.some((item) => item.id === override.id)) {
+          this.experiments.unshift(detailToSummary(override));
+        }
+        return override as T;
+      }
+      const sourcePlan = source.active_plan;
+      const childId = 'exp-repro001';
+      const childPlan: ResearchPlan | null = sourcePlan
+        ? {
+          ...sourcePlan,
+          plan_id: `plan-${childId}`,
+          revision: 1,
+          state: 'awaiting_confirmation',
+          approved_at: null,
+        }
+        : null;
+      const child: ExperimentDetail = {
+        ...source,
+        id: childId,
+        title: `${source.title} (repro)`,
+        parent_experiment_id: source.id,
+        duplicate_of: source.id,
+        plan_status: childPlan ? 'awaiting_confirmation' : source.plan_status,
+        run_status: 'idle',
+        stage: childPlan ? 'Awaiting confirmation' : source.stage,
+        active_revision: 1,
+        active_plan_id: childPlan?.plan_id ?? null,
+        active_plan: childPlan,
+        primary_metric: null,
+        revisions: childPlan
+          ? [{
+            revision: 1,
+            plan_id: childPlan.plan_id,
+            state: 'awaiting_confirmation',
+            plan_fingerprint: childPlan.plan_fingerprint,
+            config_fingerprint: childPlan.config_fingerprint,
+            dataset_fingerprint: childPlan.dataset_fingerprint,
+            code_version: childPlan.code_version,
+            hypothesis: childPlan.hypothesis,
+            created_from: 'reproduce',
+            created_at: '2024-01-05T00:00:00Z',
+            approved_at: null,
+            notes: childPlan.notes ?? childPlan.protocol.notes,
+          }]
+          : [],
+        evidence: [],
+        artifacts: [],
+        checks: [],
+      };
+      this.persist(child);
+      return child as T;
+    }
+    if (method === 'compare_experiments') {
+      const ids = params.experimentIds;
+      if (!Array.isArray(ids) || ids.length !== 2) {
+        throw new Error('compare requires exactly 2 experiment IDs');
+      }
+      const base = this.requireDetail(String(ids[0]));
+      const current = this.requireDetail(String(ids[1]));
+      const project = (detail: ExperimentDetail) => ({
+        ...detailToSummary(detail),
+        hypothesis: detail.active_plan?.hypothesis ?? null,
+        protocol: detail.active_plan?.protocol ?? null,
+        windows: null,
+        primary_metric_spec: detail.active_plan?.protocol.primary_metric ?? null,
+        plan_fingerprint: detail.active_plan?.plan_fingerprint ?? null,
+        evidence_count: detail.evidence.length,
+        checks: detail.checks,
+      });
+      const rows = [
+        {
+          field: 'hypothesis',
+          label: 'Hypothesis',
+          base: base.active_plan?.hypothesis ?? null,
+          current: current.active_plan?.hypothesis ?? null,
+          delta: base.active_plan?.hypothesis === current.active_plan?.hypothesis ? null : 'changed',
+          changed: base.active_plan?.hypothesis !== current.active_plan?.hypothesis,
+        },
+        {
+          field: 'stage',
+          label: 'Stage',
+          base: base.stage,
+          current: current.stage,
+          delta: base.stage === current.stage ? null : 'changed',
+          changed: base.stage !== current.stage,
+        },
+      ];
+      return { base: project(base), current: project(current), diff: rows, rows } as T;
+    }
+    if (method === 'start_evaluation' || method === 'retry_evaluation') {
+      return { evaluationId: params.evaluationId } as T;
     }
     if (method === 'send') return { requestId: params.requestId } as T;
     if (method === 'cancel') return { cancelled: true } as T;
@@ -710,6 +843,314 @@ test('inspector with pendingPlan renders compact RESEARCH PLAN width-safely at 3
   });
   assert.match(plainLines(approved), /Approved/);
   assertWidthSafe(approved, 38);
+});
+
+test('Ctrl+R opens global experiments registry, selects up to two, compares, inspects detail and closes with Esc', async () => {
+  const { bridge, controller } = setup();
+  const base = makeApprovedDetail('exp-base001', {
+    title: 'Base low vol',
+  }, {
+    hypothesis: 'Base low vol hypothesis',
+  });
+  const current = makeApprovedDetail('exp-cur00002', {
+    source_session_id: 's2',
+    title: 'Current low vol',
+  }, {
+    hypothesis: 'Current low vol hypothesis',
+  });
+  const third = makeApprovedDetail('exp-third03', {
+    title: 'Third candidate',
+  }, {
+    hypothesis: 'Third hypothesis',
+  });
+  bridge.seedDetail(base);
+  bridge.seedDetail(current);
+  bridge.seedDetail(third);
+  bridge.experiments = [base, current, third].map(detailToSummary);
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller);
+  await tick(60);
+
+  await key(app, '\u0012', 80);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.match(frame, /exp-base001/);
+  assert.match(frame, /exp-cur00002/);
+  assert.match(frame, /exp-third03/);
+  const listCalls = callsOf(bridge, 'list_experiments');
+  assert.deepEqual(listCalls.at(-1)!.params, {});
+
+  await key(app, ' ', 30);
+  await key(app, '\u001b[B', 30);
+  await key(app, ' ', 30);
+  await key(app, '\u001b[B', 30);
+  await key(app, ' ', 30);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /Select at most 2/);
+
+  await key(app, 'd', 80);
+  const compareCalls = callsOf(bridge, 'compare_experiments');
+  assert.equal(compareCalls.length, 1);
+  assert.deepEqual(compareCalls[0]!.params.experimentIds, ['exp-base001', 'exp-cur00002']);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /EXPERIMENT DIFF/);
+  assert.match(frame, /exp-base001/);
+  assert.match(frame, /exp-cur00002/);
+  assert.match(frame, /Base low vol hypothesis/);
+  assert.match(frame, /Current low vol hypothe/);
+  assert.match(frame, /Hypothesis/);
+  assert.match(frame, /changed/);
+  assert.match(frame, /Esc Back/);
+
+  await key(app, '\u001b', 60);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /EXPERIMENT DIFF/);
+
+  await key(app, '\r', 80);
+  frame = app.lastFrame() ?? '';
+  const getCalls = callsOf(bridge, 'get_experiment');
+  assert.equal(getCalls.length, 1);
+  assert.equal(getCalls[0]!.params.experimentId, 'exp-third03');
+  assert.match(frame, /◇ EXPERIMENT\s+exp-third03/);
+  assert.match(frame, /Third hypothesis/);
+  assert.match(frame, /Checks/);
+  assert.match(frame, /Esc Back/);
+
+  await key(app, '\u001b', 60);
+  assert.match(app.lastFrame() ?? '', /◇ EXPERIMENTS/);
+  await key(app, '\u001b', 60);
+  frame = app.lastFrame() ?? '';
+  assert.doesNotMatch(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /Space Select/);
+  app.unmount();
+});
+
+test('r in registry reproduces selected experiment and opens returned awaiting plan or child detail', async () => {
+  const { bridge, controller } = setup();
+  const source = makeApprovedDetail('exp-base001', { title: 'Base low vol' });
+  bridge.seedDetail(source);
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller);
+  await tick(60);
+
+  await key(app, '\u0012', 80);
+  await key(app, 'r', 120);
+  const reproduceCalls = callsOf(bridge, 'reproduce_experiment');
+  assert.equal(reproduceCalls.length, 1);
+  assert.deepEqual(reproduceCalls[0]!.params, { experimentId: 'exp-base001' });
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ RESEARCH PLAN/);
+  assert.match(frame, /plan-exp-repro001/);
+  assert.match(frame, /Awaiting confirmation/);
+  assert.match(frame, /Enter Approve · e Edit · Esc Cancel/);
+  const listCallsAfter = callsOf(bridge, 'list_experiments').length;
+  assert.ok(listCallsAfter >= 3);
+
+  await key(app, '\u001b', 100);
+  assert.equal(callsOf(bridge, 'reject_plan').length, 1);
+  assert.equal(callsOf(bridge, 'reject_plan')[0]!.params.experimentId, 'exp-repro001');
+
+  bridge.reproduceDetailOverride = makeApprovedDetail('exp-child002', {
+    title: 'Reproduced child',
+  }, {
+    hypothesis: 'Reproduced child hypothesis',
+  });
+  await key(app, '\u0012', 80);
+  await key(app, 'r', 120);
+  frame = app.lastFrame() ?? '';
+  assert.equal(callsOf(bridge, 'reproduce_experiment').length, 2);
+  assert.match(frame, /◇ EXPERIMENT\s+exp-child002/);
+  assert.match(frame, /Reproduced child hypothesis/);
+  await key(app, '\u001b', 60);
+  assert.match(app.lastFrame() ?? '', /◇ EXPERIMENTS/);
+  await key(app, '\u001b', 60);
+  app.unmount();
+});
+
+test('registry bridge and selection errors stay visible in the overlay at 80x24', async () => {
+  const { bridge, controller } = setup();
+  const base = makeApprovedDetail('exp-base001', { title: 'Base low vol' });
+  const current = makeApprovedDetail('exp-cur00002', { title: 'Current low vol' });
+  bridge.seedDetail(base);
+  bridge.seedDetail(current);
+  bridge.experiments = [base, current].map(detailToSummary);
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller, { columns: 80, rows: 24 });
+  await tick(60);
+
+  await key(app, '\u0012', 80);
+  await key(app, 'd', 60);
+  assert.equal(callsOf(bridge, 'compare_experiments').length, 0);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /Select exactly 2 experiments to compare/);
+  assert.match(frame, /◇ EXPERIMENTS/);
+
+  await key(app, ' ', 30);
+  await key(app, '\u001b[B', 30);
+  await key(app, ' ', 30);
+  bridge.failOnce.compare_experiments = 'compare requires 2 experiment IDs';
+  await key(app, 'd', 80);
+  assert.equal(callsOf(bridge, 'compare_experiments').length, 1);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /compare requires 2 experiment IDs/);
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /EXPERIMENT DIFF/);
+
+  bridge.failOnce.reproduce_experiment =
+    'Target session scope snapshot does not match the source plan snapshot';
+  await key(app, 'r', 80);
+  assert.equal(callsOf(bridge, 'reproduce_experiment').length, 1);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /scope snapshot does not match/);
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /◇ RESEARCH PLAN/);
+
+  bridge.failOnce.get_experiment = 'Unknown experiment exp-cur00002';
+  await key(app, '\r', 80);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /Unknown experiment exp-cur00002/);
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /◇ EXPERIMENT\s/);
+  await key(app, '\u001b', 60);
+  app.unmount();
+});
+
+test('/history keeps the legacy session evaluation history overlay', async () => {
+  const { bridge, controller } = setup();
+  bridge.show = {
+    ...makeShow(),
+    evaluations: [
+      {
+        evaluation_id: 'e1a2b3c4d5e6f7a8',
+        status: 'failed',
+        attempts: 1,
+        reason: 'Simulated evaluation failure',
+        pair: {
+          control: { op: 'feature', feature: 'return_5d' },
+          variant: { op: 'negate', input: { op: 'feature', feature: 'return_5d' } },
+        },
+        result: null,
+      },
+    ],
+  };
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller);
+  await tick(60);
+
+  await type(app, '/history');
+  await key(app, '\r', 80);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /EXPERIMENT HISTORY\s+1 evaluation/);
+  assert.match(frame, /e1a2b3c4/);
+  assert.match(frame, /Simulated evaluation failure/);
+  await key(app, '\u001b', 60);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENT HISTORY/);
+
+  await key(app, '\u0012', 80);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /◇ EXPERIMENTS/);
+  assert.doesNotMatch(frame, /EXPERIMENT HISTORY/);
+  await key(app, '\u001b', 60);
+  app.unmount();
+});
+
+test('inspector splits EVALUATIONS and EXPERIMENTS summary and keeps evaluation actions', async () => {
+  const summary = makeSummary({
+    id: 'exp-a1b2c3d4',
+    title: 'Approved',
+    plan_status: 'approved',
+    stage: 'Approved',
+    primary_metric: { label: '5d Rank IC', value: 0.02, text: '+0.0200' },
+    source_session_id: SESSION_ID,
+  });
+  const evaluation = {
+    evaluation_id: 'e1a2b3c4d5e6f7a8',
+    status: 'failed',
+    attempts: 1,
+    reason: 'Simulated evaluation failure',
+    pair: {
+      control: { op: 'feature', feature: 'return_5d' },
+      variant: { op: 'negate', input: { op: 'feature', feature: 'return_5d' } },
+    },
+    result: null,
+  };
+  const baseInspector = {
+    width: 38,
+    height: 60,
+    show: { ...makeShow(), evaluations: [evaluation] },
+    live: null,
+    running: false,
+    cancelling: false,
+    focus: 'inspector' as const,
+    selectedEval: 0,
+    expandedTools: false,
+  };
+  const lines = buildSessionInspectorLines({ ...baseInspector, experiments: [summary] });
+  const text = plainLines(lines);
+  assert.match(text, /EVALUATIONS\s+1/);
+  assert.match(text, /e1a2b3c4/);
+  assert.match(text, /EXPERIMENTS\s+1/);
+  assert.match(text, /exp-a1b2c3d4/);
+  assert.match(text, /Approved/);
+  assert.match(text, /\+0\.0200/);
+  assert.match(text, /Ctrl\+R Inspect/);
+  assertWidthSafe(lines, 38);
+
+  const empty = buildSessionInspectorLines({ ...baseInspector, experiments: [] });
+  const emptyText = plainLines(empty);
+  assert.match(emptyText, /EXPERIMENTS\s+0/);
+  assert.match(emptyText, /No registered experiments/);
+  assert.match(emptyText, /Ctrl\+R Inspect/);
+  assertWidthSafe(empty, 38);
+
+  const legacy = buildSessionInspectorLines(baseInspector);
+  assert.doesNotMatch(plainLines(legacy), /EXPERIMENTS/);
+
+  const shortInspector = buildSessionInspectorLines({
+    width: 72,
+    height: 18,
+    show: makeShow(),
+    live: null,
+    running: false,
+    cancelling: false,
+    focus: 'inspector',
+    selectedEval: 0,
+    expandedTools: false,
+    standalone: true,
+    pendingPlan: AWAITING_PLAN,
+    experiments: [summary],
+  });
+  const shortText = plainLines(shortInspector);
+  assert.match(shortText, /◇ RESEARCH PLAN/);
+  assert.match(shortText, /EVALUATIONS/);
+  assert.match(shortText, /EXPERIMENTS/);
+  assert.match(shortText, /Ctrl\+R Inspect/);
+  assertWidthSafe(shortInspector, 72);
+
+  const { bridge, controller } = setup();
+  bridge.show = { ...makeShow(), evaluations: [evaluation] };
+  bridge.seedDetail(makeApprovedDetail('exp-a1b2c3d4', {
+    title: 'Approved',
+    primary_metric: { label: '5d Rank IC', value: 0.02, text: '+0.0200' },
+  }));
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller);
+  await tick(60);
+  await key(app, '\t', 30);
+  await key(app, '\t', 30);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /INSPECTOR\s+Focus/);
+  assert.match(frame, /EVALUATIONS\s+1/);
+  assert.match(frame, /EXPERIMENTS\s+1/);
+  assert.match(frame, /exp-a1b2c3d4/);
+  assert.match(frame, /\+0\.0200/);
+  assert.match(frame, /Ctrl\+R Inspect/);
+  await key(app, '\r', 60);
+  const retryCalls = callsOf(bridge, 'retry_evaluation');
+  assert.equal(retryCalls.length, 1);
+  assert.equal(retryCalls[0]!.params.evaluationId, 'e1a2b3c4d5e6f7a8');
+  app.unmount();
 });
 
 function assertWidthSafe(lines: StyledLine[], width: number): void {
