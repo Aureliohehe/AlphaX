@@ -7,17 +7,24 @@ import {
   PANEL_MIN_COLUMNS,
   RESIZE_STEP_COLUMNS,
   TOO_SMALL_COLUMNS,
+  WIDE_MIN_COLUMNS,
+  alignCell,
   canSplit,
   clampRatio,
   displayWidth,
+  fitTwoSides,
   layoutInfo,
   modeFor,
   nudgeRatio,
   ratioRange,
   resolveGeometry,
+  resolveInspectorSplit,
   resolveSplit,
   truncateDisplay,
+  truncateMiddle,
+  wrapDisplay,
 } from '../src/layout.js';
+import { SYMBOLS } from '../src/symbols.js';
 
 test('split boundary uses minimum chat and panel columns', () => {
   assert.equal(CHAT_MIN_COLUMNS, 64);
@@ -83,6 +90,12 @@ test('terminal modes cover narrow wide and too small', () => {
   assert.equal(wide.split?.chat, 81);
 });
 
+test('inspector split keeps chat generous and caps panel width', () => {
+  assert.deepEqual(resolveInspectorSplit(120, DEFAULT_RATIO), { chat: 81, panel: 38 });
+  assert.deepEqual(resolveInspectorSplit(160, DEFAULT_RATIO), { chat: 115, panel: 44 });
+  assert.deepEqual(resolveInspectorSplit(93, DEFAULT_RATIO), { chat: 64, panel: 28 });
+});
+
 test('display width handles CJK and combining characters', () => {
   assert.equal(displayWidth('alpha'), 5);
   assert.equal(displayWidth('中文'), 4);
@@ -92,4 +105,33 @@ test('display width handles CJK and combining characters', () => {
   assert.equal(truncateDisplay('中文字符', 5), '中文…');
   assert.equal(truncateDisplay('ab', 1), '…');
   assert.equal(truncateDisplay('中文', 0), '');
+});
+
+test('table cells align to exact terminal-cell widths', () => {
+  assert.equal(WIDE_MIN_COLUMNS, 93);
+  assert.equal(alignCell('Volatility_20d', 16), 'Volatility_20d  ');
+  assert.equal(alignCell('0.042', 8, 'right'), '   0.042');
+  assert.equal(displayWidth(alignCell('中文', 8, 'right')), 8);
+  assert.equal(displayWidth(alignCell('中文标题', 6, 'center')), 6);
+  assert.equal(truncateMiddle('sessions/1234567890abcdef/artifacts/factors.csv', 24), 'sessions/123…factors.csv');
+  assert.equal(displayWidth(truncateMiddle('研究产物/重要结果/factors.csv', 16)), 16);
+  assert.equal(fitTwoSides('left', 'right', 20), 'left           right');
+  assert.equal(displayWidth(fitTwoSides('工作区 ~/research/alphax', 'CSI 300', 30)), 30);
+});
+
+test('wrapDisplay preserves newlines, words and breaks CJK cleanly', () => {
+  assert.deepEqual(wrapDisplay('abc def', 4), ['abc', 'def']);
+  assert.deepEqual(wrapDisplay('中文测试', 4), ['中文', '测试']);
+  assert.deepEqual(wrapDisplay('a\nb', 4), ['a', 'b']);
+  assert.deepEqual(wrapDisplay('', 4), ['']);
+  assert.deepEqual(wrapDisplay('AlphaX Inspector', 11), ['AlphaX', 'Inspector']);
+  assert.deepEqual(wrapDisplay('short /longword', 6), ['short', '/longw', 'ord']);
+});
+
+test('symbol vocabulary stays single-cell (brand is two glyphs) and free of emoji', () => {
+  for (const [name, glyph] of Object.entries(SYMBOLS)) {
+    const expected = name === 'brand' ? 2 : name === 'sparkline' ? 8 : 1;
+    assert.equal(displayWidth(glyph), expected, `${name} width`);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(glyph), `${name} must not be emoji`);
+  }
 });

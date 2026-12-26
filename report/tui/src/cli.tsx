@@ -8,7 +8,7 @@ import { NodeBridgeClient } from './bridge/client.js';
 import { TuiController } from './controller.js';
 import { loadPrefs } from './prefs.js';
 import { PrototypeScreen } from './prototype/PrototypeScreen.js';
-import { detectBackground, interactiveSupported, resolveTheme, THEMES } from './theme.js';
+import { detectBackground, interactiveSupported, isValidThemeName, resolveTheme } from './theme.js';
 
 export interface CliArgs {
   store: string;
@@ -82,8 +82,8 @@ export async function runCli(argv: string[] = process.argv.slice(2), options: Cl
     return 2;
   }
   const prefs = loadPrefs(undefined, env);
-  const preference = args.theme || env.ALPHAX_TUI_THEME || prefs.theme || 'alpha-night';
-  if (preference !== 'auto' && !(preference in THEMES)) {
+  const preference = args.theme || env.ALPHAX_TUI_THEME || prefs.theme || 'quiet-quant';
+  if (!isValidThemeName(preference)) {
     stderr.write(errorLine(`Unknown TUI theme: ${preference}`));
     return 2;
   }
@@ -105,7 +105,7 @@ export async function runCli(argv: string[] = process.argv.slice(2), options: Cl
     let instance: RenderInstanceLike | undefined;
     try {
       instance = renderFn(
-        React.createElement(PrototypeScreen, { columns: options.stdout?.columns ?? process.stdout.columns ?? 100, theme }),
+        React.createElement(PrototypeScreen, { theme }),
         renderOptions,
       );
       await instance.waitUntilExit();

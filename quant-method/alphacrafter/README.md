@@ -278,7 +278,7 @@ npm --prefix report/tui run build
 
 ```bash
 ./tui
-./tui --session "$SESSION_ID" --branch "$BRANCH_ID" --theme alpha-day
+./tui --session "$SESSION_ID" --branch "$BRANCH_ID" --theme quiet-quant
 ALPHAX_TUI_STORE=/path/to/store ./tui
 ```
 
@@ -312,11 +312,11 @@ TypeScript UI 只负责终端展示、交互状态、布局/主题/偏好和临�
 | 会话页 | `Ctrl+E` / `Ctrl+O` / `Ctrl+R` | 加载更早轮次 / 展开工具详情 / 重新读取并恢复会话 |
 | 浮层 | `↑`/`↓`、`Enter`、`Esc` | 浮层独占按键并逐层关闭 |
 
-**主题与偏好**
+**Quiet Quant 主题与偏好**
 
-缺省主题为 `alpha-night`，可选 `alpha-day`、`ansi`（16 色回退）或 `auto`（通过 OSC 11 探测背景，短超时或失败回落夜间）。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme` 和 `ALPHAX_TUI_THEME` 可覆盖。偏好文件只保存主题和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
+缺省主题为 `quiet-quant`：固定语义 token（背景 `#101715`、表面 `#19231E`、边框 `#303C35`、正文 `#D6DED5`、弱化 `#84958B`、强调 `#B5CBA9`、成功 `#91B99B`、警告 `#D3B77C`、错误 `#D18C8C`），按终端能力自动降级到 256 色 / 16 色 ANSI；可选 `ansi` 强制 16 色、`auto` 等同 `quiet-quant`。旧偏好 `alpha-night` / `alpha-day` 读取时自动迁移为 `quiet-quant`。`/theme` 切换后会持久化到 `${XDG_CONFIG_HOME:-~/.config}/alphax/tui.json`；`--theme`、`ALPHAX_TUI_THEME`、`ALPHAX_TUI_COLOR`（`truecolor`/`ansi256`/`ansi16`/`none`）可覆盖。偏好文件只保存主题和键位等界面偏好，不保存任何模型密钥；损坏时回退默认值。`NO_COLOR` 或 `TERM=dumb` 会在进入界面存储前明确拒绝交互模式并给出提示（可改用 CLI 子命令）。模型/工具/会话文本进入终端前会剥离 ANSI/OSC 和控制字符。
 
-**执行日志原型**可用 `./tui --prototype` 启动。`/run` 演示工具执行和流式回复，`/permission` 演示写入审批，`/fail` 演示失败。`F6` 切换焦点，`Ctrl+B` 切换工作区侧栏，`F1` 打开帮助。任务、指标和操作结果均为演示数据。
+**Quiet Quant 高保真原型**可用 `./tui --prototype` 或 `node report/tui/dist/cli.js --prototype` 启动（Stage 2）。原型覆盖一次完整模拟研究流程：输入问题或直接 `Enter` 启动 → 多 Agent 协作（Miner / Screener / Validator）→ 因子表（`Tab` 聚焦后 `s` 排序、`↑/↓` 选择、`Enter` 展开）→ 样本内外回测与 Braille 净值曲线 → 研究产物与只读预览 → Inspector（`Ctrl+B`；窄屏为独立视图）。其他按键：`Ctrl+R` 实验历史与 ExperimentDiff、`Ctrl+O` 展开/隐藏执行详情、`Ctrl+T` 切换 Research/Review、`Shift+Enter`/`Ctrl+J` 换行、`PgUp/PgDn` 滚动、`/` 命令面板、`@` 产物引用、`?` 帮助、`Esc` 关闭/取消、`Ctrl+C` 取消/清空/双按退出。命令包括 `/run`、`/fail`、`/cancel`、`/history`、`/artifacts`、`/mode`、`/clear`、`/permission`、`/help`、`/quit`。所有任务、指标、曲线和产物均为模拟数据并在界面标注 `SIMULATED`，不代表真实回测。设计规范与原型截图见 [`report/tui/DESIGN.md`](../../report/tui/DESIGN.md) 和 `report/tui/docs/screenshots/`。
 
 TUI 测试入口为 `make test-tui PYTHON=python`，运行 `report/tui` 的 Node/Ink 无头测试、启动器测试、原型测试和 Python 桥接测试；核心环境运行 `make test-alphacrafter` 不要求 Node 或 Textual。设计文档见 [`docs/superpowers/specs/2026-12-25-tui-typescript-design.md`](../../docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，从 dsh-TUI 借鉴内容与 React/Ink 的 MIT 许可声明见 [`docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md`](../../docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 

@@ -17,9 +17,9 @@ function capture() {
 test('parseCliArgs parses flags and environment defaults', () => {
   assert.equal(parseCliArgs([], {}).store, 'research-local');
   assert.equal(parseCliArgs([], { ALPHAX_TUI_STORE: '/tmp/store' }).store, '/tmp/store');
-  const parsed = parseCliArgs(['--store', '/tmp/x', '--session', 's1', '--branch', 'main', '--theme', 'alpha-day', '--prototype'], {});
+  const parsed = parseCliArgs(['--store', '/tmp/x', '--session', 's1', '--branch', 'main', '--theme', 'quiet-quant', '--prototype'], {});
   assert.deepEqual(parsed, {
-    store: '/tmp/x', session: 's1', branch: 'main', theme: 'alpha-day', prototype: true,
+    store: '/tmp/x', session: 's1', branch: 'main', theme: 'quiet-quant', prototype: true,
   });
 });
 

@@ -99,9 +99,9 @@ npm --prefix report/tui run build
 ./tui
 ```
 
-`./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。`--session`、`--branch`、`--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题；`--prototype` 打开展示执行日志演示工作区。Python CLI 的 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui` 会转发到同一 TypeScript 入口。
+`./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。`--session`、`--branch`、`--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题；`--prototype` 打开 Quiet Quant 高保真研究工作台原型（模拟研究流程，界面标注 `SIMULATED`）。Python CLI 的 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui` 会转发到同一 TypeScript 入口。
 
-TypeScript 前端通过本地 JSON Lines 子进程桥接复用现有 Python 研究会话、SQLite、模型调用、配对评估和权限规则，与 CLI/Web 共用同一份数据；浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行 Node/Ink 测试和 Python 桥接测试。设计文档见 [TUI TypeScript 重构设计](docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
+TypeScript 前端通过本地 JSON Lines 子进程桥接复用现有 Python 研究会话、SQLite、模型调用、配对评估和权限规则，与 CLI/Web 共用同一份数据；浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行 Node/Ink 测试和 Python 桥接测试。设计规范见 [Quiet Quant DESIGN.md](report/tui/DESIGN.md)，TypeScript 重构背景见 [TUI TypeScript 重构设计](docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ## 系统架构
 

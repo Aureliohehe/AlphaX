@@ -12,7 +12,7 @@ export const HELP_TEXT = `AlphaX 研究会话 TUI 帮助
   /new           新建会话
   /branch        打开分支选择器
   /evals         打开配对评估侧栏/浮层
-  /theme         选择主题（alpha-night、alpha-day、ansi、auto）
+  /theme         选择主题（quiet-quant、ansi、auto）
   /help          打开帮助
   /quit          退出 TUI
   未知 / 命令按普通消息发送
@@ -40,7 +40,7 @@ export const HELP_TEXT = `AlphaX 研究会话 TUI 帮助
 export function HelpScreen({ columns, theme }: { columns: number; theme: Theme }) {
   return (
     <Overlay title="帮助" width={columns} theme={theme} footer="Esc / ? / Enter 关闭帮助">
-      <Text color={theme.colors.ink}>{HELP_TEXT}</Text>
+      <Text color={theme.colors.foreground}>{HELP_TEXT}</Text>
     </Overlay>
   );
 }

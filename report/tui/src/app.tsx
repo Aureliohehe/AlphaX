@@ -22,7 +22,7 @@ import {
 
 export type OverlayKind = null | 'help' | 'new' | 'theme' | 'branch' | 'evals' | 'eval-detail';
 
-export const THEME_OPTIONS = ['alpha-night', 'alpha-day', 'ansi', 'auto'] as const;
+export const THEME_OPTIONS = ['quiet-quant', 'ansi', 'auto'] as const;
 
 export interface AlphaXTuiAppProps {
   controller: TuiController;
@@ -739,7 +739,7 @@ export function AlphaXTuiApp({
               {branches.map((branch, index) => (
                 <Text
                   key={String(branch.id)}
-                  color={index === branchSelected ? theme.colors.accent : theme.colors.ink}
+                  color={index === branchSelected ? theme.colors.accent : theme.colors.foreground}
                 >
                   {index === branchSelected ? '› ' : '  '}
                   {branchLabel(branch)} ({String(branch.id).slice(0, 8)}) · head {String(branch.head_turn_id ?? '')}
@@ -767,7 +767,7 @@ export function AlphaXTuiApp({
             <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
               <Text color={theme.colors.accent} bold>主题</Text>
               {THEME_OPTIONS.map((name, index) => (
-                <Text key={name} color={index === themeSelected ? theme.colors.accent : theme.colors.ink}>
+                <Text key={name} color={index === themeSelected ? theme.colors.accent : theme.colors.foreground}>
                   {index === themeSelected ? '› ' : '  '}
                   {name}
                   {name === theme.name ? ' · 当前' : ''}
@@ -781,8 +781,8 @@ export function AlphaXTuiApp({
               <Text color={theme.colors.accent} bold>{overlay === 'eval-detail' ? '配对评估详情' : '配对评估'}</Text>
               {overlay === 'eval-detail' && selectedCard ? (
                 <>
-                  <Text color={theme.colors.ink}>评估 ID：{selectedCard.evaluationId}</Text>
-                  <Text color={theme.colors.ink}>状态：{selectedCard.status} · 尝试 {selectedCard.attempts}</Text>
+                  <Text color={theme.colors.foreground}>评估 ID：{selectedCard.evaluationId}</Text>
+                  <Text color={theme.colors.foreground}>状态：{selectedCard.status} · 尝试 {selectedCard.attempts}</Text>
                   {selectedCard.unavailable ? (
                     <Text color={theme.colors.warning}>结果不可用：{selectedCard.reason ?? '评估产物缺失'}</Text>
                   ) : selectedCard.reason ? (
@@ -799,7 +799,7 @@ export function AlphaXTuiApp({
                   {cards.length === 0 ? <Text color={theme.colors.muted}>暂无配对评估</Text> : null}
                   {cards.map((card, index) => (
                     <Box key={card.evaluationId} flexDirection="column">
-                      <Text color={index === selectedEval ? theme.colors.accent : theme.colors.ink}>
+                      <Text color={index === selectedEval ? theme.colors.accent : theme.colors.foreground}>
                         {index === selectedEval ? '› ' : '  '}
                         {card.evaluationId.slice(0, 12)} · {card.status} · 尝试 {card.attempts}
                       </Text>

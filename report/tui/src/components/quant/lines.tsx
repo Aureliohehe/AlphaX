@@ -1,0 +1,132 @@
+/**
+ * Small styled-line kernel shared by quant components and the prototype
+ * transcript. All colors are semantic ThemeColors roles, never raw hex values.
+ */
+import React from 'react';
+import { Box, Text } from 'ink';
+import { displayWidth, truncateDisplay, wrapDisplay } from '../../layout.js';
+import type { Theme, ThemeColors } from '../../theme.js';
+
+export type ColorRole = keyof ThemeColors;
+
+export interface StyledSpan {
+  text: string;
+  color?: ColorRole;
+  bold?: boolean;
+  background?: ColorRole;
+}
+
+export interface StyledLine {
+  spans: StyledSpan[];
+}
+
+export function span(
+  text: string,
+  color?: ColorRole,
+  bold = false,
+  background?: ColorRole,
+): StyledSpan {
+  return { text, color, bold, background };
+}
+
+export function blankLine(): StyledLine {
+  return { spans: [] };
+}
+
+export function line(...spans: StyledSpan[]): StyledLine {
+  return { spans };
+}
+
+export function renderLineContent(lineValue: StyledLine, theme: Theme): React.ReactNode {
+  return lineValue.spans.map((item, index) => (
+    <Text
+      key={index}
+      color={item.color ? theme.colors[item.color] : undefined}
+      backgroundColor={item.background ? theme.colors[item.background] : undefined}
+      bold={item.bold ?? false}
+    >
+      {item.text}
+    </Text>
+  ));
+}
+
+export function StyledLineView({
+  value,
+  theme,
+}: {
+  value: StyledLine;
+  theme: Theme;
+}) {
+  return <Text>{value.spans.length === 0 ? ' ' : renderLineContent(value, theme)}</Text>;
+}
+
+export function LinesView({
+  lines,
+  theme,
+}: {
+  lines: StyledLine[];
+  theme: Theme;
+}) {
+  return (
+    <Box flexDirection="column">
+      {lines.map((value, index) => (
+        <Text key={index}>{value.spans.length === 0 ? ' ' : renderLineContent(value, theme)}</Text>
+      ))}
+    </Box>
+  );
+}
+
+/** Join styled spans and pad/truncate a plain line wrapper around a column. */
+export function lineText(value: StyledLine): string {
+  return value.spans.map((item) => item.text).join('');
+}
+
+/** Render a StyledLine to a plain string (used for tests/debugging only). */
+export function plainLines(lines: StyledLine[]): string {
+  return lines.map(lineText).join('\n');
+}
+
+/** Clip a styled line to an exact terminal-cell width with an ellipsis. */
+export function clipStyledLine(value: StyledLine, width: number): StyledLine {
+  if (width <= 0) {
+    return { spans: [] };
+  }
+  const spans: StyledSpan[] = [];
+  let used = 0;
+  for (const item of value.spans) {
+    const itemWidth = displayWidth(item.text);
+    if (used + itemWidth <= width) {
+      spans.push(item);
+      used += itemWidth;
+      continue;
+    }
+    const remaining = width - used;
+    if (remaining > 0) {
+      spans.push({ ...item, text: truncateDisplay(item.text, remaining) });
+    }
+    break;
+  }
+  return { spans };
+}
+
+/** Wrap plain text into padded cell lines using a role. */
+export function wrapStyledText(
+  text: string,
+  width: number,
+  color?: ColorRole,
+  bold = false,
+): StyledLine[] {
+  return wrapDisplay(text, width).map((item) => line(span(item, color, bold)));
+}
+
+export function indentLine(value: StyledLine, columns: number): StyledLine {
+  return { spans: [span(' '.repeat(Math.max(0, columns))), ...value.spans] };
+}
+
+export function sidebarTitle(label: string, extra?: string): StyledLine {
+  const spans: StyledSpan[] = [span(label, 'muted', true)];
+  if (extra) {
+    spans.push(span(` · ${extra}`, 'muted'));
+  }
+  return { spans };
+}

@@ -25,7 +25,7 @@ test('missing or corrupt prefs fall back to defaults', () => {
   withTempDir((root) => {
     const path = join(root, 'tui.json');
     const defaults = loadPrefs(path);
-    assert.equal(defaults.theme, 'alpha-night');
+    assert.equal(defaults.theme, 'quiet-quant');
     assert.equal(defaults.recent_session, null);
     assert.deepEqual(defaults.keymap, {});
     writeFileSync(path, '{broken', 'utf8');
@@ -39,7 +39,7 @@ test('prefs round-trip ignores unknown and secret fields', () => {
   withTempDir((root) => {
     const path = join(root, 'nested', 'tui.json');
     savePrefs({
-      theme: 'alpha-day',
+      theme: 'quiet-quant',
       recent_session: 'abc',
       recent_branch: 'main',
       sidebar_open: false,
@@ -50,7 +50,7 @@ test('prefs round-trip ignores unknown and secret fields', () => {
     const raw = JSON.parse(readFileSync(path, 'utf8'));
     assert.equal('api_key' in raw, false);
     assert.equal('base_url' in raw, false);
-    assert.equal(raw.theme, 'alpha-day');
+    assert.equal(raw.theme, 'quiet-quant');
     assert.deepEqual(loadPrefs(path).keymap, { help: 'f1' });
     updatePref(path, 'theme', 'ansi');
     assert.equal(loadPrefs(path).theme, 'ansi');
@@ -64,7 +64,15 @@ test('invalid theme and keymap values are ignored on load', () => {
     mkdirSync(root, { recursive: true });
     writeFileSync(path, JSON.stringify({ theme: 'not-a-theme', keymap: { help: 1, quit: 'ctrl+q' } }), 'utf8');
     const loaded = loadPrefs(path);
-    assert.equal(loaded.theme, 'alpha-night');
+    assert.equal(loaded.theme, 'quiet-quant');
     assert.deepEqual(loaded.keymap, { quit: 'ctrl+q' });
+  });
+});
+
+test('legacy mist-blue theme preferences migrate to quiet-quant', () => {
+  withTempDir((root) => {
+    const path = join(root, 'tui.json');
+    writeFileSync(path, JSON.stringify({ theme: 'alpha-day' }), 'utf8');
+    assert.equal(loadPrefs(path).theme, 'quiet-quant');
   });
 });

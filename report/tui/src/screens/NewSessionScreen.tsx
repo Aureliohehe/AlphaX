@@ -42,7 +42,7 @@ export function NewSessionScreen({
             {index === fieldIndex ? '› ' : '  '}
             {field.label}
           </Text>
-          <Text color={theme.colors.ink}>  {values[field.key] || ' '}</Text>
+          <Text color={theme.colors.foreground}>  {values[field.key] || ' '}</Text>
         </Box>
       ))}
       {error ? <Text color={theme.colors.error}>{error}</Text> : null}

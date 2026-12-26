@@ -74,7 +74,7 @@ export function SessionScreen({
           <Box
             flexDirection="column"
             borderStyle="single"
-            borderColor={theme.colors.line}
+            borderColor={theme.colors.border}
             paddingX={1}
             width={chatWidth}
           >
@@ -92,7 +92,7 @@ export function SessionScreen({
                 {turn.reason ? <Text color={theme.colors.warning}>  原因：{turn.reason}</Text> : null}
                 <Text color={theme.colors.user}>用户：{turn.prompt}</Text>
                 {turn.answer !== null ? (
-                  <Text color={theme.colors.ink}>助手：{turn.answer}</Text>
+                  <Text color={theme.colors.foreground}>助手：{turn.answer}</Text>
                 ) : turn.status !== 'completed' ? (
                   <Text color={theme.colors.muted}>助手：（无完整回复）</Text>
                 ) : null}
@@ -100,15 +100,15 @@ export function SessionScreen({
                   <Box key={tool.id} flexDirection="column">
                     <Text color={theme.colors.muted}>  [工具] {tool.name} · {tool.status}</Text>
                     {expandedTools && tool.arguments ? (
-                      <Text color={theme.colors.subtle}>    参数：{detailText(tool.arguments)}</Text>
+                      <Text color={theme.colors.muted}>    参数：{detailText(tool.arguments)}</Text>
                     ) : null}
                     {expandedTools && tool.output ? (
-                      <Text color={theme.colors.subtle}>    输出：{detailText(tool.output)}</Text>
+                      <Text color={theme.colors.muted}>    输出：{detailText(tool.output)}</Text>
                     ) : null}
                   </Box>
                 ))}
                 {turn.compactions.map((compaction, index) => (
-                  <Text key={index} color={theme.colors.subtle}>
+                  <Text key={index} color={theme.colors.muted}>
                     {'  [上下文压缩] 覆盖 '}{String(compaction.covered_turns)}{' 轮 · '}{String(compaction.mode)}
                   </Text>
                 ))}
@@ -121,20 +121,20 @@ export function SessionScreen({
                 </Text>
                 {live.reason ? <Text color={theme.colors.warning}>原因：{live.reason}</Text> : null}
                 <Text color={theme.colors.user}>用户：{live.prompt}</Text>
-                {liveText(live) ? <Text color={theme.colors.ink}>助手：{liveText(live)}</Text> : null}
+                {liveText(live) ? <Text color={theme.colors.foreground}>助手：{liveText(live)}</Text> : null}
                 {live.tools.map((tool) => (
                   <Box key={tool.id} flexDirection="column">
                     <Text color={theme.colors.muted}>  [工具] {tool.name} · {tool.status}</Text>
                     {expandedTools && tool.arguments ? (
-                      <Text color={theme.colors.subtle}>    参数：{detailText(tool.arguments)}</Text>
+                      <Text color={theme.colors.muted}>    参数：{detailText(tool.arguments)}</Text>
                     ) : null}
                     {expandedTools && tool.output ? (
-                      <Text color={theme.colors.subtle}>    输出：{detailText(tool.output)}</Text>
+                      <Text color={theme.colors.muted}>    输出：{detailText(tool.output)}</Text>
                     ) : null}
                   </Box>
                 ))}
                 {live.compactions.map((compaction, index) => (
-                  <Text key={index} color={theme.colors.subtle}>
+                  <Text key={index} color={theme.colors.muted}>
                     {'  [上下文压缩] 覆盖 '}{String(compaction.covered_turns)}{' 轮 · '}{String(compaction.mode)}
                   </Text>
                 ))}
@@ -144,9 +144,9 @@ export function SessionScreen({
           {message || controller.lastError ? (
             <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
           ) : null}
-          <Box borderStyle="round" borderColor={theme.colors.line} paddingX={1} width={chatWidth}>
+          <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1} width={chatWidth}>
             {draft.length > 0 ? (
-              <Text color={theme.colors.ink}>❯ {draft}</Text>
+              <Text color={theme.colors.foreground}>❯ {draft}</Text>
             ) : (
               <Text color={theme.colors.muted}>❯ 输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行</Text>
             )}
@@ -162,7 +162,7 @@ export function SessionScreen({
               flexDirection="column"
               width={evalWidth}
               borderStyle="single"
-              borderColor={theme.colors.line}
+              borderColor={theme.colors.border}
               paddingX={1}
             >
               <Text color={theme.colors.accent} bold>{evalFocused ? '› ' : ''}配对评估 ({evaluations.length}){evalFocused ? ' · 焦点' : ''}</Text>
@@ -171,7 +171,7 @@ export function SessionScreen({
               ) : (
                 evaluations.map((card, index) => (
                   <Box key={card.evaluationId} flexDirection="column">
-                    <Text color={index === selectedEval ? theme.colors.accent : theme.colors.ink}>
+                    <Text color={index === selectedEval ? theme.colors.accent : theme.colors.foreground}>
                       {index === selectedEval ? '› ' : '  '}
                       {card.evaluationId.slice(0, 12)} · {card.status} · 尝试 {card.attempts}
                     </Text>

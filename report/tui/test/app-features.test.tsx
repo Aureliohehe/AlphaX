@@ -365,9 +365,9 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
   assert.match(app.lastFrame() ?? '', /主题/);
   await key(app, '\u001b[B');
   await key(app, '\r', 30);
-  assert.deepEqual(selectedThemes, ['alpha-day']);
-  assert.match(readFileSync(prefs, 'utf8'), /"theme": "alpha-day"/);
-  assert.match(app.lastFrame() ?? '', /已切换主题：alpha-day/);
+  assert.deepEqual(selectedThemes, ['ansi']);
+  assert.match(readFileSync(prefs, 'utf8'), /"theme": "ansi"/);
+  assert.match(app.lastFrame() ?? '', /已切换主题：ansi/);
 
   for (const [command, openPattern, closePattern] of [
     ['/branch', /↑\/↓ 选择分支/ , /↑\/↓ 选择分支/],

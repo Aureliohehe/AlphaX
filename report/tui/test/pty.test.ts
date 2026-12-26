@@ -15,7 +15,8 @@ function quote(value: string): string {
 
 function runInPty(command: string, input: string, env: NodeJS.ProcessEnv = {}) {
   const sized = `stty cols 120 rows 30 2>/dev/null; ${command}`;
-  const pipeline = `{ sleep 0.7; printf ${quote(input)}; } | script -q -e -c ${quote(sized)} /dev/null`;
+  const characters = Array.from(input).map((char) => `printf ${quote(char)}; sleep 0.05;`).join(' ');
+  const pipeline = `{ sleep 0.9; ${characters} } | script -q -e -c ${quote(sized)} /dev/null`;
   return spawnSync('sh', ['-c', pipeline], {
     cwd: REPO_ROOT,
     env: { ...process.env, TERM: 'xterm-256color', ...env },
@@ -39,9 +40,9 @@ test('PTY smoke: home screen quits with q and restores terminal state', { skip: 
 });
 
 test('PTY smoke: prototype runs and exits while restoring terminal state', { skip: hasScript ? false : 'script utility missing' }, () => {
-  const completed = runInPty(`node ${quote(CLI)} --prototype --theme ansi`, 'q');
+  const completed = runInPty(`node ${quote(CLI)} --prototype --theme ansi`, '/quit\r');
   assert.equal(completed.status, 0, completed.stderr);
-  assert.match(completed.stdout, /执行工作区/);
+  assert.match(completed.stdout, /RESEARCH WORKSPACE|AlphaX/);
   assert.ok(completed.stdout.includes('\x1b[?1049h'));
   assert.ok(completed.stdout.includes('\x1b[?1049l'));
   assert.ok(completed.stdout.includes('\x1b[?25h'));

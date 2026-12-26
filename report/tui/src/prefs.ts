@@ -13,14 +13,14 @@ export interface Prefs {
 }
 
 export const DEFAULT_PREFS: Prefs = {
-  theme: 'alpha-night',
+  theme: 'quiet-quant',
   recent_session: null,
   recent_branch: null,
   sidebar_open: true,
   keymap: {},
 };
 
-const VALID_THEMES = new Set(['alpha-night', 'alpha-day', 'ansi', 'auto']);
+const VALID_THEMES = new Set(['quiet-quant', 'ansi', 'auto', 'alpha-night', 'alpha-day']);
 const ALLOWED_KEYS = new Set(Object.keys(DEFAULT_PREFS));
 
 export function prefsPath(env: NodeJS.ProcessEnv = process.env): string {
@@ -39,7 +39,9 @@ function clean(value: unknown): Prefs {
   }
   const source = value as Record<string, unknown>;
   if (typeof source.theme === 'string' && VALID_THEMES.has(source.theme)) {
-    cleaned.theme = source.theme;
+    cleaned.theme = source.theme === 'alpha-night' || source.theme === 'alpha-day'
+      ? 'quiet-quant'
+      : source.theme;
   }
   for (const key of ['recent_session', 'recent_branch'] as const) {
     if (source[key] === null || typeof source[key] === 'string') {

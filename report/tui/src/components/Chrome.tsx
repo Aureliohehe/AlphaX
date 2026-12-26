@@ -4,7 +4,7 @@ import type { Theme } from '../theme.js';
 
 export function Header({ lines, theme }: { lines: string[]; theme: Theme }) {
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.line} paddingX={1}>
+    <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
       {lines.map((line, index) => (
         <Text key={index} color={index === 0 ? theme.colors.accent : theme.colors.muted} bold={index === 0}>
           {line}
@@ -26,7 +26,7 @@ export function StatusBar({
   return (
     <Box justifyContent="space-between" paddingX={1}>
       <Text color={theme.colors.muted}>{left}</Text>
-      <Text color={theme.colors.subtle}>{right}</Text>
+      <Text color={theme.colors.muted}>{right}</Text>
     </Box>
   );
 }

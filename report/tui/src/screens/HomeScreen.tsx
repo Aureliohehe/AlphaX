@@ -24,18 +24,18 @@ export function HomeScreen({
   return (
     <Box flexDirection="column" width={columns}>
       <Header lines={['α AlphaX 研究会话', `存储：${store}`]} theme={theme} />
-      <Box borderStyle="single" borderColor={theme.colors.line} paddingX={1} flexDirection="column">
+      <Box borderStyle="single" borderColor={theme.colors.border} paddingX={1} flexDirection="column">
         <Text color={theme.colors.muted}>筛选：{query || '（输入即筛选）'}</Text>
         {rows.length === 0 ? (
-          <Text color={theme.colors.ink}>暂无研究会话</Text>
+          <Text color={theme.colors.foreground}>暂无研究会话</Text>
         ) : (
           rows.map((row, index) => (
             <Box key={row.sessionId} flexDirection="column">
-              <Text color={index === selected ? theme.colors.accent : theme.colors.ink}>
+              <Text color={index === selected ? theme.colors.accent : theme.colors.foreground}>
                 {index === selected ? '› ' : '  '}
                 {row.label}
               </Text>
-              <Text color={theme.colors.subtle}>    {row.detail}</Text>
+              <Text color={theme.colors.muted}>    {row.detail}</Text>
             </Box>
           ))
         )}

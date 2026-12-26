@@ -1,101 +1,224 @@
 /**
- * Semantic themes and terminal background detection for the AlphaX TUI.
- * Role names and the auto background rule are adapted from dsh-TUI
- * (https://github.com/ccch1mneyyy/dsh-TUI, MIT License).
+ * Quiet Quant semantic theme tokens and terminal color-capability degradation.
+ *
+ * All component colors must come from this module's semantic tokens; components
+ * must never embed raw color literals. The wireframe palette is dark-first and
+ * intentionally low-chroma so quantitative risk signals remain legible.
  */
-export type ThemeName = 'alpha-night' | 'alpha-day' | 'ansi';
+export type ThemeName = 'quiet-quant' | 'ansi';
 export type ThemePreference = ThemeName | 'auto';
+export type ColorMode = 'truecolor' | 'ansi256' | 'ansi16' | 'none';
+
+export interface ThemeColors {
+  background: string;
+  surface: string;
+  border: string;
+  foreground: string;
+  muted: string;
+  accent: string;
+  success: string;
+  warning: string;
+  error: string;
+  onAccent: string;
+  selected: string;
+  prompt: string;
+  tool: string;
+  user: string;
+  info: string;
+  subtle: string;
+}
 
 export interface Theme {
   name: string;
-  colors: Record<string, string>;
+  colors: ThemeColors;
+  /** True when the palette is degraded to the 16-color terminal palette. */
   ansi: boolean;
   noColor: boolean;
+  colorMode: ColorMode;
 }
 
-const NIGHT: Record<string, string> = {
-  paper: '#151a23',
-  surface: '#1b2230',
-  line: '#516078',
-  ink: '#e8e6e0',
-  muted: '#aab5c9',
-  subtle: '#8d9ab0',
-  accent: '#9bbbf2',
-  on_accent: '#162133',
-  success: '#92c6aa',
-  warning: '#e0ba7d',
-  error: '#ec9da8',
-  info: '#96cbd9',
-  tool: '#242e40',
-  selected: '#304260',
-  prompt: '#171e29',
-  user: '#e9a58e',
-  console: '#111310',
-  console_muted: '#b9c2b5',
-  console_line: '#343a32',
+/**
+ * The fixed Quiet Quant palette from the design brief. These nine tokens are
+ * the source of truth; every other semantic role below aliases one of them.
+ */
+export const QUIET_QUANT_TOKENS = {
+  background: '#101715',
+  surface: '#19231E',
+  border: '#303C35',
+  foreground: '#D6DED5',
+  muted: '#84958B',
+  accent: '#B5CBA9',
+  success: '#91B99B',
+  warning: '#D3B77C',
+  error: '#D18C8C',
+} as const;
+
+const TRUE_COLOR: ThemeColors = {
+  ...QUIET_QUANT_TOKENS,
+  onAccent: QUIET_QUANT_TOKENS.background,
+  selected: QUIET_QUANT_TOKENS.surface,
+  prompt: QUIET_QUANT_TOKENS.surface,
+  tool: QUIET_QUANT_TOKENS.surface,
+  user: QUIET_QUANT_TOKENS.foreground,
+  info: QUIET_QUANT_TOKENS.accent,
+  subtle: QUIET_QUANT_TOKENS.muted,
 };
 
-const DAY: Record<string, string> = {
-  paper: '#f5f7fb',
-  surface: '#ffffff',
-  line: '#a0b0ca',
-  ink: '#2f3849',
-  muted: '#495871',
-  subtle: '#596882',
-  accent: '#2e56a1',
-  on_accent: '#ffffff',
-  success: '#28614b',
-  warning: '#78531a',
-  error: '#a23e52',
-  info: '#216278',
-  tool: '#e9eff9',
-  selected: '#dce7fa',
-  prompt: '#f6f3ed',
-  user: '#a14930',
-  console: '#111310',
-  console_muted: '#b9c2b5',
-  console_line: '#343a32',
+/** xterm-256 approximations of the Quiet Quant palette. */
+const ANSI256_COLORS: ThemeColors = {
+  background: '#121212',
+  surface: '#1C1C1C',
+  border: '#444444',
+  foreground: '#D7D7D7',
+  muted: '#8A8A8A',
+  accent: '#AFD7AF',
+  success: '#87AF87',
+  warning: '#D7AF87',
+  error: '#D78787',
+  onAccent: '#121212',
+  selected: '#1C1C1C',
+  prompt: '#1C1C1C',
+  tool: '#1C1C1C',
+  user: '#D7D7D7',
+  info: '#AFD7AF',
+  subtle: '#8A8A8A',
 };
 
-const ANSI: Record<string, string> = {
-  paper: '#000000',
-  surface: '#1c1c1c',
-  line: '#666666',
-  ink: '#e5e5e5',
-  muted: '#b2b2b2',
-  subtle: '#808080',
-  accent: '#29b8db',
-  on_accent: '#000000',
-  success: '#23d18b',
-  warning: '#f5f543',
-  error: '#f14c4c',
-  info: '#3b8eea',
-  tool: '#1c1c1c',
-  selected: '#3b3b3b',
-  prompt: '#000000',
-  user: '#e7a16b',
-  console: '#000000',
-  console_muted: '#b2b2b2',
-  console_line: '#666666',
+/** 16-color named fallbacks. Relies on the user's terminal palette. */
+const ANSI16_COLORS: ThemeColors = {
+  background: 'black',
+  surface: 'black',
+  border: 'gray',
+  foreground: 'white',
+  muted: 'gray',
+  accent: 'green',
+  success: 'green',
+  warning: 'yellow',
+  error: 'red',
+  onAccent: 'black',
+  selected: 'black',
+  prompt: 'black',
+  tool: 'black',
+  user: 'white',
+  info: 'green',
+  subtle: 'gray',
 };
+
+const EMPTY_COLORS = {} as ThemeColors;
+
+function normalizeName(name: string): ThemeName | null {
+  if (name === 'quiet-quant' || name === 'alpha-night' || name === 'alpha-day') {
+    return 'quiet-quant';
+  }
+  if (name === 'ansi') {
+    return 'ansi';
+  }
+  return null;
+}
+
+export function isValidThemeName(name: string): boolean {
+  return name === 'auto' || normalizeName(name) !== null;
+}
+
+function buildTheme(canonical: ThemeName, mode: ColorMode): Theme {
+  if (mode === 'none') {
+    return {
+      name: canonical,
+      colors: EMPTY_COLORS,
+      ansi: true,
+      noColor: true,
+      colorMode: 'none',
+    };
+  }
+  if (canonical === 'ansi' || mode === 'ansi16') {
+    return {
+      name: canonical,
+      colors: ANSI16_COLORS,
+      ansi: true,
+      noColor: false,
+      colorMode: 'ansi16',
+    };
+  }
+  if (mode === 'ansi256') {
+    return {
+      name: canonical,
+      colors: ANSI256_COLORS,
+      ansi: false,
+      noColor: false,
+      colorMode: 'ansi256',
+    };
+  }
+  return {
+    name: canonical,
+    colors: TRUE_COLOR,
+    ansi: false,
+    noColor: false,
+    colorMode: 'truecolor',
+  };
+}
+
+export function getTheme(
+  name: string,
+  options: { colorMode?: ColorMode } = {},
+): Theme {
+  const canonical = normalizeName(name);
+  if (!canonical) {
+    throw new Error(`Unknown TUI theme: ${name}`);
+  }
+  if (canonical === 'ansi') {
+    return buildTheme('ansi', 'ansi16');
+  }
+  return buildTheme(canonical, options.colorMode ?? 'truecolor');
+}
 
 export const THEMES: Record<ThemeName, Theme> = {
-  'alpha-night': { name: 'alpha-night', colors: NIGHT, ansi: false, noColor: false },
-  'alpha-day': { name: 'alpha-day', colors: DAY, ansi: false, noColor: false },
-  ansi: { name: 'ansi', colors: ANSI, ansi: true, noColor: false },
+  'quiet-quant': getTheme('quiet-quant'),
+  ansi: getTheme('ansi'),
 };
 
-const BACKGROUND_PATTERN = /\x1b\]11;rgb:([0-9a-fA-F]{1,4})\/([0-9a-fA-F]{1,4})\/([0-9a-fA-F]{1,4})(?:\x07|\x1b\\)/;
-
-export function getTheme(name: string): Theme {
-  if (name in THEMES) {
-    return THEMES[name as ThemeName];
-  }
-  throw new Error(`Unknown TUI theme: ${name}`);
-}
+export const THEME_ORDER: ThemeName[] = ['quiet-quant', 'ansi'];
 
 export function noColorActive(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.NO_COLOR);
+  return Boolean(env.NO_COLOR) && env.NO_COLOR !== '0';
+}
+
+/**
+ * Determine terminal color depth from standard environment variables.
+ * `ALPHAX_TUI_COLOR` may force one of truecolor|ansi256|ansi16|none.
+ */
+export function detectColorMode(env: NodeJS.ProcessEnv = process.env): ColorMode {
+  const override = (env.ALPHAX_TUI_COLOR ?? '').toLowerCase();
+  if (override === 'truecolor' || override === 'ansi256' || override === 'ansi16' || override === 'none') {
+    return override;
+  }
+  if (noColorActive(env)) {
+    return 'none';
+  }
+  const force = env.FORCE_COLOR;
+  if (force === '0' || force === 'false') {
+    return 'none';
+  }
+  if (force === '3' || force === 'true') {
+    return 'truecolor';
+  }
+  if (force === '2') {
+    return 'ansi256';
+  }
+  if (force === '1') {
+    return 'ansi16';
+  }
+  const colorterm = (env.COLORTERM ?? '').toLowerCase();
+  if (colorterm === 'truecolor' || colorterm === '24bit') {
+    return 'truecolor';
+  }
+  const term = (env.TERM ?? '').toLowerCase();
+  if (term.includes('direct') || term.includes('truecolor')) {
+    return 'truecolor';
+  }
+  if (term.includes('256')) {
+    return 'ansi256';
+  }
+  return 'ansi16';
 }
 
 export function interactiveSupported(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -111,21 +234,27 @@ export function resolveTheme(
   } = {},
 ): Theme {
   const env = options.env ?? process.env;
-  let chosen = preference || env.ALPHAX_TUI_THEME || options.persisted || 'alpha-night';
+  let chosen = preference || env.ALPHAX_TUI_THEME || options.persisted || 'quiet-quant';
   if (chosen === 'auto') {
-    chosen = options.background === 'light' ? 'alpha-day' : 'alpha-night';
+    chosen = 'quiet-quant';
   }
-  const selected = getTheme(chosen);
-  if (noColorActive(env)) {
-    return { name: selected.name, colors: {}, ansi: selected.ansi, noColor: true };
+  const canonical = normalizeName(chosen);
+  if (!canonical) {
+    throw new Error(`Unknown TUI theme: ${chosen}`);
   }
-  return selected;
+  const mode = detectColorMode(env);
+  if (canonical === 'ansi') {
+    return buildTheme('ansi', mode === 'none' ? 'none' : 'ansi16');
+  }
+  return buildTheme('quiet-quant', mode);
 }
 
 export function backgroundForPalette(red: number, green: number, blue: number): 'light' | 'dark' {
   const luminance = (0.299 * red + 0.587 * green + 0.114 * blue) / 255;
   return luminance >= 0.6 ? 'light' : 'dark';
 }
+
+const BACKGROUND_PATTERN = /\x1b\]11;rgb:([0-9a-fA-F]{1,4})\/([0-9a-fA-F]{1,4})\/([0-9a-fA-F]{1,4})(?:\x07|\x1b\\)/;
 
 export function parseBackgroundResponse(text: string): 'light' | 'dark' | null {
   const match = BACKGROUND_PATTERN.exec(text);
@@ -136,6 +265,7 @@ export function parseBackgroundResponse(text: string): 'light' | 'dark' | null {
   return backgroundForPalette(channels[0], channels[1], channels[2]);
 }
 
+/** Kept for terminals that want to query OSC 11 before selecting light/dark surfaces. */
 export function detectBackground(timeoutMs = 150): Promise<'light' | 'dark' | null> {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
     return Promise.resolve(null);

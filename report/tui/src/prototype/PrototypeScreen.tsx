@@ -1,196 +1,804 @@
-import React, { useEffect, useState } from 'react';
-import { Box, Text, useApp, useInput, useStdin } from 'ink';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
+import {
+  DEFAULT_RATIO,
+  canSplit as canSplitColumns,
+  resolveInspectorSplit,
+  TOO_SMALL_COLUMNS,
+} from '../layout.js';
+import { SYMBOLS } from '../symbols.js';
 import type { Theme } from '../theme.js';
+import {
+  LinesView,
+  type StyledLine,
+} from '../components/quant/lines.js';
+import {
+  FACTOR_SORTS,
+  FACTOR_SORT_LABELS,
+  sortFactors,
+} from '../components/quant/FactorTable.js';
+import type { FactorSortKey } from '../components/quant/types.js';
+import {
+  DEMO_ARTIFACTS,
+  DEMO_CURRENT_EXPERIMENT,
+  DEMO_EXPERIMENTS,
+  DEMO_FACTORS,
+  DEMO_PROMPT,
+  DEMO_SCOPE,
+  DEMO_WORKSPACE,
+  DEMO_STEPS,
+  DEMO_TICK_MS,
+  FAILURE_STEPS,
+  type DemoScenario,
+  type ModeName,
+  type RunStatus,
+} from './demoData.js';
+import {
+  applyArtifactMention,
+  buildArtifactOverlayLines,
+  buildComposerLines,
+  buildHeaderTextLines,
+  buildHelpOverlayLines,
+  buildHistoryOverlayLines,
+  buildInspectorLines,
+  buildPermissionOverlayLines,
+  buildStatusBarLines,
+  buildTranscriptLines,
+  padSurfacePanel,
+  suggestionsFor,
+  type Suggestion,
+} from './builders.js';
 
-interface LogEntry {
-  kind: 'user' | 'info' | 'success' | 'error' | 'approval';
-  text: string;
+export interface PrototypeScreenProps {
+  columns?: number;
+  rows?: number;
+  theme: Theme;
 }
 
-const HELP_LINES = [
-  '快捷键',
-  'F1 / ?        打开或关闭帮助',
-  'F6            切换焦点（输入区 / 执行日志）',
-  'Ctrl+B        打开或关闭侧栏',
-  'Esc           关闭浮层 / 退出',
-  '命令：/run /permission /fail /help',
-];
+type FocusPane = 'composer' | 'transcript' | 'inspector';
+type OverlayKind = 'help' | 'history' | 'artifact' | 'permission' | null;
 
-export function PrototypeScreen({ columns, theme }: { columns: number; theme: Theme }) {
+function fitOverlayLines(lines: StyledLine[], max: number | null): StyledLine[] {
+  if (max === null || lines.length <= max) return lines;
+  if (max <= 1) return lines.slice(0, Math.max(1, max));
+  return [...lines.slice(0, max - 1), lines[lines.length - 1]!];
+}
+
+export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }: PrototypeScreenProps) {
   const app = useApp();
-  const { stdin } = useStdin();
+  const windowSize = useWindowSize();
+  const columns = columnsProp ?? windowSize.columns ?? 100;
+  const terminalRows = rowsProp ?? windowSize.rows ?? null;
+
   const [input, setInput] = useState('');
-  const [logs, setLogs] = useState<LogEntry[]>([
-    { kind: 'info', text: '等待任务。输入 /run 启动演示执行。' },
-  ]);
-  const [status, setStatus] = useState('空闲');
-  const [focus, setFocus] = useState<'input' | 'log'>('input');
-  const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [helpOpen, setHelpOpen] = useState(false);
-  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [prompt, setPrompt] = useState(DEMO_PROMPT);
+  const [scenario, setScenario] = useState<DemoScenario>('normal');
+  const [runStatus, setRunStatus] = useState<RunStatus>('idle');
+  const [step, setStep] = useState(0);
+  const [hasRun, setHasRun] = useState(false);
+  const [mode, setMode] = useState<ModeName>('Research');
+  const [focus, setFocus] = useState<FocusPane>('composer');
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [narrowInspector, setNarrowInspector] = useState(false);
+  const [expandedDetails, setExpandedDetails] = useState(false);
+  const [selectedFactor, setSelectedFactor] = useState(0);
+  const [sortBy, setSortBy] = useState<FactorSortKey>('rankIc');
+  const [expandedFactor, setExpandedFactor] = useState<string | null>(null);
+  const [selectedArtifact, setSelectedArtifact] = useState(0);
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [dismissedSuggestions, setDismissedSuggestions] = useState(false);
+  const [history, setHistory] = useState<string[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<number | null>(null);
+  const [overlay, setOverlay] = useState<OverlayKind>(null);
+  const [historySelected, setHistorySelected] = useState(0);
+  const [artifactOverlayIndex, setArtifactOverlayIndex] = useState(0);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [exitArmed, setExitArmed] = useState(false);
+  const [scrollOffset, setScrollOffset] = useState(0);
+  const [followTail, setFollowTail] = useState(true);
+  const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const onData = (chunk: Buffer | string) => {
-      const data = chunk.toString();
-      if (data.includes('\u001bOP') || data.includes('\u001b[11~') || data.includes('\u001b[[A')) {
-        setHelpOpen(true);
-      }
-      if (data.includes('\u001b[17~')) {
-        setFocus((current) => (current === 'input' ? 'log' : 'input'));
-      }
-    };
-    stdin.on('data', onData);
     return () => {
-      stdin.off('data', onData);
+      if (noticeTimer.current) clearTimeout(noticeTimer.current);
     };
-  }, [stdin]);
+  }, []);
 
-  const append = (...entries: LogEntry[]) => {
-    setLogs((current) => [...current, ...entries]);
+  const flash = (message: string) => {
+    setNotice(message);
+    if (noticeTimer.current) clearTimeout(noticeTimer.current);
+    noticeTimer.current = setTimeout(() => setNotice(null), 1900);
   };
 
-  const runDemo = () => {
-    append(
-      { kind: 'user', text: '/run' },
-      { kind: 'info', text: '[run] 启动因子验证' },
-      { kind: 'info', text: '[run] 回放行情数据 · 合成示例' },
-      { kind: 'success', text: '完成 · 退出码 0 · 产出 3 项' },
-    );
-    setStatus('已完成');
-  };
+  // Timed simulation; cancellation stops the interval and keeps completed work.
+  useEffect(() => {
+    if (runStatus !== 'running') return undefined;
+    const limit = scenario === 'failure' ? FAILURE_STEPS : DEMO_STEPS;
+    const timer = setInterval(() => {
+      setStep((current) => Math.min(limit, current + 1));
+    }, DEMO_TICK_MS);
+    return () => clearInterval(timer);
+  }, [runStatus, scenario]);
 
-  const submit = (text: string) => {
-    const command = text.trim();
-    if (!command) return;
-    if (command === '/run') {
-      runDemo();
-    } else if (command === '/fail') {
-      append(
-        { kind: 'user', text: '/fail' },
-        { kind: 'error', text: '失败 · 退出码 1 · 模拟因子校验错误' },
-      );
-      setStatus('失败');
-    } else if (command === '/permission') {
-      append({ kind: 'user', text: '/permission' });
-      setApprovalOpen(true);
-    } else if (command === '/help') {
-      setHelpOpen(true);
-    } else {
-      append({ kind: 'user', text }, { kind: 'info', text: `已收到演示输入：${command}` });
+  useEffect(() => {
+    if (runStatus !== 'running') return;
+    const limit = scenario === 'failure' ? FAILURE_STEPS : DEMO_STEPS;
+    if (step >= limit) {
+      setRunStatus(scenario === 'failure' ? 'failed' : 'completed');
     }
+  }, [step, runStatus, scenario]);
+
+  const startRun = (nextScenario: DemoScenario, rawPrompt?: string) => {
+    if (runStatus === 'running') {
+      flash('正在运行；按 Ctrl+C 取消当前轮次');
+      return;
+    }
+    const text = (rawPrompt ?? '').trim() || DEMO_PROMPT;
+    setPrompt(text);
+    setHistory((current) => {
+      if (current[current.length - 1] === text) return current;
+      return [...current, text];
+    });
+    setHistoryCursor(null);
+    setScenario(nextScenario);
+    setStep(0);
+    setHasRun(true);
+    setRunStatus('running');
     setInput('');
+    setDismissedSuggestions(false);
+    setSuggestionIndex(0);
+    setSelectedFactor(0);
+    setExpandedFactor(null);
+    setSelectedArtifact(0);
+    setScrollOffset(0);
+    setFollowTail(true);
+    setFocus('composer');
+    setExitArmed(false);
   };
+
+  const cancelRun = () => {
+    if (runStatus !== 'running') return;
+    setRunStatus('cancelled');
+    flash('已取消当前轮次，保留已完成结果');
+  };
+
+  const clearDemo = () => {
+    setRunStatus('idle');
+    setStep(0);
+    setHasRun(false);
+    setInput('');
+    setDismissedSuggestions(false);
+    setSelectedFactor(0);
+    setExpandedFactor(null);
+    setSelectedArtifact(0);
+    setNarrowInspector(false);
+    setOverlay(null);
+    setFollowTail(true);
+    setScrollOffset(0);
+    setFocus('composer');
+    flash('已清空演示会话');
+  };
+
+  const toggleMode = () => {
+    const next: ModeName = mode === 'Research' ? 'Review' : 'Research';
+    setMode(next);
+    flash(`研究模式：${next}`);
+  };
+
+  const updateInput = (next: string) => {
+    setInput(next);
+    setSuggestionIndex(0);
+    setDismissedSuggestions(false);
+    setHistoryCursor(null);
+    setExitArmed(false);
+  };
+
+  const openHistory = () => {
+    setHistorySelected(0);
+    setOverlay('history');
+  };
+
+  const canSplit = canSplitColumns(columns);
+  const split = canSplit && inspectorOpen ? resolveInspectorSplit(columns, DEFAULT_RATIO) : null;
+  const wideInspectorVisible = Boolean(split);
+  const narrowInspectorVisible = !canSplit && narrowInspector;
+  const inspectorVisible = wideInspectorVisible || narrowInspectorVisible;
+  const transcriptPaneWidth = split ? split.chat : columns;
+  const transcriptInnerWidth = Math.max(8, transcriptPaneWidth - 2);
+  const inspectorPaneWidth = narrowInspectorVisible ? columns : (split ? split.panel : 0);
+  const inspectorInnerWidth = Math.max(8, inspectorPaneWidth - 2);
+  const artifacts = scenario === 'normal' && step >= 16 ? DEMO_ARTIFACTS : [];
+  const overlayOpen = overlay !== null;
+  const rawSuggestions = useMemo(
+    () => suggestionsFor(input, artifacts.length > 0, artifacts, overlayOpen),
+    [input, artifacts.length, overlayOpen],
+  );
+  const suggestions: Suggestion[] = dismissedSuggestions ? [] : rawSuggestions;
+  const safeSuggestionIndex = suggestions.length > 0
+    ? Math.min(suggestionIndex, suggestions.length - 1)
+    : 0;
+  const sortedFactors = useMemo(() => sortFactors(DEMO_FACTORS, sortBy), [sortBy]);
+
+  useEffect(() => {
+    if (!inspectorVisible && focus === 'inspector') {
+      setFocus('composer');
+    }
+  }, [inspectorVisible, focus]);
+
+  const completeSuggestion = (suggestion: Suggestion) => {
+    if (suggestion.kind === 'command') {
+      updateInput(`${suggestion.value} `);
+      return;
+    }
+    const artifact = DEMO_ARTIFACTS.find((item) => `@${item.name}` === suggestion.value);
+    if (artifact) {
+      const next = applyArtifactMention(input, artifact);
+      updateInput(next);
+    }
+  };
+
+  const executeCommand = (raw: string): boolean => {
+    const command = raw.trim();
+    if (!command.startsWith('/')) return false;
+    if (command === '/run') {
+      startRun('normal', DEMO_PROMPT);
+      return true;
+    }
+    if (command === '/fail') {
+      startRun('failure', DEMO_PROMPT);
+      return true;
+    }
+    if (command === '/cancel') {
+      setInput('');
+      if (runStatus === 'running') cancelRun();
+      else flash('当前没有运行中的任务');
+      return true;
+    }
+    if (command === '/history') {
+      setInput('');
+      openHistory();
+      return true;
+    }
+    if (command === '/artifacts') {
+      setInput('');
+      if (artifacts.length === 0) {
+        flash('尚未生成研究产物');
+        return true;
+      }
+      if (canSplit) {
+        setInspectorOpen(true);
+        setFocus('inspector');
+      } else {
+        setNarrowInspector(true);
+        setFocus('inspector');
+      }
+      flash('已打开研究产物');
+      return true;
+    }
+    if (command === '/mode') {
+      setInput('');
+      toggleMode();
+      return true;
+    }
+    if (command === '/clear') {
+      setInput('');
+      clearDemo();
+      return true;
+    }
+    if (command === '/help') {
+      setInput('');
+      setOverlay('help');
+      return true;
+    }
+    if (command === '/permission') {
+      setInput('');
+      setOverlay('permission');
+      return true;
+    }
+    if (command === '/quit') {
+      setInput('');
+      if (runStatus === 'running') {
+        flash('正在运行；按 Ctrl+C 取消后再退出');
+        return true;
+      }
+      app.exit();
+      return true;
+    }
+    flash(`未知命令：${command}`);
+    return true;
+  };
+
+  const cycleFocus = (reverse: boolean) => {
+    const order: FocusPane[] = narrowInspectorVisible
+      ? ['inspector', 'composer']
+      : wideInspectorVisible
+        ? ['composer', 'transcript', 'inspector']
+        : ['composer', 'transcript'];
+    const index = Math.max(0, order.indexOf(focus));
+    const next = order[(index + (reverse ? -1 + order.length : 1)) % order.length]!;
+    setFocus(next);
+  };
+
+  const scrollTranscript = (delta: number) => {
+    if (visibleTranscriptLineCount === null) return;
+    const maximum = Math.max(0, transcriptLineCount - visibleTranscriptLineCount);
+    const current = followTail ? maximum : Math.min(scrollOffset, maximum);
+    const next = Math.min(maximum, Math.max(0, current + delta));
+    setScrollOffset(next);
+    setFollowTail(next >= maximum);
+  };
+
+  // Derived line counts for scroll math are declared before use in handlers.
+  let visibleTranscriptLineCount: number | null = null;
+  let transcriptLineCount = 0;
 
   useInput((value, key) => {
-    if (key.escape) {
-      if (helpOpen) {
-        setHelpOpen(false);
+    if (overlay) {
+      if ((key.ctrl && value === 'c') || value === '\u0003') {
+        setOverlay(null);
         return;
       }
-      if (approvalOpen) {
-        setApprovalOpen(false);
-        append({ kind: 'info', text: '已取消写入审批' });
+      if (key.ctrl && value === 'o') {
+        setExpandedDetails((current) => !current);
+        flash(expandedDetails ? '已折叠执行详情' : '已展开执行详情');
         return;
       }
-      app.exit();
-      return;
-    }
-    if (helpOpen) {
-      return;
-    }
-    if (approvalOpen) {
-      if (value.toLowerCase() === 'y') {
-        setApprovalOpen(false);
-        append({ kind: 'approval', text: '已允许写入工作区' });
-        setStatus('已授权');
-      } else if (value.toLowerCase() === 'n') {
-        setApprovalOpen(false);
-        append({ kind: 'approval', text: '已拒绝写入' });
+      if (key.escape) {
+        setOverlay(null);
+        return;
+      }
+      if (overlay === 'help') {
+        if (value === '?' || key.return) setOverlay(null);
+        return;
+      }
+      if (overlay === 'permission') {
+        const lower = value.toLowerCase();
+        if (lower === 'y') {
+          setOverlay(null);
+          flash('已允许写入工作区（演示）');
+        } else if (lower === 'n') {
+          setOverlay(null);
+          flash('已拒绝写入（演示）');
+        }
+        return;
+      }
+      if (overlay === 'history') {
+        if (key.upArrow || key.downArrow) {
+          const count = DEMO_EXPERIMENTS.length;
+          setHistorySelected((current) => (current + (key.downArrow ? 1 : -1) + count) % count);
+          return;
+        }
+        if (key.return) {
+          setExpandedDetails((current) => !current);
+          flash(expandedDetails ? '已折叠 diff 字段' : '已展开 diff 字段');
+        }
+        return;
+      }
+      if (overlay === 'artifact') {
+        if (key.upArrow || key.downArrow) {
+          const count = DEMO_ARTIFACTS.length;
+          setArtifactOverlayIndex((current) => (current + (key.downArrow ? 1 : -1) + count) % count);
+          return;
+        }
+        if (key.return) setOverlay(null);
+        return;
       }
       return;
     }
-    if (value === '?') {
-      setHelpOpen(true);
+
+    if ((key.ctrl && value === 'c') || value === '\u0003') {
+      if (runStatus === 'running') {
+        cancelRun();
+        return;
+      }
+      if (input.trim()) {
+        updateInput('');
+        flash('已清空草稿');
+        return;
+      }
+      if (exitArmed) {
+        app.exit();
+        return;
+      }
+      setExitArmed(true);
+      flash('再按一次 Ctrl+C 退出');
       return;
     }
-    if (value === 'q' && input === '') {
-      app.exit();
+
+    if (key.ctrl && value === 't') {
+      toggleMode();
       return;
     }
     if (key.ctrl && value === 'b') {
-      setSidebarOpen((open) => !open);
+      if (canSplit) {
+        const next = !inspectorOpen;
+        setInspectorOpen(next);
+        if (!next && focus === 'inspector') setFocus('composer');
+        flash(next ? 'Inspector 已展开' : 'Inspector 已折叠');
+      } else {
+        const next = !narrowInspector;
+        setNarrowInspector(next);
+        if (next) setFocus('inspector');
+        else {
+          if (focus === 'inspector') setFocus('composer');
+          flash('Inspector 已关闭');
+        }
+      }
       return;
     }
+    if (key.ctrl && value === 'r') {
+      openHistory();
+      return;
+    }
+    if (key.ctrl && value === 'o') {
+      setExpandedDetails((current) => {
+        const next = !current;
+        flash(next ? '已展开执行详情' : '已折叠执行详情');
+        return next;
+      });
+      return;
+    }
+    if (key.pageUp || key.pageDown) {
+      const page = visibleTranscriptLineCount ? Math.max(4, Math.floor(visibleTranscriptLineCount / 2)) : 8;
+      scrollTranscript(key.pageDown ? page : -page);
+      return;
+    }
+    if (value === '?' && (focus !== 'composer' || input === '')) {
+      setOverlay('help');
+      return;
+    }
+    if (key.tab) {
+      if (focus === 'composer' && suggestions.length > 0) {
+        completeSuggestion(suggestions[safeSuggestionIndex]!);
+        return;
+      }
+      cycleFocus(Boolean(key.shift));
+      return;
+    }
+
+    if (focus === 'transcript') {
+      if (key.escape) {
+        setFocus('composer');
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        if (sortedFactors.length > 0) {
+          setSelectedFactor((current) => (current + (key.downArrow ? 1 : -1) + sortedFactors.length) % sortedFactors.length);
+          setExpandedFactor(null);
+        }
+        return;
+      }
+      if (value === 's') {
+        const index = FACTOR_SORTS.indexOf(sortBy);
+        const next = FACTOR_SORTS[(index + 1) % FACTOR_SORTS.length]!;
+        setSortBy(next);
+        setSelectedFactor(0);
+        setExpandedFactor(null);
+        flash(`因子排序：${FACTOR_SORT_LABELS[next]}`);
+        return;
+      }
+      if (key.return || value === ' ') {
+        const row = sortedFactors[Math.min(selectedFactor, Math.max(0, sortedFactors.length - 1))];
+        if (row) {
+          setExpandedFactor((current) => {
+            const next = current === row.id ? null : row.id;
+            flash(next ? `已展开 ${row.name}` : '已折叠因子详情');
+            return next;
+          });
+        }
+        return;
+      }
+      return;
+    }
+
+    if (focus === 'inspector') {
+      if (key.escape) {
+        setFocus('composer');
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        if (artifacts.length > 0) {
+          setSelectedArtifact((current) => (current + (key.downArrow ? 1 : -1) + artifacts.length) % artifacts.length);
+        }
+        return;
+      }
+      if (key.return) {
+        if (artifacts.length === 0) {
+          flash('尚未生成研究产物');
+          return;
+        }
+        setArtifactOverlayIndex(selectedArtifact);
+        setOverlay('artifact');
+        return;
+      }
+      return;
+    }
+
+    // Composer focus.
+    if (suggestions.length > 0) {
+      if (key.upArrow || key.downArrow) {
+        setSuggestionIndex((current) => (current + (key.downArrow ? 1 : -1) + suggestions.length) % suggestions.length);
+        return;
+      }
+      if (key.escape) {
+        setDismissedSuggestions(true);
+        return;
+      }
+      if (key.return && !key.shift) {
+        const suggestion = suggestions[safeSuggestionIndex]!;
+        if (suggestion.kind === 'command') {
+          executeCommand(suggestion.value);
+          return;
+        }
+        if (input.trim() !== suggestion.value) {
+          completeSuggestion(suggestion);
+          return;
+        }
+      }
+    }
+
+    if (key.escape) {
+      if (input !== '') {
+        updateInput('');
+        return;
+      }
+      if (runStatus === 'running') {
+        cancelRun();
+        return;
+      }
+      return;
+    }
+
+    if (value === '\n' || (key.return && key.shift) || (key.ctrl && value === 'j')) {
+      updateInput(`${input}\n`);
+      return;
+    }
+
     if (key.return) {
-      submit(input);
+      if (runStatus === 'running') {
+        flash('正在运行；按 Ctrl+C 取消当前轮次');
+        return;
+      }
+      if (input.trim() === '') {
+        if (!hasRun) startRun('normal', DEMO_PROMPT);
+        else flash('输入研究问题，或 /run 重新运行演示');
+        return;
+      }
+      if (input.startsWith('/')) {
+        executeCommand(input);
+        return;
+      }
+      startRun('normal', input);
       return;
     }
+
     if (key.backspace) {
-      setInput((current) => current.slice(0, -1));
+      updateInput(input.slice(0, -1));
       return;
     }
+
+    if (key.upArrow && (input === '' || historyCursor !== null) && history.length > 0) {
+      const next = historyCursor === null ? history.length - 1 : Math.max(0, historyCursor - 1);
+      setHistoryCursor(next);
+      setInput(history[next] ?? '');
+      setSuggestionIndex(0);
+      setDismissedSuggestions(false);
+      return;
+    }
+    if (key.downArrow && historyCursor !== null) {
+      const next = historyCursor + 1;
+      if (next >= history.length) {
+        setHistoryCursor(null);
+        setInput('');
+      } else {
+        setHistoryCursor(next);
+        setInput(history[next] ?? '');
+      }
+      return;
+    }
+
     if (!key.ctrl && !key.meta && value && value !== '\r' && value !== '\n') {
-      setInput((current) => current + value);
+      updateInput(input + value);
     }
   });
 
-  const logColor = (kind: LogEntry['kind']) => {
-    if (kind === 'error') return theme.colors.error;
-    if (kind === 'success') return theme.colors.success;
-    if (kind === 'user') return theme.colors.user;
-    if (kind === 'approval') return theme.colors.warning;
-    return theme.colors.ink;
-  };
+  if (columns < TOO_SMALL_COLUMNS) {
+    return (
+      <Box width={columns} paddingX={1} flexDirection="column">
+        <Text color={theme.colors.warning}>终端窗口过小，请放大窗口（至少 32 列）</Text>
+      </Box>
+    );
+  }
+
+  const noticeForComposer = notice;
+  const composerBaseLines = buildComposerLines({
+    width: Math.max(8, columns - 2),
+    input,
+    focus,
+    runStatus,
+    scenario,
+    suggestions,
+    suggestionIndex: safeSuggestionIndex,
+    overlayOpen,
+    notice: noticeForComposer,
+    exitArmed,
+  });
+  const bodyHeight = terminalRows !== null && terminalRows > 0
+    ? Math.max(3, terminalRows - 3 - composerBaseLines.length - 1)
+    : null;
+
+  const transcriptLines = buildTranscriptLines({
+    width: transcriptInnerWidth,
+    scenario,
+    runStatus,
+    step,
+    prompt,
+    mode,
+    expandedDetails,
+    focus,
+    selectedFactor,
+    sortBy,
+    expandedFactor,
+    selectedArtifact,
+    hasRun,
+  });
+  transcriptLineCount = transcriptLines.length;
+  visibleTranscriptLineCount = bodyHeight;
+  const maxScroll = bodyHeight !== null ? Math.max(0, transcriptLines.length - bodyHeight) : 0;
+  const effectiveScroll = bodyHeight !== null
+    ? Math.min(followTail ? maxScroll : scrollOffset, maxScroll)
+    : 0;
+  const visibleTranscriptLines = bodyHeight !== null
+    ? transcriptLines.slice(effectiveScroll, effectiveScroll + bodyHeight)
+    : transcriptLines;
+  const hiddenBelow = bodyHeight !== null
+    ? Math.max(0, transcriptLines.length - effectiveScroll - visibleTranscriptLines.length)
+    : 0;
+  const scrollNotice = !followTail && hiddenBelow > 0
+    ? `↓ 下方还有 ${hiddenBelow} 行 · PgDn 查看`
+    : null;
+  const composerNotice = notice ?? scrollNotice;
+  const composerLines = composerNotice === noticeForComposer
+    ? composerBaseLines
+    : buildComposerLines({
+      width: Math.max(8, columns - 2),
+      input,
+      focus,
+      runStatus,
+      scenario,
+      suggestions,
+      suggestionIndex: safeSuggestionIndex,
+      overlayOpen,
+      notice: composerNotice,
+      exitArmed,
+    });
+
+  const inspectorLines = inspectorVisible
+    ? padSurfacePanel(
+      buildInspectorLines({
+        width: inspectorInnerWidth,
+        height: bodyHeight ?? 40,
+        runStatus,
+        scenario,
+        step,
+        mode,
+        focus,
+        selectedArtifact,
+        standalone: narrowInspectorVisible,
+      }),
+      inspectorInnerWidth,
+      bodyHeight,
+    )
+    : [];
+
+  const headerLines = buildHeaderTextLines({
+    width: Math.max(8, columns - 2),
+    mode,
+    workspace: DEMO_WORKSPACE,
+    scope: DEMO_SCOPE,
+  });
+  const statusLines = buildStatusBarLines({
+    width: Math.max(8, columns - 2),
+    mode,
+    runStatus,
+  });
+
+  // Ink Box width includes the 1-cell border on both sides and paddingX=2.
+  const overlayBoxWidth = Math.min(Math.max(36, columns - 4), 92);
+  const overlayInnerWidth = Math.max(20, overlayBoxWidth - 6);
+  let overlayLines: StyledLine[] = [];
+  if (overlay === 'help') {
+    overlayLines = buildHelpOverlayLines(overlayInnerWidth);
+  } else if (overlay === 'history') {
+    overlayLines = buildHistoryOverlayLines({
+      width: overlayInnerWidth,
+      selectedIndex: historySelected,
+      experiments: DEMO_EXPERIMENTS,
+      current: DEMO_CURRENT_EXPERIMENT,
+      expanded: expandedDetails,
+    });
+  } else if (overlay === 'artifact') {
+    overlayLines = buildArtifactOverlayLines(DEMO_ARTIFACTS, artifactOverlayIndex, overlayInnerWidth);
+  } else if (overlay === 'permission') {
+    overlayLines = buildPermissionOverlayLines(overlayInnerWidth);
+  }
+  const visibleOverlayLines = fitOverlayLines(overlayLines, bodyHeight !== null ? bodyHeight - 2 : null);
 
   return (
-    <Box flexDirection="column" width={columns}>
-      <Box borderStyle="round" borderColor={theme.colors.accent} paddingX={1} justifyContent="space-between">
-        <Text color={theme.colors.accent} bold>α AlphaX · 执行工作区</Text>
-        <Text color={theme.colors.muted}>像素鲸研究终端</Text>
+    <Box
+      flexDirection="column"
+      width={columns}
+      height={terminalRows !== null ? terminalRows : undefined}
+      backgroundColor={theme.colors.background}
+    >
+      <Box flexDirection="column" width={columns}>
+        <Box flexDirection="column" paddingX={1} width={columns}>
+          <LinesView lines={headerLines} theme={theme} />
+        </Box>
+        <Text color={theme.colors.border}>{SYMBOLS.horizontalRule.repeat(columns)}</Text>
       </Box>
-      <Box flexDirection="row" width={columns}>
+
+      {overlay ? (
+        <Box
+          width={columns}
+          height={bodyHeight !== null ? bodyHeight : undefined}
+          justifyContent="center"
+          alignItems="center"
+        >
+          <Box
+            flexDirection="column"
+            width={overlayBoxWidth}
+            borderStyle="single"
+            borderColor={theme.colors.border}
+            backgroundColor={theme.colors.surface}
+            paddingX={2}
+          >
+            <LinesView lines={visibleOverlayLines} theme={theme} />
+          </Box>
+        </Box>
+      ) : narrowInspectorVisible ? (
         <Box
           flexDirection="column"
-          width={sidebarOpen ? Math.max(30, Math.floor(columns * 0.68)) : columns}
-          borderStyle="single"
-          borderColor={theme.colors.line}
+          width={columns}
+          height={bodyHeight !== null ? bodyHeight : undefined}
           paddingX={1}
+          backgroundColor={theme.colors.surface}
         >
-          <Text color={theme.colors.accent} bold>Execution Log · {focus === 'log' ? '焦点：执行日志' : '焦点：输入区'}</Text>
-          {logs.map((entry, index) => (
-            <Text key={index} color={logColor(entry.kind)}>
-              {entry.kind === 'user' ? '❯ ' : '  '}
-              {entry.text}
-            </Text>
-          ))}
-          <Box borderStyle="round" borderColor={theme.colors.line} paddingX={1} marginTop={1}>
-            <Text color={theme.colors.muted}>❯ {input || '输入命令（/run · /permission · /fail · F1 帮助）'}</Text>
-          </Box>
-          <Text color={theme.colors.muted}>F1 帮助 · F6 焦点 · Ctrl+B 侧栏 · Esc 退出 · 状态：{status}</Text>
+          <LinesView lines={inspectorLines} theme={theme} />
         </Box>
-        {sidebarOpen ? (
-          <Box flexDirection="column" width={Math.max(20, columns - Math.max(30, Math.floor(columns * 0.68)))} borderStyle="single" borderColor={theme.colors.line} paddingX={1}>
-            <Text color={theme.colors.accent} bold>研究任务 · 指标</Text>
-            <Text color={theme.colors.ink}>任务：因子验证演示</Text>
-            <Text color={theme.colors.muted}>状态：{status}</Text>
-            <Text color={theme.colors.muted}>焦点：{focus === 'log' ? '执行日志' : '输入区'}</Text>
-            <Text color={theme.colors.muted}>F6 切换焦点 · Ctrl+B 开关侧栏</Text>
+      ) : (
+        <Box flexDirection="row" width={columns} height={bodyHeight !== null ? bodyHeight : undefined}>
+          <Box
+            flexDirection="column"
+            width={transcriptPaneWidth}
+            height={bodyHeight !== null ? bodyHeight : undefined}
+            paddingX={1}
+          >
+            <LinesView lines={visibleTranscriptLines} theme={theme} />
           </Box>
-        ) : null}
+          {split ? (
+            <>
+              <Box width={1} flexShrink={0} />
+              <Box
+                flexDirection="column"
+                width={split.panel}
+                height={bodyHeight !== null ? bodyHeight : undefined}
+                paddingX={1}
+                backgroundColor={theme.colors.surface}
+              >
+                <LinesView lines={inspectorLines} theme={theme} />
+              </Box>
+            </>
+          ) : null}
+        </Box>
+      )}
+
+      <Box flexDirection="column" width={columns} paddingX={1}>
+        <LinesView lines={composerLines} theme={theme} />
       </Box>
-      {approvalOpen ? (
-        <Box borderStyle="round" borderColor={theme.colors.warning} paddingX={1} flexDirection="column">
-          <Text color={theme.colors.warning} bold>写入审批</Text>
-          <Text color={theme.colors.ink}>允许写入工作区？ y 允许 / n 拒绝</Text>
-        </Box>
-      ) : null}
-      {helpOpen ? (
-        <Box borderStyle="round" borderColor={theme.colors.accent} paddingX={1} flexDirection="column">
-          {HELP_LINES.map((line) => (
-            <Text key={line} color={theme.colors.ink}>{line}</Text>
-          ))}
-        </Box>
-      ) : null}
+      <Box flexDirection="column" width={columns} paddingX={1}>
+        <LinesView lines={statusLines} theme={theme} />
+      </Box>
     </Box>
   );
 }
