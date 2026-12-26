@@ -37,7 +37,11 @@ export async function request(path, options) {
     if (error.name === "AbortError") throw error;
     throw new Error("本地服务返回了无法读取的响应。");
   }
-  if (!response.ok) throw new Error(payload?.error ?? "本地服务请求失败。");
+  if (!response.ok) {
+    const error = new Error(payload?.error ?? "本地服务请求失败。");
+    error.status = response.status;
+    throw error;
+  }
   return payload;
 }
 

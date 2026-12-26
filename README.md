@@ -192,6 +192,8 @@ python quant-method/alphacrafter/verify_positive_holdout.py \
 | `DEEPSEEK_API_BASE` | `https://api.deepseek.com` | CLI Miner 内置 DeepSeek 请求的基础地址。工作台的研究 Agent 通过系统设置选择自定义地址。 |
 | `ALPHAX_LLM_API_BASE` | 无 | CLI Miner 的兼容 Chat Completions 基础地址。设置后优先走自定义端点，需同时设置对应密钥。工作台使用界面中填写的基础地址。 |
 | `ALPHAX_LLM_API_KEY` | 无 | 自定义端点的凭据。供 CLI Miner、使用 `--base-url` 的研究会话及配置了自定义端点的工作台读取。 |
+| `ALPHAX_WORKBENCH_TOKEN` | 启动时生成一次性令牌 | 本地工作台研究 Agent 的访问令牌；修改并重启后旧令牌与浏览器会话失效。也可用 `report/web/server.py --access-token` 指定。 |
+| `ALPHAX_WORKBENCH_USER` | `local` | 已授权工作台用户的显示名称。 |
 
 工作台优先使用界面输入并保存在当前进程内的密钥，再读取对应环境变量。其余设置写入 `report/web/.runs/settings.json`。为服务注入密钥时使用环境变量或主机的机密管理设施，把真实值留在 Git 和日志之外。
 
@@ -205,7 +207,7 @@ curl -fsS http://127.0.0.1:8765/api/jobs
 
 空闲且没有运行记录的新工作台会返回 `[]`。其他本机接口包括 `GET /api/dashboard`（历史研究摘要）、`GET /api/jobs/history`（任务归档）和 `GET /api/jobs/detail?id=<任务 ID>`（状态与日志）。
 
-**远程单用户访问。** 可在云主机上沿用同一启动方式，通过 SSH 本地端口转发访问。该方案本次未在远程主机验证。服务只接受本机 Host，并对写入请求校验本机 HTTP Origin。部署时保持回环监听，通过 SSH 进行身份认证。
+**远程单用户访问。** 可在云主机上沿用同一启动方式，通过 SSH 本地端口转发访问。该方案本次未在远程主机验证。服务只接受本机 Host，并对写入请求校验本机 HTTP Origin。部署时保持回环监听，通过 SSH 进行身份认证；研究 Agent 的会话接口还要求工作台访问令牌，默认令牌在启动终端输出，也可用 `ALPHAX_WORKBENCH_TOKEN` 固定并在需要时更换以撤销授权。详细流程见[工作台指南](report/web/README.md#访问授权)。
 
 ```bash
 ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@research-host

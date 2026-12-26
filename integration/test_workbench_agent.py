@@ -56,6 +56,8 @@ class WorkbenchFixture:
         with ExitStack() as stack:
             self.root = Path(stack.enter_context(TemporaryDirectory()))
             self.store = self.root / "sessions"
+            self.token = "fixture-workbench-token"
+            self.user = "fixture-user"
             self.model_release = Event()
             self.evaluation_release = Event()
             self.evaluation_release.set()
@@ -139,7 +141,8 @@ class WorkbenchFixture:
             stack.enter_context(patch.object(research, "OUTPUTS", self.root))
             self.jobs = Jobs()
             Handler.jobs, Handler.settings = self.jobs, self.settings
-            Handler.agent_sessions = AgentSessions(self.store, self.settings, self.jobs)
+            Handler.agent_sessions = AgentSessions(self.store, self.settings, self.jobs,
+                                                   token=self.token, user=self.user)
             self.handler = Handler
             self.origin = stack.enter_context(http_server(Handler))
             self.stack = stack.pop_all()
@@ -152,14 +155,15 @@ class WorkbenchFixture:
         self.jobs.shutdown()
         self.stack.close()
 
-    def req(self, path, payload=None, *, headers=None):
+    def req(self, path, payload=None, *, headers=None, auth=True):
         body = json.dumps(payload, ensure_ascii=False).encode() if payload is not None else None
-        return urlopen(Request(self.origin + path, data=body, headers={
-            "Origin": self.origin, "Content-Type": "application/json", **(headers or {}),
-        }), timeout=15)
+        request_headers = {"Origin": self.origin, "Content-Type": "application/json", **(headers or {})}
+        if auth:
+            request_headers["Authorization"] = f"Bearer {self.token}"
+        return urlopen(Request(self.origin + path, data=body, headers=request_headers), timeout=15)
 
-    def get(self, path, payload=None):
-        with self.req(path, payload) as response:
+    def get(self, path, payload=None, *, headers=None, auth=True):
+        with self.req(path, payload, headers=headers, auth=auth) as response:
             return json.load(response)
 
     def create(self):
@@ -223,7 +227,8 @@ class WorkbenchAgentTests(unittest.TestCase):
             self.assertEqual(web.get(endpoint, {})["result"], result)
             self.assertEqual(sum(entry["kind"] == "pair-evaluation" for entry in web.jobs.history()), 1)
 
-            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs)
+            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs,
+                                                       token=web.token, user=web.user)
             self.assertEqual(web.get(session)["evaluations"][0]["result"], result)
             followup = {"request_id": "follow-up", "prompt": "追问实验 " + result["evaluation_id"]}
             web.get(session + "/turns", followup)
@@ -338,11 +343,85 @@ class WorkbenchAgentTests(unittest.TestCase):
             coordinator = web.handler.agent_sessions
             with self.assertRaises(SystemExit):
                 coordinator.sessions.send(session.rsplit("/", 1)[1], "stale", "尚未完成", model=stopped)
-            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs)
+            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs,
+                                                       token=web.token, user=web.user)
             with web.req(session + "/events?request_id=stale") as stream:
                 records = list(events(stream))
             self.assertEqual(json.loads(records[-1]["data"])["status"], "interrupted")
             self.assertEqual(web.get(session)["turns"][0]["status"], "interrupted")
+
+    def test_workbench_session_operations_require_verified_user(self):
+        with WorkbenchFixture() as web:
+            for path, payload in ((PREFIX, None), (PREFIX + "/" + "0" * 32, None)):
+                with self.subTest(path=path):
+                    with self.assertRaises(HTTPError) as raised:
+                        web.get(path, payload, auth=False)
+                    self.assertEqual(raised.exception.code, 401)
+            session = web.create()
+            for path, payload in (
+                (session, None),
+                (session + "/turns", {"request_id": "unauthorized", "prompt": "不应创建"}),
+                (session + "/cancel", {"request_id": "unauthorized"}),
+                (session + "/branches", {"from_turn_id": 1, "name": "不应创建"}),
+            ):
+                with self.subTest(path=path):
+                    with self.assertRaises(HTTPError) as raised:
+                        web.get(path, payload, auth=False)
+                    self.assertEqual(raised.exception.code, 401)
+            with self.assertRaises(HTTPError) as raised:
+                web.req(session + "/events?request_id=unauthorized", auth=False)
+            self.assertEqual(raised.exception.code, 401)
+            self.assertEqual(web.get(session)["turns"], [])
+            self.assertEqual(web.handler.agent_sessions.sessions.branches(session.rsplit("/", 1)[1])[0]["id"], "main")
+            self.assertEqual(len(web.handler.agent_sessions.sessions.branches(session.rsplit("/", 1)[1])), 1)
+
+            with self.assertRaises(HTTPError) as raised:
+                web.get("/api/auth", {"token": "wrong-token"}, auth=False)
+            self.assertEqual(raised.exception.code, 401)
+            with web.req("/api/auth", {"token": web.token}, auth=False) as response:
+                self.assertEqual(response.status, 200)
+                cookie = response.headers["Set-Cookie"]
+                logged_in = json.load(response)
+            self.assertIn("HttpOnly", cookie)
+            self.assertIn("SameSite=Strict", cookie)
+            self.assertTrue(cookie.startswith("alphax_workbench_session="))
+            self.assertEqual(logged_in, {"authenticated": True, "user": web.user})
+            cookie_pair = cookie.split(";", 1)[0]
+
+            state = web.get(session, auth=False, headers={"Cookie": cookie_pair})
+            self.assertEqual(state["id"], session.rsplit("/", 1)[1])
+            created = web.get(PREFIX, web.scope, auth=False, headers={"Cookie": cookie_pair})
+            self.assertIn("session_id", created)
+            web.get(session + "/turns", {"request_id": "cookie-turn", "prompt": "比较低波窗口"},
+                    auth=False, headers={"Cookie": cookie_pair})
+            with web.req(session + "/events?request_id=cookie-turn", auth=False,
+                         headers={"Cookie": cookie_pair}) as stream:
+                records = list(events(stream))
+            self.assertEqual(json.loads(records[-1]["data"])["status"], "completed")
+            self.assertEqual(web.get(session, auth=False, headers={"Cookie": cookie_pair})["turns"][-1]["status"],
+                             "completed")
+            with web.req("/api/auth/logout", {}, auth=False, headers={"Cookie": cookie_pair}) as response:
+                self.assertIn("Max-Age=0", response.headers["Set-Cookie"])
+                self.assertEqual(json.load(response), {"authenticated": False})
+            with self.assertRaises(HTTPError) as raised:
+                web.get("/api/auth", auth=False, headers={"Cookie": cookie_pair})
+            self.assertEqual(raised.exception.code, 401)
+
+            old = web.handler.agent_sessions
+            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs,
+                                                        token="rotated-token", user=web.user)
+            try:
+                for headers in ({"Cookie": cookie_pair},
+                                {"Authorization": f"Bearer {web.token}"}):
+                    with self.subTest(headers=headers):
+                        with self.assertRaises(HTTPError) as raised:
+                            web.get(session, auth=False, headers=headers)
+                        self.assertEqual(raised.exception.code, 401)
+                self.assertEqual(web.get(session, auth=False,
+                                         headers={"Authorization": "Bearer rotated-token"})["id"],
+                                 session.rsplit("/", 1)[1])
+            finally:
+                web.handler.agent_sessions = old
 
     def test_branch_requests_restore_only_their_own_history(self):
         with WorkbenchFixture() as web:
@@ -355,7 +434,8 @@ class WorkbenchAgentTests(unittest.TestCase):
                 web.get(session + "/turns", {"request_id": request_id, "prompt": prompt, "branch_id": branch})
                 with web.req(session + f"/events?request_id={request_id}&branch={branch}") as stream:
                     self.assertEqual(json.loads(list(events(stream))[-1]["data"])["status"], "completed")
-            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs)
+            web.handler.agent_sessions = AgentSessions(web.store, web.settings, web.jobs,
+                                                       token=web.token, user=web.user)
             self.assertEqual([turn["request_id"] for turn in web.get(session + f"?branch={a}")["turns"]], ["root", "a"])
             self.assertEqual([turn["request_id"] for turn in web.get(session + f"?branch={b}")["turns"]], ["root", "b"])
             self.assertEqual(len(web.get(session + f"?branch={b}")["evaluations"]), 1)
