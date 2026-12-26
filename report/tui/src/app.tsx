@@ -7,7 +7,13 @@ import type {
   ResearchPlan,
 } from './bridge/protocol.js';
 import { Header, Overlay } from './components/Chrome.js';
-import { LinesView, clipStyledLine, line, span } from './components/quant/lines.js';
+import {
+  LinesView,
+  clipStyledLine,
+  line,
+  span,
+  type StyledLine,
+} from './components/quant/lines.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { WelcomeScreen } from './screens/WelcomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
@@ -129,6 +135,23 @@ function fitOverlayLines<T>(lines: T[], max: number | null): T[] {
   if (max === null || lines.length <= max) return lines;
   if (max <= 1) return lines.slice(0, Math.max(1, max));
   return [...lines.slice(0, max - 1), lines[lines.length - 1]!];
+}
+
+function fitPlanOverlayLines(lines: StyledLine[], max: number | null): StyledLine[] {
+  if (max === null || lines.length <= max) return lines;
+  if (max <= 1) return lines.slice(0, Math.max(1, max));
+  const isErrorLine = (item: StyledLine): boolean =>
+    item.spans.some((part) => part.color === 'error');
+  const errorLines = lines.filter(isErrorLine);
+  if (errorLines.length === 0) return fitOverlayLines(lines, max);
+  const footer = lines[lines.length - 1]!;
+  const body = lines.slice(0, -1).filter((item) => !isErrorLine(item));
+  const essentialCount = errorLines.length + 1;
+  if (max >= essentialCount) {
+    return [...body.slice(0, max - essentialCount), ...errorLines, footer];
+  }
+  if (max <= errorLines.length) return errorLines.slice(0, max);
+  return [...errorLines.slice(0, Math.max(1, max - 1)), footer].slice(0, max);
 }
 
 export function AlphaXTuiApp({
@@ -1416,7 +1439,7 @@ export function AlphaXTuiApp({
         line(span('研究计划不可用', 'error')),
         line(span('Esc 关闭', 'secondary')),
       ].map((item) => clipStyledLine(item, innerWidth));
-    const planOverlayLines = fitOverlayLines(maybeLines, contentHeight);
+    const planOverlayLines = fitPlanOverlayLines(maybeLines, contentHeight);
     return (
       <Box
         flexDirection="column"

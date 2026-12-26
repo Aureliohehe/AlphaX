@@ -509,6 +509,33 @@ test('approve error keeps overlay open and renders the bridge error; busy mutati
   app.unmount();
 });
 
+test('plan and editor backend errors stay visible on an 80x24 terminal', async () => {
+  const { bridge, controller } = setup();
+  bridge.seedAwaiting();
+  await controller.openSession(SESSION_ID);
+  const app = renderApp(controller, { columns: 80, rows: 24 });
+  await tick(60);
+  assert.match(app.lastFrame() ?? '', /Enter Approve/);
+
+  bridge.failOnce.approve_plan = 'Revision 1 is stale and cannot be approved';
+  await key(app, '\r', 60);
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /Revision 1 is stale and cannot be approved/);
+  assert.match(frame, /Research Plan/);
+  assert.match(frame, /Enter Approve/);
+
+  await key(app, 'e', 30);
+  assert.match(app.lastFrame() ?? '', /Edit Research Plan/);
+  bridge.failOnce.edit_plan = 'validation start must be an ISO date string';
+  await key(app, '\r', 60);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /validation start must be an ISO date string/);
+  assert.match(frame, /Edit Research Plan/);
+  assert.match(frame, /Tab Next · Enter Save · Esc Cancel/);
+  assert.equal(callsOf(bridge, 'send').length, 0);
+  app.unmount();
+});
+
 test('turn completion returning awaiting plan refreshes and auto-opens; approved plan does not', async () => {
   const { bridge, controller } = setup();
   await controller.openSession(SESSION_ID);
