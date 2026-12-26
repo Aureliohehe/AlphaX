@@ -2,14 +2,16 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Box, Text, useApp, useInput, useWindowSize } from 'ink';
 import type { TuiController } from './controller.js';
 import { Header } from './components/Chrome.js';
+import { LinesView, line, span } from './components/quant/lines.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
 import { NEW_SESSION_FIELDS, NewSessionScreen } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
 import { PrototypeScreen } from './prototype/PrototypeScreen.js';
-import { canSplit, layoutInfo, truncateDisplay } from './layout.js';
+import { canSplit, truncateDisplay } from './layout.js';
 import { loadPrefs, updatePref } from './prefs.js';
 import { resolveTheme, type Theme } from './theme.js';
+import { SYMBOLS } from './symbols.js';
 import {
   branchLabel,
   evaluationCards,
@@ -19,8 +21,18 @@ import {
   type EvaluationCard,
   type SessionRow,
 } from './view.js';
+import {
+  applySessionArtifactMention,
+  buildEvaluationDetailLines,
+  buildSessionHistoryLines,
+  buildSessionInspectorLines,
+  evaluationArtifacts,
+  sessionSuggestions,
+  type SessionFocus,
+  type SessionSuggestion,
+} from './session/builders.js';
 
-export type OverlayKind = null | 'help' | 'new' | 'theme' | 'branch' | 'evals' | 'eval-detail';
+export type OverlayKind = null | 'help' | 'new' | 'theme' | 'branch' | 'evals' | 'eval-detail' | 'history';
 
 export const THEME_OPTIONS = ['quiet-quant', 'ansi', 'auto'] as const;
 
@@ -31,6 +43,7 @@ export interface AlphaXTuiAppProps {
   prefsPath?: string;
   env?: NodeJS.ProcessEnv;
   columns?: number;
+  rows?: number;
   tailTurns?: number;
   initialOverlay?: OverlayKind;
   prototype?: boolean;
@@ -52,6 +65,12 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function fitOverlayLines<T>(lines: T[], max: number | null): T[] {
+  if (max === null || lines.length <= max) return lines;
+  if (max <= 1) return lines.slice(0, Math.max(1, max));
+  return [...lines.slice(0, max - 1), lines[lines.length - 1]!];
+}
+
 export function AlphaXTuiApp({
   controller,
   store,
@@ -59,6 +78,7 @@ export function AlphaXTuiApp({
   prefsPath,
   env = process.env,
   columns: columnsProp,
+  rows: rowsProp,
   tailTurns = 20,
   initialOverlay = null,
   prototype = false,
@@ -67,6 +87,7 @@ export function AlphaXTuiApp({
   const app = useApp();
   const windowSize = useWindowSize();
   const columns = columnsProp ?? windowSize.columns ?? 80;
+  const rows = rowsProp ?? (columnsProp === undefined ? windowSize.rows ?? null : null);
   const [, setVersion] = useState(0);
   const [activeTheme, setActiveTheme] = useState<Theme>(uiTheme);
   const [themeSelected, setThemeSelected] = useState(0);
@@ -81,9 +102,15 @@ export function AlphaXTuiApp({
   const [visibleTurns, setVisibleTurns] = useState(tailTurns);
   const [expandedTools, setExpandedTools] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [evalFocused, setEvalFocused] = useState(false);
   const [selectedEval, setSelectedEval] = useState(0);
-  const [evalDetailFrom, setEvalDetailFrom] = useState<'evals' | 'session'>('session');
+  const [evalDetailFrom, setEvalDetailFrom] = useState<'evals' | 'session' | 'history'>('session');
+  const [historySelected, setHistorySelected] = useState(0);
+  const [focus, setFocus] = useState<SessionFocus>('composer');
+  const [suggestionIndex, setSuggestionIndex] = useState(0);
+  const [dismissedSuggestions, setDismissedSuggestions] = useState(false);
+  const [draftHistory, setDraftHistory] = useState<string[]>([]);
+  const [historyCursor, setHistoryCursor] = useState<number | null>(null);
+  const [scrollResetKey, setScrollResetKey] = useState(0);
   const [branchSelected, setBranchSelected] = useState(0);
   const [branchCreate, setBranchCreate] = useState<BranchCreateState>({
     active: false,
@@ -108,6 +135,16 @@ export function AlphaXTuiApp({
       setVersion((value) => value + 1);
       if (update.type === 'evaluation_finished') {
         setMessage('评估完成');
+        const finished = update.event;
+        if (finished && finished.event === 'evaluation_finished') {
+          const finishedId = finished.evaluationId;
+          const cardsNow = evaluationCards(controller.show);
+          const index = cardsNow.findIndex((card) => card.evaluationId === finishedId);
+          if (index >= 0) {
+            setSelectedEval(index);
+            setHistorySelected(index);
+          }
+        }
       } else if (
         update.type === 'turn_finished'
         || update.type === 'turn_failed'
@@ -132,10 +169,10 @@ export function AlphaXTuiApp({
   }, [screen]);
 
   useEffect(() => {
-    if (!canSplit(columns)) {
-      setEvalFocused(false);
+    if (focus === 'inspector' && !(canSplit(columns) && sidebarOpen)) {
+      setFocus('composer');
     }
-  }, [columns]);
+  }, [focus, columns, sidebarOpen]);
 
   const allRows: SessionRow[] = useMemo(() => sessionRows(sessions), [sessions]);
   const filteredRows = useMemo(() => {
@@ -155,6 +192,32 @@ export function AlphaXTuiApp({
     }
   }, [filteredRows.length, selected]);
 
+  const cards = evaluationCards(controller.show);
+  useEffect(() => {
+    if (cards.length === 0) {
+      if (selectedEval !== 0) setSelectedEval(0);
+    } else if (selectedEval >= cards.length) {
+      setSelectedEval(cards.length - 1);
+    }
+  }, [cards.length, selectedEval]);
+
+  const suggestions: SessionSuggestion[] = dismissedSuggestions
+    ? []
+    : sessionSuggestions(draft, controller.show, overlay !== null);
+  const safeSuggestionIndex = suggestions.length > 0
+    ? Math.min(suggestionIndex, suggestions.length - 1)
+    : 0;
+
+  const resetScroll = () => setScrollResetKey((value) => value + 1);
+
+  const updateDraft = (next: string) => {
+    setDraft(next);
+    setSuggestionIndex(0);
+    setDismissedSuggestions(false);
+    setHistoryCursor(null);
+    setExitArmed(false);
+  };
+
   const openSelected = async () => {
     const row = filteredRows[safeSelected];
     if (!row) return;
@@ -164,8 +227,9 @@ export function AlphaXTuiApp({
       setOverlay(null);
       setMessage(null);
       setVisibleTurns(tailTurns);
-      setEvalFocused(false);
+      setFocus('composer');
       setSelectedEval(0);
+      resetScroll();
     } catch (error) {
       setMessage(errorMessage(error));
     }
@@ -191,9 +255,7 @@ export function AlphaXTuiApp({
       train_start: values.train_start,
       train_end: values.train_end,
     };
-    if (values.memory_db) {
-      config.memory_db = values.memory_db;
-    }
+    if (values.memory_db) config.memory_db = values.memory_db;
     try {
       await controller.createSession(config, process.cwd(), {
         name: values.model,
@@ -203,7 +265,9 @@ export function AlphaXTuiApp({
       setScreen('session');
       setMessage(null);
       setVisibleTurns(tailTurns);
-      setEvalFocused(false);
+      setFocus('composer');
+      setSelectedEval(0);
+      resetScroll();
     } catch (error) {
       setNewError(errorMessage(error));
     }
@@ -230,9 +294,13 @@ export function AlphaXTuiApp({
   };
 
   const openEvalOverlay = () => {
-    setSelectedEval(0);
     setOverlay('evals');
-    setEvalFocused(false);
+  };
+
+  const openHistoryOverlay = () => {
+    const count = evaluationCards(controller.show).length;
+    setHistorySelected(count === 0 ? 0 : Math.min(selectedEval, count - 1));
+    setOverlay('history');
   };
 
   const openThemeOverlay = () => {
@@ -251,7 +319,7 @@ export function AlphaXTuiApp({
         .catch((error) => setMessage(errorMessage(error)));
       return;
     }
-    setEvalDetailFrom(overlay === 'evals' ? 'evals' : 'session');
+    setEvalDetailFrom(overlay === 'evals' ? 'evals' : overlay === 'history' ? 'history' : 'session');
     setOverlay('eval-detail');
   };
 
@@ -329,6 +397,8 @@ export function AlphaXTuiApp({
             setBranchCreate((state) => ({ ...state, active: false }));
             setOverlay(null);
             setVisibleTurns(tailTurns);
+            setSelectedEval(0);
+            resetScroll();
           })
           .catch((error) => setMessage(errorMessage(error)));
         return;
@@ -367,28 +437,67 @@ export function AlphaXTuiApp({
           setMessage(null);
           setOverlay(null);
           setVisibleTurns(tailTurns);
+          setSelectedEval(0);
+          resetScroll();
         })
         .catch((error) => setMessage(errorMessage(error)));
+    }
+  };
+
+  const handleHistoryOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    const historyCards = evaluationCards(controller.show);
+    if (key.escape || (key.ctrl && input === 'r')) {
+      setOverlay(null);
+      return;
+    }
+    if (key.ctrl && input === 'o') {
+      setExpandedTools((value) => !value);
+      return;
+    }
+    if (key.upArrow || key.downArrow) {
+      if (historyCards.length > 0) {
+        setHistorySelected((index) => (
+          index + (key.downArrow ? 1 : -1) + historyCards.length
+        ) % historyCards.length);
+      }
+      return;
+    }
+    if (key.return) {
+      if (historyCards.length === 0) {
+        setOverlay(null);
+        return;
+      }
+      const index = Math.min(historySelected, historyCards.length - 1);
+      setSelectedEval(index);
+      setEvalDetailFrom('history');
+      setOverlay('eval-detail');
     }
   };
 
   const handleEvalOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
     const cards = evaluationCards(controller.show);
     if (overlay === 'eval-detail') {
+      if (key.ctrl && input === 'o') {
+        setExpandedTools((value) => !value);
+        return;
+      }
       if (key.escape || key.return || (key.ctrl && input === 'b')) {
-        if (evalDetailFrom === 'evals') {
-          setOverlay('evals');
-        } else {
+        if (evalDetailFrom === 'evals') setOverlay('evals');
+        else if (evalDetailFrom === 'history') setOverlay('history');
+        else {
           setOverlay(null);
-          if (canSplit(columns) && sidebarOpen) {
-            setEvalFocused(true);
-          }
+          if (canSplit(columns) && sidebarOpen) setFocus('inspector');
         }
       }
       return;
     }
     if (key.escape || (key.ctrl && input === 'b')) {
       setOverlay(null);
+      setFocus('composer');
+      return;
+    }
+    if (key.ctrl && input === 'o') {
+      setExpandedTools((value) => !value);
       return;
     }
     if (key.upArrow || key.downArrow) {
@@ -404,6 +513,10 @@ export function AlphaXTuiApp({
   };
 
   const handleOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if ((key.ctrl && input === 'c') || input === '\u0003') {
+      setOverlay(null);
+      return;
+    }
     if (overlay === 'help') {
       if (key.escape || key.return || input === '?') setOverlay(null);
       return;
@@ -418,6 +531,10 @@ export function AlphaXTuiApp({
     }
     if (overlay === 'branch') {
       handleBranchOverlayInput(input, key);
+      return;
+    }
+    if (overlay === 'history') {
+      handleHistoryOverlayInput(input, key);
       return;
     }
     if (overlay === 'evals' || overlay === 'eval-detail') {
@@ -465,7 +582,7 @@ export function AlphaXTuiApp({
     const command = parseSlashCommand(text);
     if (!command) return false;
     if (command === '/help') {
-      setDraft('');
+      updateDraft('');
       setOverlay('help');
       return true;
     }
@@ -474,7 +591,7 @@ export function AlphaXTuiApp({
         setMessage('正在运行；按 Esc 或 Ctrl+C 取消后再新建会话');
         return true;
       }
-      setDraft('');
+      updateDraft('');
       openNewSession();
       return true;
     }
@@ -483,31 +600,73 @@ export function AlphaXTuiApp({
         setMessage('正在运行；按 Esc 或 Ctrl+C 取消后再返回会话首页');
         return true;
       }
-      setDraft('');
+      updateDraft('');
       setScreen('home');
       setOverlay(null);
-      setEvalFocused(false);
+      setFocus('composer');
       setMessage(null);
       return true;
     }
     if (command === '/branch') {
-      setDraft('');
+      updateDraft('');
       openBranchOverlay();
       return true;
     }
     if (command === '/evals') {
-      setDraft('');
+      updateDraft('');
       if (canSplit(columns)) {
         setSidebarOpen(true);
         updatePref(prefsPath, 'sidebar_open', true, env);
-        setEvalFocused(true);
+        setFocus('inspector');
       } else {
         openEvalOverlay();
       }
       return true;
     }
+    if (command === '/history') {
+      updateDraft('');
+      openHistoryOverlay();
+      return true;
+    }
+    if (command === '/artifacts') {
+      updateDraft('');
+      if (evaluationArtifacts(controller.show).length === 0) {
+        setMessage('暂无评估产物');
+        return true;
+      }
+      if (canSplit(columns)) {
+        setSidebarOpen(true);
+        updatePref(prefsPath, 'sidebar_open', true, env);
+        setFocus('inspector');
+      } else {
+        openEvalOverlay();
+      }
+      setMessage('已聚焦评估产物');
+      return true;
+    }
+    if (command === '/refresh') {
+      updateDraft('');
+      if (controller.running) {
+        setMessage('正在运行；按 Esc 或 Ctrl+C 取消后再刷新');
+        return true;
+      }
+      void controller.refresh().then(() => {
+        setMessage(controller.lastError ?? '已刷新会话');
+      }).catch((error) => setMessage(errorMessage(error)));
+      return true;
+    }
+    if (command === '/cancel') {
+      updateDraft('');
+      if (controller.running) {
+        setMessage('正在取消…');
+        void controller.cancel();
+      } else {
+        setMessage('当前没有运行中的轮次');
+      }
+      return true;
+    }
     if (command === '/theme') {
-      setDraft('');
+      updateDraft('');
       openThemeOverlay();
       return true;
     }
@@ -522,45 +681,28 @@ export function AlphaXTuiApp({
     return false;
   };
 
+  const cycleFocus = (reverse: boolean) => {
+    const inspectable = canSplit(columns) && sidebarOpen;
+    const order: SessionFocus[] = inspectable
+      ? ['composer', 'transcript', 'inspector']
+      : ['composer', 'transcript'];
+    const current = order.includes(focus) ? focus : 'composer';
+    const index = Math.max(0, order.indexOf(current));
+    setFocus(order[(index + (reverse ? -1 + order.length : 1)) % order.length]!);
+  };
+
+  const completeSuggestion = (suggestion: SessionSuggestion) => {
+    if (suggestion.kind === 'command') {
+      updateDraft(`${suggestion.value} `);
+      return;
+    }
+    updateDraft(applySessionArtifactMention(draft, suggestion.value));
+  };
+
   const handleSessionInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
     if (overlay) {
       handleOverlayInput(input, key);
       return;
-    }
-    if (evalFocused && canSplit(columns)) {
-      const cards = evaluationCards(controller.show);
-      if (key.escape) {
-        setEvalFocused(false);
-        return;
-      }
-      if (key.ctrl && input === 'b') {
-        setSidebarOpen(false);
-        setEvalFocused(false);
-        updatePref(prefsPath, 'sidebar_open', false, env);
-        return;
-      }
-      if (key.upArrow || key.downArrow) {
-        if (cards.length > 0) {
-          setSelectedEval((index) => (index + (key.downArrow ? 1 : -1) + cards.length) % cards.length);
-        }
-        return;
-      }
-      if (key.return && cards.length > 0) {
-        activateEvaluation(cards[Math.min(selectedEval, cards.length - 1)]!);
-        return;
-      }
-      return;
-    }
-    if (controller.running) {
-      if (key.escape || (key.ctrl && input === 'c')) {
-        setMessage('正在取消…');
-        void controller.cancel();
-        return;
-      }
-      if (key.return && !key.shift) {
-        setMessage('正在运行；按 Esc 或 Ctrl+C 取消当前轮次');
-        return;
-      }
     }
     if ((key.ctrl && input === 'c') || input === '\u0003') {
       if (controller.running) {
@@ -569,8 +711,7 @@ export function AlphaXTuiApp({
         return;
       }
       if (draft.trim()) {
-        setDraft('');
-        setExitArmed(false);
+        updateDraft('');
         setMessage('已清空草稿');
         return;
       }
@@ -593,23 +734,29 @@ export function AlphaXTuiApp({
       }
       return;
     }
-    if (key.escape) {
-      return;
-    }
-    if (key.tab) {
-      openBranchOverlay();
-      return;
-    }
     if (key.ctrl && input === 'b') {
       if (canSplit(columns)) {
         const next = !sidebarOpen;
         setSidebarOpen(next);
         updatePref(prefsPath, 'sidebar_open', next, env);
-        setEvalFocused(next);
-        setMessage(next ? '评估侧栏已打开' : '评估侧栏已关闭');
+        if (next) setFocus('inspector');
+        else if (focus === 'inspector') setFocus('composer');
+        setMessage(next ? 'Inspector 已展开' : 'Inspector 已折叠');
       } else {
         openEvalOverlay();
+        setMessage('Inspector 已打开');
       }
+      return;
+    }
+    if (key.ctrl && input === 'r') {
+      openHistoryOverlay();
+      return;
+    }
+    if (key.ctrl && input === 'o') {
+      setExpandedTools((value) => {
+        setMessage(!value ? '已展开执行详情' : '已折叠执行详情');
+        return !value;
+      });
       return;
     }
     if (key.ctrl && input === 'e') {
@@ -618,53 +765,151 @@ export function AlphaXTuiApp({
         setMessage('已显示全部轮次');
       } else {
         setVisibleTurns((value) => Math.min(total, value + tailTurns));
+        resetScroll();
         setMessage(`已加载更早轮次（显示 ${Math.min(total, visibleTurns + tailTurns)}/${total}）`);
       }
       return;
     }
-    if (key.ctrl && input === 'o') {
-      setExpandedTools((value) => {
-        setMessage(!value ? '已展开工具详情' : '已折叠工具详情');
-        return !value;
-      });
-      return;
-    }
-    if (key.ctrl && input === 'r') {
-      if (controller.running) {
-        setMessage('正在运行；按 Esc 或 Ctrl+C 取消后再刷新');
-        return;
-      }
-      void controller.refresh().then(() => {
-        setMessage(controller.lastError ?? null);
-      }).catch((error) => setMessage(errorMessage(error)));
-      return;
-    }
-    if (input === '?') {
+    if (input === '?' && (draft === '' || focus !== 'composer')) {
       setOverlay('help');
       return;
     }
-    if (key.backspace) {
-      setDraft((value) => value.slice(0, -1));
+    if (focus === 'transcript') {
+      if (key.escape) {
+        setFocus('composer');
+        return;
+      }
+      if (key.tab) {
+        cycleFocus(Boolean(key.shift));
+        return;
+      }
+      if (key.pageUp || key.pageDown || key.upArrow || key.downArrow) {
+        return; // SessionScreen owns transcript scrolling.
+      }
       return;
     }
-    if (input === '\n' || (key.return && key.shift)) {
-      if (!controller.running) setDraft((value) => `${value}\n`);
+    if (focus === 'inspector') {
+      if (key.escape) {
+        setFocus('composer');
+        return;
+      }
+      if (key.tab) {
+        cycleFocus(Boolean(key.shift));
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        if (cards.length > 0) {
+          setSelectedEval((index) => (index + (key.downArrow ? 1 : -1) + cards.length) % cards.length);
+        }
+        return;
+      }
+      if (key.return) {
+        if (cards.length === 0) {
+          setMessage('暂无配对评估');
+          return;
+        }
+        activateEvaluation(cards[Math.min(selectedEval, cards.length - 1)]!);
+        return;
+      }
+      return;
+    }
+
+    // Composer focus.
+    if (suggestions.length > 0) {
+      if (key.upArrow || key.downArrow) {
+        setSuggestionIndex((current) => (
+          current + (key.downArrow ? 1 : -1) + suggestions.length
+        ) % suggestions.length);
+        return;
+      }
+      if (key.escape) {
+        setDismissedSuggestions(true);
+        return;
+      }
+      if (key.tab) {
+        completeSuggestion(suggestions[safeSuggestionIndex]!);
+        return;
+      }
+      if (key.return && !key.shift) {
+        const suggestion = suggestions[safeSuggestionIndex]!;
+        if (suggestion.kind === 'command') {
+          updateDraft('');
+          handleSlashCommand(suggestion.value);
+          return;
+        }
+        if (draft.trim() !== suggestion.value) {
+          completeSuggestion(suggestion);
+          return;
+        }
+      }
+    }
+    if (key.tab) {
+      cycleFocus(Boolean(key.shift));
+      return;
+    }
+    if (key.escape) {
+      if (controller.running) {
+        setMessage('正在取消…');
+        void controller.cancel();
+        return;
+      }
+      if (draft !== '') {
+        updateDraft('');
+        return;
+      }
+      if (focus !== 'composer') {
+        setFocus('composer');
+      }
+      return;
+    }
+    if (input === '\n' || (key.return && key.shift) || (key.ctrl && input === 'j')) {
+      updateDraft(`${draft}\n`);
       return;
     }
     if (key.return) {
-      if (controller.running) return;
+      if (controller.running) {
+        setMessage('正在运行；按 Esc 或 Ctrl+C 取消当前轮次');
+        return;
+      }
       const text = draft;
       if (!text.trim()) return;
       if (handleSlashCommand(text.trim())) return;
       setDraft('');
+      setSuggestionIndex(0);
+      setDismissedSuggestions(false);
+      setHistoryCursor(null);
       setExitArmed(false);
       setMessage(null);
+      setDraftHistory((current) => (current[current.length - 1] === text ? current : [...current, text]));
+      resetScroll();
       void controller.send(text).catch((error) => setMessage(errorMessage(error)));
       return;
     }
-    if (!key.ctrl && !key.meta && input) {
-      setDraft((value) => value + input);
-      setExitArmed(false);
+    if (key.backspace) {
+      updateDraft(draft.slice(0, -1));
+      return;
+    }
+    if (key.upArrow && (draft === '' || historyCursor !== null) && draftHistory.length > 0) {
+      const next = historyCursor === null ? draftHistory.length - 1 : Math.max(0, historyCursor - 1);
+      setHistoryCursor(next);
+      setDraft(draftHistory[next] ?? '');
+      setSuggestionIndex(0);
+      setDismissedSuggestions(false);
+      return;
+    }
+    if (key.downArrow && historyCursor !== null) {
+      const next = historyCursor + 1;
+      if (next >= draftHistory.length) {
+        setHistoryCursor(null);
+        setDraft('');
+      } else {
+        setHistoryCursor(next);
+        setDraft(draftHistory[next] ?? '');
+      }
+      return;
+    }
+    if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
+      updateDraft(draft + input);
     }
   };
 
@@ -683,10 +928,11 @@ export function AlphaXTuiApp({
   const theme = activeTheme;
 
   if (prototype) {
-    return <PrototypeScreen columns={columns} theme={theme} />;
+    return <PrototypeScreen columns={columns} rows={rows ?? undefined} theme={theme} />;
   }
 
   const width = columnsProp ?? windowSize.columns ?? 80;
+
   if (overlay === 'new') {
     return (
       <Box flexDirection="column" width={columns}>
@@ -694,14 +940,15 @@ export function AlphaXTuiApp({
           <Header
             lines={[
               truncateDisplay(
-                `α AlphaX · ${String(controller.show?.scope?.universe ?? '')} · as_of ${String(controller.show?.scope?.as_of ?? '')}`,
+                `αx AlphaX  quant research · ${String(controller.show?.scope?.universe ?? '')} · as_of ${String(controller.show?.scope?.as_of ?? '')}`,
                 Math.max(8, columns - 4),
               ),
+              `workspace ${store}`,
             ]}
             theme={theme}
           />
         ) : (
-          <Header lines={['α AlphaX 研究会话', `存储：${store}`]} theme={theme} />
+          <Header lines={['αx AlphaX  quant research', `workspace ${store}`]} theme={theme} />
         )}
         <Box justifyContent="center">
           <NewSessionScreen
@@ -726,22 +973,72 @@ export function AlphaXTuiApp({
     );
   }
 
-  if (overlay === 'branch' || overlay === 'theme' || overlay === 'evals' || overlay === 'eval-detail') {
+  if (overlay === 'branch' || overlay === 'theme' || overlay === 'evals' || overlay === 'eval-detail' || overlay === 'history') {
     const branches = (controller.show?.branches ?? []) as unknown as Array<Record<string, unknown>>;
-    const cards = evaluationCards(controller.show);
+    const overlayWidth = Math.min(Math.max(36, columns - 4), 92);
+    const innerWidth = Math.max(20, overlayWidth - 6);
+    const contentHeight = rows !== null && rows > 0 ? Math.max(6, rows - 6) : null;
     const selectedCard = cards[Math.min(selectedEval, Math.max(0, cards.length - 1))];
+    let overlayLines = null as ReturnType<typeof buildSessionHistoryLines> | null;
+    if (overlay === 'history') {
+      overlayLines = fitOverlayLines(
+        buildSessionHistoryLines({
+          width: innerWidth,
+          show: controller.show,
+          selectedIndex: historySelected,
+          expanded: expandedTools,
+        }),
+        contentHeight,
+      );
+    } else if (overlay === 'eval-detail') {
+      overlayLines = fitOverlayLines(
+        selectedCard
+          ? buildEvaluationDetailLines(selectedCard, innerWidth)
+          : [line(span('EVALUATION DETAIL', 'accent', true)), { spans: [] }, line(span('暂无配对评估', 'muted')), line(span('Esc 关闭', 'muted'))],
+        contentHeight,
+      );
+    } else if (overlay === 'evals') {
+      overlayLines = buildSessionInspectorLines({
+        width: innerWidth,
+        height: contentHeight ?? 30,
+        show: controller.show,
+        live: controller.live,
+        running: controller.running,
+        cancelling: controller.cancelling,
+        focus: 'inspector',
+        selectedEval,
+        expandedTools,
+        standalone: true,
+        store,
+        pad: contentHeight !== null,
+      });
+    }
     return (
-      <Box flexDirection="column" width={columns}>
-        <Box justifyContent="center">
+      <Box
+        flexDirection="column"
+        width={columns}
+        height={rows !== null && rows > 0 ? rows : undefined}
+        backgroundColor={theme.colors.background}
+        justifyContent="center"
+        alignItems="center"
+      >
+        <Box
+          flexDirection="column"
+          borderStyle="single"
+          borderColor={theme.colors.border}
+          backgroundColor={theme.colors.surface}
+          paddingX={2}
+          width={overlayWidth}
+        >
           {overlay === 'branch' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
+            <>
               <Text color={theme.colors.accent} bold>分支</Text>
               {branches.map((branch, index) => (
                 <Text
                   key={String(branch.id)}
                   color={index === branchSelected ? theme.colors.accent : theme.colors.foreground}
                 >
-                  {index === branchSelected ? '› ' : '  '}
+                  {index === branchSelected ? `${SYMBOLS.selected} ` : '  '}
                   {branchLabel(branch)} ({String(branch.id).slice(0, 8)}) · head {String(branch.head_turn_id ?? '')}
                   {branch.id === controller.currentBranchId ? ' · 当前' : ''}
                 </Text>
@@ -761,64 +1058,24 @@ export function AlphaXTuiApp({
                 <Text color={theme.colors.muted}>↑/↓ 选择分支 · Enter 切换 · c 创建分支 · Esc 关闭</Text>
               )}
               {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
-            </Box>
+            </>
           ) : null}
           {overlay === 'theme' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
+            <>
               <Text color={theme.colors.accent} bold>主题</Text>
               {THEME_OPTIONS.map((name, index) => (
                 <Text key={name} color={index === themeSelected ? theme.colors.accent : theme.colors.foreground}>
-                  {index === themeSelected ? '› ' : '  '}
+                  {index === themeSelected ? `${SYMBOLS.selected} ` : '  '}
                   {name}
                   {name === theme.name ? ' · 当前' : ''}
                 </Text>
               ))}
               <Text color={theme.colors.muted}>↑/↓ 选择 · Enter 应用并保存 · Esc 取消</Text>
-            </Box>
+            </>
           ) : null}
-          {overlay === 'evals' || overlay === 'eval-detail' ? (
-            <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.accent} paddingX={1} width={Math.min(columns, 78)}>
-              <Text color={theme.colors.accent} bold>{overlay === 'eval-detail' ? '配对评估详情' : '配对评估'}</Text>
-              {overlay === 'eval-detail' && selectedCard ? (
-                <>
-                  <Text color={theme.colors.foreground}>评估 ID：{selectedCard.evaluationId}</Text>
-                  <Text color={theme.colors.foreground}>状态：{selectedCard.status} · 尝试 {selectedCard.attempts}</Text>
-                  {selectedCard.unavailable ? (
-                    <Text color={theme.colors.warning}>结果不可用：{selectedCard.reason ?? '评估产物缺失'}</Text>
-                  ) : selectedCard.reason ? (
-                    <Text color={theme.colors.warning}>原因：{selectedCard.reason}</Text>
-                  ) : null}
-                  <Text color={theme.colors.muted}>对照表达式：{selectedCard.control}</Text>
-                  <Text color={theme.colors.muted}>变体表达式：{selectedCard.variant}</Text>
-                  <Text color={theme.colors.muted}>1d 配对样本：{String(selectedCard.horizons['1d'].pairedRows ?? '不可用')} 行</Text>
-                  <Text color={theme.colors.muted}>5d 配对样本：{String(selectedCard.horizons['5d'].pairedRows ?? '不可用')} 行</Text>
-                  <Text color={theme.colors.muted}>Esc / Enter 关闭</Text>
-                </>
-              ) : (
-                <>
-                  {cards.length === 0 ? <Text color={theme.colors.muted}>暂无配对评估</Text> : null}
-                  {cards.map((card, index) => (
-                    <Box key={card.evaluationId} flexDirection="column">
-                      <Text color={index === selectedEval ? theme.colors.accent : theme.colors.foreground}>
-                        {index === selectedEval ? '› ' : '  '}
-                        {card.evaluationId.slice(0, 12)} · {card.status} · 尝试 {card.attempts}
-                      </Text>
-                      {card.unavailable ? (
-                        <Text color={theme.colors.warning}>   结果不可用：{card.reason ?? '评估产物缺失'}</Text>
-                      ) : card.reason ? (
-                        <Text color={theme.colors.warning}>   原因：{card.reason}</Text>
-                      ) : null}
-                      <Text color={theme.colors.muted}>   对照：{card.control}</Text>
-                      <Text color={theme.colors.muted}>   变体：{card.variant}</Text>
-                    </Box>
-                  ))}
-                  <Text color={theme.colors.muted}>↑/↓ 选择 · Enter 启动/重试或查看详情 · Esc 关闭</Text>
-                </>
-              )}
-              {message || controller.lastError ? (
-                <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
-              ) : null}
-            </Box>
+          {overlayLines ? <LinesView lines={overlayLines} theme={theme} /> : null}
+          {overlay === 'branch' || overlay === 'theme' ? null : message || controller.lastError ? (
+            <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
           ) : null}
         </Box>
       </Box>
@@ -843,15 +1100,21 @@ export function AlphaXTuiApp({
     <SessionScreen
       controller={controller}
       theme={theme}
+      store={store}
       columns={width}
+      rows={rows}
       draft={draft}
       message={message}
       visibleTurns={visibleTurns}
       expandedTools={expandedTools}
       sidebarOpen={sidebarOpen}
       selectedEval={selectedEval}
-      evalFocused={evalFocused}
+      focus={focus}
+      suggestions={suggestions}
+      suggestionIndex={safeSuggestionIndex}
       overlayOpen={false}
+      exitArmed={exitArmed}
+      scrollResetKey={scrollResetKey}
     />
   );
 }

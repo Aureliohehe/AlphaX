@@ -267,7 +267,7 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
 | 按键 | 作用 | 说明 |
 | --- | --- | --- |
 | `Ctrl+B` | 展开/折叠 Inspector | 宽屏切换侧栏；窄屏切换独立 Inspector 视图 |
-| `Ctrl+R` | 研究实验历史 | 打开历史列表 + ExperimentDiff；Stage 3 中将刷新迁移到 `F5`/`/refresh` |
+| `Ctrl+R` | 研究实验历史 | 打开历史列表 + 真实评估差异对比；刷新使用 `/refresh` |
 | `Ctrl+O` | 展开/折叠执行详情 | 工具参数/输出、Agent 详情、diff 全量字段 |
 | `Ctrl+C` | 取消当前运行 / 清空草稿 / 连续两次退出 | 运行中取消；空闲有草稿清空；空输入双按退出 |
 | `Ctrl+D` | 空输入连续两次退出 | 保留现有行为 |
@@ -334,6 +334,32 @@ Agent 流式文本 → 多 Agent Pipeline → 工具调用摘要 → FactorTable
 - [06-narrow-transcript-80.png](docs/screenshots/06-narrow-transcript-80.png)：80 列窄屏转录与响应式回测/曲线
 - [07-narrow-inspector-80.png](docs/screenshots/07-narrow-inspector-80.png)：80 列独立 Inspector 视图
 - [08-failure-state.png](docs/screenshots/08-failure-state.png)：失败状态与原因
+- [09-real-session-wide.png](docs/screenshots/09-real-session-wide.png)：Stage 3 真实研究会话（SQLite 轮次/工具/配对评估/产物）
+- [10-real-history-diff.png](docs/screenshots/10-real-history-diff.png)：真实实验历史与评估差异对比
 
-Stage 3 将在用户确认以上视觉方案后把原型组件/布局接入现有 Python bridge 的真实
-`ShowData`、AgentEvent、工具调用、评估与产物数据（不改动业务真源）。
+Stage 3 已将上述组件/布局接入现有 Python bridge 的真实 `ShowData`、AgentEvent、
+工具调用、评估与产物数据（不改动业务真源）；真实会话截图来自通过
+`report/tui/test/fixtures/seed_session.py` 走真实 `ResearchSessions`/`evaluate_pair`
+生成的数据，可在本地复现。
+
+## 8. Stage 3 — Real Session Integration
+
+真实 `AlphaXTuiApp` 会话页现已使用同一套 Quiet Quant 行内核、Header/Inspector/
+Composer/Status 布局与语义 token：
+
+- 转录区投影真实 `ShowData.turns` 与 `controller.live`（Markdown、工具调用摘要、
+  `Ctrl+O` 展开参数/输出、上下文压缩记录、失败/取消原因）。
+- `RESEARCH RESULTS` 展示真实配对评估（`evaluations` / `result.json`）：1d/5d
+  control/variant/delta 的 Rank IC、ICIR、Turnover 与 paired rows/sessions；
+  缺失样本显示原因，不可用评估不会生成推测数值。
+- Inspector 展示真实 Agent 状态、scope（窗口/特征/数据版本）、评估列表、来自
+  `model_finished.usage` 的 token 统计、已完成评估产物列表与运行信息；窄屏仍为
+  独立视图（`Ctrl+B`）。
+- `Ctrl+R` 打开真实实验历史，对比两个已完成评估的真实诊断指标（无虚构年化/
+  Sharpe/回撤/净值）；产物详情与 `@result-*.json` 引用均来自真实评估产物。
+- 当前研究会话后端仅提供训练期配对诊断，不提供样本外回测或净值曲线；界面明确
+  显示“非样本外回测 / 无年化收益 / 最大回撤 / 净值曲线数据”，不伪造曲线或指标。
+- 交互：`Tab` 切换 Composer → Transcript → Inspector；Transcript 聚焦时
+  `↑/↓/PgUp/PgDn` 滚动且流式输出不会强制拉回底部（有 `↓ 下方还有 N 行` 提示）；
+  `/` 命令面板、`@` 产物补全、输入历史、`/refresh`、`/history`、`/artifacts`、
+  `/cancel` 等可用；真实终端 PTY 测试覆盖后端桥接、运行、历史浮层与退出清理。

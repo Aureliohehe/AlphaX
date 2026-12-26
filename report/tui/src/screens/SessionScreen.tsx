@@ -1,225 +1,238 @@
-import React from 'react';
-import { Box, Text } from 'ink';
-import { Header, StatusBar } from '../components/Chrome.js';
-import { displayWidth, layoutInfo, truncateDisplay } from '../layout.js';
-import type { Theme } from '../theme.js';
-import { evaluationCards, liveText, projectTurns, statusLine } from '../view.js';
+import React, { useEffect, useState } from 'react';
+import { Box, Text, useInput } from 'ink';
 import type { TuiController } from '../controller.js';
+import {
+  DEFAULT_RATIO,
+  TOO_SMALL_COLUMNS,
+  canSplit as canSplitColumns,
+  resolveInspectorSplit,
+} from '../layout.js';
+import type { Theme } from '../theme.js';
+import { SYMBOLS } from '../symbols.js';
+import { LinesView } from '../components/quant/lines.js';
+import { evaluationCards, type EvaluationCard } from '../view.js';
+import {
+  buildSessionComposerLines,
+  buildSessionHeaderLines,
+  buildSessionInspectorLines,
+  buildSessionStatusLines,
+  buildSessionTranscriptLines,
+  type SessionFocus,
+  type SessionSuggestion,
+} from '../session/builders.js';
 
-function detailText(value: string, limit = 1200): string {
-  const clipped = value.length <= limit ? value : `${value.slice(0, limit)}…（已折叠）`;
-  return clipped.replaceAll('\n', '\n      ');
-}
-
-export function SessionScreen({
-  controller,
-  theme,
-  columns,
-  draft,
-  message,
-  visibleTurns,
-  expandedTools,
-  sidebarOpen,
-  selectedEval,
-  evalFocused = false,
-  overlayOpen,
-}: {
+export interface SessionScreenProps {
   controller: TuiController;
   theme: Theme;
+  store: string;
   columns: number;
+  rows?: number | null;
   draft: string;
   message: string | null;
   visibleTurns: number;
   expandedTools: boolean;
   sidebarOpen: boolean;
   selectedEval: number;
-  evalFocused?: boolean;
+  focus: SessionFocus;
+  suggestions: SessionSuggestion[];
+  suggestionIndex: number;
   overlayOpen: boolean;
-}) {
-  const info = layoutInfo(columns, { panelOpen: sidebarOpen });
-  if (info.tooSmall) {
+  exitArmed: boolean;
+  scrollResetKey: number;
+}
+
+export function SessionScreen({
+  controller,
+  theme,
+  store,
+  columns,
+  rows = null,
+  draft,
+  message,
+  visibleTurns,
+  expandedTools,
+  sidebarOpen,
+  selectedEval,
+  focus,
+  suggestions,
+  suggestionIndex,
+  overlayOpen,
+  exitArmed,
+  scrollResetKey,
+}: SessionScreenProps) {
+  const [scrollTop, setScrollTop] = useState(0);
+  const [followTail, setFollowTail] = useState(true);
+
+  useEffect(() => {
+    setFollowTail(true);
+    setScrollTop(0);
+  }, [scrollResetKey, controller.currentSessionId]);
+
+  const show = controller.show;
+  const live = controller.live;
+  const canSplit = canSplitColumns(columns);
+  const split = canSplit && sidebarOpen ? resolveInspectorSplit(columns, DEFAULT_RATIO) : null;
+  const transcriptPaneWidth = split ? split.chat : columns;
+  const transcriptInnerWidth = Math.max(8, transcriptPaneWidth - 2);
+  const inspectorInnerWidth = split ? Math.max(8, split.panel - 2) : Math.max(8, columns - 2);
+
+  const headerLines = buildSessionHeaderLines({
+    width: Math.max(8, columns - 2),
+    show,
+    store,
+  });
+  const statusLines = buildSessionStatusLines({
+    width: Math.max(8, columns - 2),
+    show,
+    running: controller.running,
+    cancelling: controller.cancelling,
+    live,
+  });
+  const transcriptLines = buildSessionTranscriptLines({
+    width: transcriptInnerWidth,
+    show,
+    live,
+    running: controller.running,
+    cancelling: controller.cancelling,
+    visibleTurns,
+    selectedEval,
+    expandedTools,
+  });
+
+  const baseComposer = buildSessionComposerLines({
+    width: Math.max(8, columns - 2),
+    draft,
+    focus,
+    running: controller.running,
+    cancelling: controller.cancelling,
+    suggestions,
+    suggestionIndex,
+    overlayOpen,
+    message,
+    lastError: controller.lastError,
+    scrollNotice: null,
+    exitArmed,
+  });
+  const bodyHeight = rows !== null && rows > 0
+    ? Math.max(3, rows - 3 - baseComposer.length - 1)
+    : null;
+  const maxScroll = bodyHeight !== null ? Math.max(0, transcriptLines.length - bodyHeight) : 0;
+  const effectiveScroll = bodyHeight !== null
+    ? Math.min(followTail ? maxScroll : scrollTop, maxScroll)
+    : 0;
+  const visibleTranscriptLines = bodyHeight !== null
+    ? transcriptLines.slice(effectiveScroll, effectiveScroll + bodyHeight)
+    : transcriptLines;
+  const hiddenBelow = bodyHeight !== null
+    ? Math.max(0, transcriptLines.length - effectiveScroll - visibleTranscriptLines.length)
+    : 0;
+  const scrollNotice = !followTail && hiddenBelow > 0
+    ? `↓ 下方还有 ${hiddenBelow} 行 · PgDn 查看`
+    : null;
+  const composerLines = scrollNotice === null
+    ? baseComposer
+    : buildSessionComposerLines({
+      width: Math.max(8, columns - 2),
+      draft,
+      focus,
+      running: controller.running,
+      cancelling: controller.cancelling,
+      suggestions,
+      suggestionIndex,
+      overlayOpen,
+      message,
+      lastError: controller.lastError,
+      scrollNotice,
+      exitArmed,
+    });
+
+  const cards: EvaluationCard[] = evaluationCards(show);
+  const inspectorLines = split
+    ? buildSessionInspectorLines({
+      width: inspectorInnerWidth,
+      height: bodyHeight ?? 30,
+      show,
+      live,
+      running: controller.running,
+      cancelling: controller.cancelling,
+      focus,
+      selectedEval,
+      expandedTools,
+      store,
+      pad: bodyHeight !== null,
+    })
+    : [];
+
+  useInput((_value, key) => {
+    if (bodyHeight === null) return;
+    let delta = 0;
+    const page = Math.max(4, Math.floor(bodyHeight / 2));
+    if (key.upArrow) delta = -1;
+    else if (key.downArrow) delta = 1;
+    else if (key.pageUp) delta = -page;
+    else if (key.pageDown) delta = page;
+    if (delta === 0) return;
+    const current = followTail ? maxScroll : Math.min(scrollTop, maxScroll);
+    const next = Math.max(0, Math.min(maxScroll, current + delta));
+    setScrollTop(next);
+    setFollowTail(next >= maxScroll);
+  }, { isActive: focus === 'transcript' && !overlayOpen && columns >= TOO_SMALL_COLUMNS });
+
+  if (columns < TOO_SMALL_COLUMNS) {
     return (
       <Box width={columns} padding={1}>
         <Text color={theme.colors.warning}>终端窗口过小，请放大窗口（至少 32 列）</Text>
       </Box>
     );
   }
-  const show = controller.show;
-  const scope = show?.scope ?? {};
-  const model = show?.model ?? {};
-  const branch = show?.branch?.name ?? 'main';
-  const contentWidth = Math.max(8, columns - 4);
-  const headerLines = info.showSecondary
-    ? [
-        `α AlphaX · ${scope.universe ?? ''} · as_of ${scope.as_of ?? ''}`,
-        `分支 ${branch} · 模型 ${model.name ?? ''} · 会话 ${String(show?.id ?? '').slice(0, 12)}`,
-      ]
-    : [`${scope.universe ?? ''} · ${scope.as_of ?? ''}`, `分支 ${branch}`];
-  const truncatedHeader = headerLines.map((line) => truncateDisplay(line, contentWidth));
-
-  const turns = projectTurns(show);
-  const hidden = Math.max(0, turns.length - visibleTurns);
-  const visible = turns.slice(hidden);
-  const live = controller.live;
-  const liveStatus = live && controller.cancelling ? '正在取消…' : live?.status;
-  const evaluations = evaluationCards(show);
-  const evalWidth = info.split?.panel ?? 0;
-  const chatWidth = info.split?.chat ?? Math.max(8, columns - 2);
 
   return (
-    <Box flexDirection="column" width={columns}>
-      <Header lines={truncatedHeader} theme={theme} />
-      <Box flexDirection="row" width={columns}>
-        <Box flexDirection="column" width={chatWidth}>
-          <Box
-            flexDirection="column"
-            borderStyle="single"
-            borderColor={theme.colors.border}
-            paddingX={1}
-            width={chatWidth}
-          >
-            {turns.length === 0 && !live ? (
-              <Text color={theme.colors.muted}>还没有研究轮次。输入问题后按 Enter 发送。</Text>
-            ) : null}
-            {hidden > 0 ? (
-              <Text color={theme.colors.warning}>… 已折叠 {hidden} 个更早轮次，按 Ctrl+E 加载更早轮次 …</Text>
-            ) : null}
-            {visible.map((turn) => (
-              <Box key={String(turn.turnId)} flexDirection="column">
-                <Text color={theme.colors.accent} bold>
-                  # 轮次 {turn.turnId} · {turn.status}
-                </Text>
-                {turn.reason ? <Text color={theme.colors.warning}>  原因：{turn.reason}</Text> : null}
-                <Text color={theme.colors.user}>用户：{turn.prompt}</Text>
-                {turn.answer !== null ? (
-                  <Text color={theme.colors.foreground}>助手：{turn.answer}</Text>
-                ) : turn.status !== 'completed' ? (
-                  <Text color={theme.colors.muted}>助手：（无完整回复）</Text>
-                ) : null}
-                {turn.tools.map((tool) => (
-                  <Box key={tool.id} flexDirection="column">
-                    <Text color={theme.colors.muted}>  [工具] {tool.name} · {tool.status}</Text>
-                    {expandedTools && tool.arguments ? (
-                      <Text color={theme.colors.muted}>    参数：{detailText(tool.arguments)}</Text>
-                    ) : null}
-                    {expandedTools && tool.output ? (
-                      <Text color={theme.colors.muted}>    输出：{detailText(tool.output)}</Text>
-                    ) : null}
-                  </Box>
-                ))}
-                {turn.compactions.map((compaction, index) => (
-                  <Text key={index} color={theme.colors.muted}>
-                    {'  [上下文压缩] 覆盖 '}{String(compaction.covered_turns)}{' 轮 · '}{String(compaction.mode)}
-                  </Text>
-                ))}
-              </Box>
-            ))}
-            {live ? (
-              <Box flexDirection="column">
-                <Text color={theme.colors.accent} bold>
-                  # 当前轮次 · {liveStatus}
-                </Text>
-                {live.reason ? <Text color={theme.colors.warning}>原因：{live.reason}</Text> : null}
-                <Text color={theme.colors.user}>用户：{live.prompt}</Text>
-                {liveText(live) ? <Text color={theme.colors.foreground}>助手：{liveText(live)}</Text> : null}
-                {live.tools.map((tool) => (
-                  <Box key={tool.id} flexDirection="column">
-                    <Text color={theme.colors.muted}>  [工具] {tool.name} · {tool.status}</Text>
-                    {expandedTools && tool.arguments ? (
-                      <Text color={theme.colors.muted}>    参数：{detailText(tool.arguments)}</Text>
-                    ) : null}
-                    {expandedTools && tool.output ? (
-                      <Text color={theme.colors.muted}>    输出：{detailText(tool.output)}</Text>
-                    ) : null}
-                  </Box>
-                ))}
-                {live.compactions.map((compaction, index) => (
-                  <Text key={index} color={theme.colors.muted}>
-                    {'  [上下文压缩] 覆盖 '}{String(compaction.covered_turns)}{' 轮 · '}{String(compaction.mode)}
-                  </Text>
-                ))}
-              </Box>
-            ) : null}
-          </Box>
-          {message || controller.lastError ? (
-            <Text color={theme.colors.warning}>{message || controller.lastError}</Text>
-          ) : null}
-          <Box borderStyle="round" borderColor={theme.colors.border} paddingX={1} width={chatWidth}>
-            {draft.length > 0 ? (
-              <Text color={theme.colors.foreground}>❯ {draft}</Text>
-            ) : (
-              <Text color={theme.colors.muted}>❯ 输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行</Text>
-            )}
-          </Box>
-          <Text color={theme.colors.muted}>
-            ? 帮助 · Enter 发送 · Tab 分支 · Ctrl+B 评估 · Ctrl+C 取消/清空
-          </Text>
+    <Box
+      flexDirection="column"
+      width={columns}
+      height={rows !== null && rows > 0 ? rows : undefined}
+      backgroundColor={theme.colors.background}
+    >
+      <Box flexDirection="column" width={columns}>
+        <Box flexDirection="column" paddingX={1} width={columns}>
+          <LinesView lines={headerLines} theme={theme} />
         </Box>
-        {info.split ? (
-          <Box flexDirection="row">
-            <Box width={1} />
+        <Text color={theme.colors.border}>{SYMBOLS.horizontalRule.repeat(columns)}</Text>
+      </Box>
+      <Box flexDirection="row" width={columns} height={bodyHeight !== null ? bodyHeight : undefined}>
+        <Box
+          flexDirection="column"
+          width={transcriptPaneWidth}
+          height={bodyHeight !== null ? bodyHeight : undefined}
+          paddingX={1}
+        >
+          <LinesView lines={visibleTranscriptLines} theme={theme} />
+        </Box>
+        {split ? (
+          <>
+            <Box width={1} flexShrink={0} />
             <Box
               flexDirection="column"
-              width={evalWidth}
-              borderStyle="single"
-              borderColor={theme.colors.border}
+              width={split.panel}
+              height={bodyHeight !== null ? bodyHeight : undefined}
               paddingX={1}
+              backgroundColor={theme.colors.surface}
             >
-              <Text color={theme.colors.accent} bold>{evalFocused ? '› ' : ''}配对评估 ({evaluations.length}){evalFocused ? ' · 焦点' : ''}</Text>
-              {evaluations.length === 0 ? (
-                <Text color={theme.colors.muted}>暂无配对评估</Text>
-              ) : (
-                evaluations.map((card, index) => (
-                  <Box key={card.evaluationId} flexDirection="column">
-                    <Text color={index === selectedEval ? theme.colors.accent : theme.colors.foreground}>
-                      {index === selectedEval ? '› ' : '  '}
-                      {card.evaluationId.slice(0, 12)} · {card.status} · 尝试 {card.attempts}
-                    </Text>
-                    {card.unavailable ? (
-                      <Text color={theme.colors.warning}>   结果不可用：{card.reason ?? '评估产物缺失'}</Text>
-                    ) : card.reason ? (
-                      <Text color={theme.colors.warning}>   原因：{card.reason}</Text>
-                    ) : null}
-                    <Text color={theme.colors.muted}>   对照：{card.control}</Text>
-                    <Text color={theme.colors.muted}>   变体：{card.variant}</Text>
-                    {(['1d', '5d'] as const).map((horizon) => {
-                      const item = card.horizons[horizon];
-                      if (item.pairedRows === null) {
-                        return (
-                          <Text key={horizon} color={theme.colors.muted}>
-                            {'   '}{horizon}：无结果{item.reason ? `（${item.reason}）` : ''}
-                          </Text>
-                        );
-                      }
-                      const control = Number(item.control?.rank_ic ?? NaN);
-                      const variant = Number(item.variant?.rank_ic ?? NaN);
-                      const delta = Number(item.delta?.rank_ic ?? NaN);
-                      const format = (value: number) => (Number.isFinite(value) ? value.toFixed(4) : '不可用');
-                      return (
-                        <Text key={horizon} color={theme.colors.muted}>
-                          {'   '}{horizon}：对照 IC {format(control)} · 变体 IC {format(variant)} · 差 {format(delta)} · 配对 {item.pairedRows}
-                          {item.reason ? ` · ${item.reason}` : ''}
-                        </Text>
-                      );
-                    })}
-                  </Box>
-                ))
-              )}
+              <LinesView lines={inspectorLines} theme={theme} />
             </Box>
-          </Box>
+          </>
         ) : null}
       </Box>
-      <StatusBar
-        left={statusLine(show, {
-          running: controller.running,
-          cancelling: controller.cancelling,
-          live,
-          sidebarOpen: info.split !== null,
-          columns,
-        })}
-        right={overlayOpen ? 'Overlay' : 'Session'}
-        theme={theme}
-      />
+      <Box flexDirection="column" width={columns} paddingX={1}>
+        <LinesView lines={composerLines} theme={theme} />
+      </Box>
+      <Box flexDirection="column" width={columns} paddingX={1}>
+        <LinesView lines={statusLines} theme={theme} />
+      </Box>
     </Box>
   );
+}
+
+export function sessionEvaluationCount(controller: TuiController): number {
+  return evaluationCards(controller.show).length;
 }

@@ -162,7 +162,8 @@ test('branch selector creates isolated branch and switches back to main', async 
   const { instance: app } = renderApp(controller, prefs, { columns: 100 });
   await tick();
   assert.match(app.lastFrame() ?? '', /answer two/);
-  await key(app, '\t');
+  await type(app, '/branch');
+  await key(app, '\r', 30);
   assert.match(app.lastFrame() ?? '', /head 2/);
   await type(app, 'c');
   // Default turn id is latest completed (2); replace with 1.
@@ -177,7 +178,8 @@ test('branch selector creates isolated branch and switches back to main', async 
   assert.match(frame, /answer one/);
   assert.doesNotMatch(frame, /answer two/);
 
-  await key(app, '\t');
+  await type(app, '/branch');
+  await key(app, '\r', 30);
   await key(app, '\u001b[A');
   await key(app, '\u001b[A');
   await key(app, '\r', 40);
@@ -186,7 +188,8 @@ test('branch selector creates isolated branch and switches back to main', async 
   assert.match(mainFrame, /answer one/);
   assert.match(mainFrame, /answer two/);
 
-  await key(app, '\t');
+  await type(app, '/branch');
+  await key(app, '\r', 30);
   await type(app, 'c');
   bridge.failFork = true;
   await key(app, '\r', 40);
@@ -196,7 +199,7 @@ test('branch selector creates isolated branch and switches back to main', async 
   assert.match(app.lastFrame() ?? '', /answer two/);
 });
 
-test('evaluation sidebar shows unavailable, retries failed evaluation and opens detail', async () => {
+test('evaluation inspector shows unavailable, retries failed evaluation and opens detail', async () => {
   const { bridge, controller } = setup();
   const evaluations = [
     {
@@ -226,22 +229,25 @@ test('evaluation sidebar shows unavailable, retries failed evaluation and opens 
   await tick();
   let frame = app.lastFrame() ?? '';
   let flat = plain(frame);
-  assert.match(flat, /配对评估 \(3\)/);
-  assert.match(flat, /结果不可用/);
-  assert.match(flat, /artifact is/);
-  assert.match(flat, /missing/);
-  assert.match(flat, /Simulated evaluation failure/);
-  assert.match(flat, /对照 IC 0\.0100/);
-  assert.match(flat, /对照：/);
-  assert.match(flat, /变体：/);
+  assert.match(flat, /EXPERIMENTS · 3/);
+  assert.match(flat, /EVALUATION e1/);
+  assert.match(flat, /结果不可用：Published evaluation artifact is missing/);
+  assert.match(flat, /对照/);
+  assert.match(flat, /变体/);
 
-  // Ctrl+B toggles wide sidebar closed and open again (with focus).
+  // Ctrl+B toggles wide Inspector closed and open again (with focus).
   await key(app, '\u0002');
-  assert.doesNotMatch(app.lastFrame() ?? '', /配对评估 \(3\)/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS · 3/);
   await key(app, '\u0002');
-  assert.match(app.lastFrame() ?? '', /配对评估 \(3\)/);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /EXPERIMENTS · 3/);
+  assert.match(frame, /↑↓ 选择 · Enter 启动\/重试或查看详情/);
+
   // Move to failed e2 and retry.
   await key(app, '\u001b[B');
+  await tick(20);
+  frame = app.lastFrame() ?? '';
+  assert.match(plain(frame), /Simulated evaluation failure/);
   await key(app, '\r', 20);
   assert.equal(bridge.calls.at(-1)?.method, 'retry_evaluation');
   assert.equal(bridge.calls.at(-1)?.params.evaluationId, 'e2');
@@ -253,27 +259,33 @@ test('evaluation sidebar shows unavailable, retries failed evaluation and opens 
   };
   bridge.emit({ event: 'evaluation_finished', evaluationId: 'e2', result: { evaluation_id: 'e2' } as never });
   await tick(30);
+  await tick(30);
   frame = app.lastFrame() ?? '';
   flat = plain(frame);
   assert.match(flat, /completed/);
-  assert.match(flat, /结果不可用/);
-  // Move to completed e3, open detail and close back to sidebar focus.
+  assert.match(flat, /e1 unavailable/);
+  assert.match(flat, /paired_rows 12/);
+  assert.match(flat, /No common session/);
+
+  // Move to completed e3, open detail and close back to Inspector focus.
   await key(app, '\u001b[B');
-  await key(app, '\r', 20);
+  await key(app, '\r', 30);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /配对评估详情/);
-  assert.match(frame, /配对样本/);
+  assert.match(frame, /EVALUATION DETAIL/);
+  assert.match(frame, /paired_rows 12/);
+  assert.match(frame, /No common session/);
+  assert.match(frame, /evaluations\/e3\/result\.json/);
   await key(app, '\u001b', 80);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /配对评估 \(3\)/);
-  assert.match(frame, /焦点/);
+  assert.match(frame, /EXPERIMENTS · 3/);
+  assert.match(frame, /INSPECTOR · 焦点/);
 
-  // Narrow columns 80 opens full evaluation overlay; Esc closes.
+  // Narrow columns 80 opens full Inspector overlay; Esc closes.
   app.rerender(
     <AlphaXTuiApp
       controller={controller}
       store="/tmp/research-local"
-      uiTheme={getTheme('alpha-night')}
+      uiTheme={getTheme('quiet-quant')}
       prefsPath={prefs}
       env={{ TERM: 'xterm-256color', XDG_CONFIG_HOME: join(prefs, '..') }}
       columns={80}
@@ -281,9 +293,11 @@ test('evaluation sidebar shows unavailable, retries failed evaluation and opens 
   );
   await tick();
   await key(app, '\u0002');
-  assert.match(app.lastFrame() ?? '', /配对评估/);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /INSPECTOR · 独立视图/);
+  assert.match(frame, /EXPERIMENTS · 3/);
   await key(app, '\u001b', 80);
-  assert.doesNotMatch(app.lastFrame() ?? '', /配对评估 \(3\)/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /INSPECTOR · 独立视图/);
 });
 
 test('responsive resize preserves draft, handles CJK and too-small placeholder', async () => {
@@ -306,7 +320,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
     />,
   );
   await tick();
-  assert.match(app.lastFrame() ?? '', /配对评估 \(0\)/);
+  assert.match(app.lastFrame() ?? '', /EXPERIMENTS · 0/);
   await type(app, '保留草稿');
   const rerender = (columns: number) => app.rerender(
     <AlphaXTuiApp
@@ -320,7 +334,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
   );
   rerender(80);
   await tick();
-  assert.doesNotMatch(app.lastFrame() ?? '', /配对评估 \(0\)/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS · 0/);
   assert.match(app.lastFrame() ?? '', /保留草稿/);
   rerender(40);
   await tick();
@@ -348,17 +362,15 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
     onThemeChange: (theme: { name: string }) => selectedThemes.push(theme.name),
   });
   await tick();
-  await type(app, 'draft');
   await key(app, '?');
-  assert.match(app.lastFrame() ?? '', /AlphaX 研究会话 TUI 帮助/);
+  assert.match(app.lastFrame() ?? '', /AlphaX 研究终端帮助/);
   assert.match(app.lastFrame() ?? '', /\/sessions/);
   assert.match(app.lastFrame() ?? '', /Ctrl\+B/);
-  await type(app, 'x');
   await key(app, '\u001b', 80);
-  assert.match(app.lastFrame() ?? '', /draft/);
-  assert.doesNotMatch(app.lastFrame() ?? '', /AlphaX 研究会话 TUI 帮助/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /AlphaX 研究终端帮助/);
 
-  // Replace draft with slash command.
+  await type(app, 'draft');
+  assert.match(app.lastFrame() ?? '', /draft/);
   for (let i = 0; i < 5; i += 1) await key(app, '\u007f', 1);
   await type(app, '/theme');
   await key(app, '\r');
@@ -372,8 +384,8 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
   for (const [command, openPattern, closePattern] of [
     ['/branch', /↑\/↓ 选择分支/ , /↑\/↓ 选择分支/],
     ['/new', /新建研究会话/, /新建研究会话/],
-    ['/evals', /↑\/↓ 选择 · Enter 启动\/重试/ , /↑\/↓ 选择 · Enter 启动\/重试/],
-    ['/help', /AlphaX 研究会话 TUI 帮助/, /AlphaX 研究会话 TUI 帮助/],
+    ['/evals', /INSPECTOR · 独立视图/, /INSPECTOR · 独立视图/],
+    ['/help', /AlphaX 研究终端帮助/, /AlphaX 研究终端帮助/],
   ] as const) {
     await type(app, command);
     await key(app, '\r', 30);
@@ -391,7 +403,8 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
 
   await type(app, '/sessions');
   await key(app, '\r');
-  assert.match(app.lastFrame() ?? '', /AlphaX 研究会话/);
+  await tick(30);
+  assert.match(app.lastFrame() ?? '', /AlphaX/);
   assert.match(app.lastFrame() ?? '', /暂无研究会话/);
 });
 
@@ -417,22 +430,23 @@ test('long session tail window, tool details, recovery and ctrl+r refresh', asyn
   assert.match(frame, /answer-9/);
   assert.match(frame, /answer-7/);
   assert.doesNotMatch(frame, /answer-6/);
-  assert.match(frame, /\[工具\] list_features · completed/);
-  assert.doesNotMatch(frame, /"ok": true/);
+  assert.match(frame, /✓ list_features/);
+  assert.doesNotMatch(frame, /args\s+\{\}/);
   await key(app, '\u0005');
   frame = app.lastFrame() ?? '';
   assert.match(frame, /已折叠 4 个更早轮次/);
   assert.match(frame, /answer-4/);
   await key(app, '\u000f');
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /参数：\{\}/);
-  assert.match(frame, /"ok": true/);
+  assert.match(frame, /args\s+\{\}/);
+  assert.match(frame, /out\s+\{"x":1\}/);
   await key(app, '\u000f');
-  assert.doesNotMatch(app.lastFrame() ?? '', /"ok": true/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /args\s+\{\}/);
 
   bridge.lastError = '会话被其他进程占用，无法恢复或写入：Another process is already writing';
   const refreshCallsBefore = bridge.calls.filter((call) => call.method === 'refresh').length;
-  await key(app, '\u0012', 40);
+  await type(app, '/refresh');
+  await key(app, '\r', 40);
   assert.equal(bridge.calls.filter((call) => call.method === 'refresh').length, refreshCallsBefore + 1);
   assert.match(app.lastFrame() ?? '', /会话被其他进程占用/);
   bridge.show = {
@@ -443,8 +457,11 @@ test('long session tail window, tool details, recovery and ctrl+r refresh', asyn
     ],
   };
   bridge.lastError = null;
-  await key(app, '\u0012', 40);
+  await type(app, '/refresh');
+  await key(app, '\r', 40);
+  await tick(30);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /interrupted/);
+  assert.match(frame, /Interrupted/);
   assert.match(frame, /Previous process ended before committing a reply/);
+  assert.match(frame, /Ctrl\+R/);
 });

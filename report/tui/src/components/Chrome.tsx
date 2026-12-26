@@ -4,10 +4,23 @@ import type { Theme } from '../theme.js';
 
 export function Header({ lines, theme }: { lines: string[]; theme: Theme }) {
   return (
-    <Box flexDirection="column" borderStyle="round" borderColor={theme.colors.border} paddingX={1}>
-      {lines.map((line, index) => (
-        <Text key={index} color={index === 0 ? theme.colors.accent : theme.colors.muted} bold={index === 0}>
-          {line}
+    <Box
+      flexDirection="column"
+      borderStyle="single"
+      borderTop={false}
+      borderLeft={false}
+      borderRight={false}
+      borderColor={theme.colors.border}
+      paddingX={1}
+      width="100%"
+    >
+      {lines.map((text, index) => (
+        <Text
+          key={index}
+          color={index === 0 ? theme.colors.accent : theme.colors.muted}
+          bold={index === 0}
+        >
+          {text}
         </Text>
       ))}
     </Box>
@@ -24,7 +37,7 @@ export function StatusBar({
   theme: Theme;
 }) {
   return (
-    <Box justifyContent="space-between" paddingX={1}>
+    <Box justifyContent="space-between" paddingX={1} width="100%">
       <Text color={theme.colors.muted}>{left}</Text>
       <Text color={theme.colors.muted}>{right}</Text>
     </Box>
@@ -47,10 +60,11 @@ export function Overlay({
   return (
     <Box
       flexDirection="column"
-      borderStyle="round"
-      borderColor={theme.colors.accent}
-      paddingX={1}
-      width={Math.min(width, 78)}
+      borderStyle="single"
+      borderColor={theme.colors.border}
+      backgroundColor={theme.colors.surface}
+      paddingX={2}
+      width={Math.min(Math.max(36, width - 4), 86)}
     >
       <Text color={theme.colors.accent} bold>
         {title}

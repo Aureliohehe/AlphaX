@@ -104,7 +104,8 @@ test('empty home shows header, store and new-session guidance', async () => {
   const app = renderApp(controller);
   await tick();
   const frame = app.lastFrame() ?? '';
-  assert.match(frame, /AlphaX 研究会话/);
+  assert.match(frame, /AlphaX/);
+  assert.match(frame, /quant research/);
   assert.match(frame, /\/tmp\/research-local/);
   assert.match(frame, /暂无研究会话/);
   assert.match(frame, /n 新建/);
@@ -309,7 +310,7 @@ test('widths 40, 80 and 120 show core session content without crashing', async (
     assert.match(frame, /synthetic/);
     assert.match(frame, /saved answer/);
     assert.match(frame, /输入研究问题/);
-    assert.match(frame, /空闲/);
+    assert.match(frame, /Idle/);
     app.unmount();
     await tick();
   }
@@ -332,10 +333,11 @@ test('ctrl+c clears draft, then double empty ctrl+c sends an interrupt/exit inte
   await type(app, 'draft');
   app.stdin.write('\u0003');
   await tick();
-  assert.match(app.lastFrame() ?? '', /Ctrl\+C/);
+  assert.match(app.lastFrame() ?? '', /已清空草稿/);
   await tick();
   app.stdin.write('\u0003');
   await tick();
+  assert.match(app.lastFrame() ?? '', /再按一次 Ctrl\+C 退出/);
   await tick();
   app.stdin.write('\u0003');
   await tick();

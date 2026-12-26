@@ -19,11 +19,16 @@ import {
 import {
   clipStyledLine,
   line,
+  padSurfacePanel,
   span,
+  spansWidth,
+  twoSided,
   type ColorRole,
   type StyledLine,
   type StyledSpan,
 } from '../components/quant/lines.js';
+import { buildHeaderTextLines, type HeaderOptions } from '../components/header-lines.js';
+import { renderMarkdownLines, wrapStyledRuns } from '../markdown.js';
 import type {
   BacktestSummaryData,
   ExperimentRecord,
@@ -70,171 +75,8 @@ export interface Suggestion {
   description: string;
 }
 
-export function spansWidth(spans: StyledSpan[]): number {
-  return spans.reduce((total, item) => total + displayWidth(item.text), 0);
-}
-
-export function twoSided(left: StyledSpan[], right: StyledSpan[], width: number): StyledLine {
-  if (width <= 0) return { spans: [] };
-  const leftWidth = spansWidth(left);
-  const rightWidth = spansWidth(right);
-  if (leftWidth + rightWidth + 1 <= width) {
-    const gap = width - leftWidth - rightWidth;
-    return line(...left, span(' '.repeat(gap), 'muted'), ...right);
-  }
-  if (width - rightWidth - 1 >= 6) {
-    const clipped = clipStyledLine(line(...left), width - rightWidth - 1);
-    const used = spansWidth(clipped.spans);
-    const gap = Math.max(1, width - used - rightWidth);
-    return clipStyledLine(line(...clipped.spans, span(' '.repeat(gap), 'muted'), ...right), width);
-  }
-  return clipStyledLine(line(...left, ...right), width);
-}
-
-/** Wrap styled runs to a fixed width, preserving styles per run. */
-export function wrapStyledRuns(runs: StyledSpan[], width: number): StyledLine[] {
-  if (width <= 0) return [{ spans: [] }];
-  const lines: StyledLine[] = [];
-  let current: StyledSpan[] = [];
-  let used = 0;
-  const pushCurrent = () => {
-    lines.push({ spans: current });
-    current = [];
-    used = 0;
-  };
-  for (const run of runs) {
-    let buffer = '';
-    const flush = () => {
-      if (buffer) {
-        current.push({ ...run, text: buffer });
-        buffer = '';
-      }
-    };
-    for (const char of run.text) {
-      if (char === '\n') {
-        flush();
-        pushCurrent();
-        continue;
-      }
-      const charWidth = displayWidth(char);
-      if (used + charWidth > width && (current.length > 0 || buffer)) {
-        flush();
-        pushCurrent();
-      }
-      buffer += char;
-      used += charWidth;
-    }
-    flush();
-  }
-  if (current.length > 0 || lines.length === 0) {
-    lines.push({ spans: current });
-  }
-  return lines;
-}
-
-function parseInlineMarkdown(text: string): StyledSpan[] {
-  const result: StyledSpan[] = [];
-  const pattern = /\*\*(.+?)\*\*|`(.+?)`/g;
-  let last = 0;
-  let match: RegExpExecArray | null;
-  while ((match = pattern.exec(text)) !== null) {
-    if (match.index > last) {
-      result.push(span(text.slice(last, match.index), 'foreground'));
-    }
-    if (match[1] !== undefined) {
-      result.push(span(match[1], 'foreground', true));
-    } else if (match[2] !== undefined) {
-      result.push(span(match[2], 'accent'));
-    }
-    last = match.index + match[0].length;
-  }
-  if (last < text.length) {
-    result.push(span(text.slice(last), 'foreground'));
-  }
-  return result.length > 0 ? result : [span(text, 'foreground')];
-}
-
-export function renderMarkdownLines(text: string, width: number): StyledLine[] {
-  const lines: StyledLine[] = [];
-  for (const rawLine of text.split('\n')) {
-    if (rawLine.trim() === '') {
-      lines.push({ spans: [] });
-      continue;
-    }
-    const heading = /^(#{1,3})\s+(.*)$/.exec(rawLine);
-    if (heading) {
-      const headingText = heading[2]!;
-      const headingRuns = parseInlineMarkdown(headingText).map((item) => ({ ...item, bold: true }));
-      lines.push(...wrapStyledRuns(headingRuns, width));
-      continue;
-    }
-    if (rawLine.startsWith('- ')) {
-      const body = rawLine.slice(2);
-      const wrapped = wrapStyledRuns(parseInlineMarkdown(body), Math.max(4, width - 2));
-      wrapped.forEach((item, index) => {
-        lines.push({
-          spans: [span(index === 0 ? `${SYMBOLS.bullet} ` : '  ', 'muted'), ...item.spans],
-        });
-      });
-      continue;
-    }
-    lines.push(...wrapStyledRuns(parseInlineMarkdown(rawLine), width));
-  }
-  return lines;
-}
-
-
-/** Fill an inspector/panel column with surface background and fixed height. */
-export function padSurfacePanel(
-  lines: StyledLine[],
-  width: number,
-  height: number | null,
-): StyledLine[] {
-  const safeWidth = Math.max(1, width);
-  const target = height !== null ? Math.max(1, height) : lines.length;
-  const result: StyledLine[] = [];
-  for (let index = 0; index < Math.min(lines.length, target); index += 1) {
-    const value = lines[index]!;
-    const used = spansWidth(value.spans);
-    if (used >= safeWidth) {
-      result.push(clipStyledLine(value, safeWidth));
-      continue;
-    }
-    const padding = span(' '.repeat(safeWidth - used), undefined, false, 'surface');
-    result.push({ spans: [...value.spans, padding] });
-  }
-  while (result.length < target) {
-    result.push(line(span(' '.repeat(safeWidth), undefined, false, 'surface')));
-  }
-  return result;
-}
-
-export interface HeaderOptions {
-  width: number;
-  mode: ModeName;
-  workspace: string;
-  scope: string;
-}
-
-export function buildHeaderTextLines(options: HeaderOptions): StyledLine[] {
-  const { width, mode, workspace, scope } = options;
-  const compact = width < 62;
-  const left1: StyledSpan[] = [
-    span(SYMBOLS.brand, 'accent', true),
-    span(' AlphaX', 'foreground', true),
-  ];
-  if (!compact) {
-    left1.push(span('  quant research', 'muted'));
-  }
-  const right1 = [span(`${SYMBOLS.dot} `, 'accent'), span(mode, 'accent')];
-  const line1 = twoSided(left1, right1, width);
-  const scopeText = width < 52 ? 'CSI 300' : scope;
-  const right2 = [span(scopeText, 'muted')];
-  const maxLeft = Math.max(8, width - displayWidth(scopeText) - 1);
-  const workspaceText = truncateMiddle(workspace, maxLeft);
-  const line2 = twoSided([span(workspaceText, 'muted')], right2, width);
-  return [line1, line2];
-}
+export { buildHeaderTextLines, type HeaderOptions };
+export { padSurfacePanel };
 
 export interface TranscriptState {
   width: number;

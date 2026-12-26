@@ -1,6 +1,7 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { Header, StatusBar } from '../components/Chrome.js';
+import { SYMBOLS } from '../symbols.js';
 import type { Theme } from '../theme.js';
 import type { SessionRow } from '../view.js';
 
@@ -21,26 +22,43 @@ export function HomeScreen({
   columns: number;
   theme: Theme;
 }) {
+  const safeSelected = rows.length === 0 ? 0 : Math.min(selected, rows.length - 1);
   return (
-    <Box flexDirection="column" width={columns}>
-      <Header lines={['α AlphaX 研究会话', `存储：${store}`]} theme={theme} />
-      <Box borderStyle="single" borderColor={theme.colors.border} paddingX={1} flexDirection="column">
-        <Text color={theme.colors.muted}>筛选：{query || '（输入即筛选）'}</Text>
+    <Box
+      flexDirection="column"
+      width={columns}
+      backgroundColor={theme.colors.background}
+    >
+      <Header
+        lines={[
+          `${SYMBOLS.brand} AlphaX  quant research`,
+          `workspace ${store}`,
+        ]}
+        theme={theme}
+      />
+      <Box flexDirection="column" paddingX={1}>
+        <Text color={theme.colors.muted}>
+          筛选：{query || '（输入即筛选）'}
+        </Text>
+        <Text color={theme.colors.muted}> </Text>
+        <Text color={theme.colors.muted} bold>
+          SESSIONS {SYMBOLS.separator} {rows.length}
+        </Text>
         {rows.length === 0 ? (
           <Text color={theme.colors.foreground}>暂无研究会话</Text>
         ) : (
           rows.map((row, index) => (
             <Box key={row.sessionId} flexDirection="column">
-              <Text color={index === selected ? theme.colors.accent : theme.colors.foreground}>
-                {index === selected ? '› ' : '  '}
+              <Text color={index === safeSelected ? theme.colors.accent : theme.colors.foreground} bold={index === safeSelected}>
+                {index === safeSelected ? `${SYMBOLS.selected} ` : '  '}
                 {row.label}
               </Text>
               <Text color={theme.colors.muted}>    {row.detail}</Text>
             </Box>
           ))
         )}
+        {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
       </Box>
-      {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
       <StatusBar
         left={`${rows.length} 个会话 · Enter 打开 · n 新建 · 输入筛选 · ? 帮助 · q 退出`}
         right="Home"

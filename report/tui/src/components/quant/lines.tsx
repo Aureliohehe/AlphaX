@@ -119,6 +119,54 @@ export function wrapStyledText(
   return wrapDisplay(text, width).map((item) => line(span(item, color, bold)));
 }
 
+
+export function spansWidth(spans: StyledSpan[]): number {
+  return spans.reduce((total, item) => total + displayWidth(item.text), 0);
+}
+
+/** Join left/right styled spans to an exact terminal-cell width. */
+export function twoSided(left: StyledSpan[], right: StyledSpan[], width: number): StyledLine {
+  if (width <= 0) return { spans: [] };
+  const leftWidth = spansWidth(left);
+  const rightWidth = spansWidth(right);
+  if (leftWidth + rightWidth + 1 <= width) {
+    const gap = width - leftWidth - rightWidth;
+    return line(...left, span(' '.repeat(gap), 'muted'), ...right);
+  }
+  if (width - rightWidth - 1 >= 6) {
+    const clipped = clipStyledLine(line(...left), width - rightWidth - 1);
+    const used = spansWidth(clipped.spans);
+    const gap = Math.max(1, width - used - rightWidth);
+    return clipStyledLine(line(...clipped.spans, span(' '.repeat(gap), 'muted'), ...right), width);
+  }
+  return clipStyledLine(line(...left, ...right), width);
+}
+
+/** Fill a panel column with surface background and fixed height. */
+export function padSurfacePanel(
+  lines: StyledLine[],
+  width: number,
+  height: number | null,
+): StyledLine[] {
+  const safeWidth = Math.max(1, width);
+  const target = height !== null ? Math.max(1, height) : lines.length;
+  const result: StyledLine[] = [];
+  for (let index = 0; index < Math.min(lines.length, target); index += 1) {
+    const value = lines[index]!;
+    const used = spansWidth(value.spans);
+    if (used >= safeWidth) {
+      result.push(clipStyledLine(value, safeWidth));
+      continue;
+    }
+    const padding = span(' '.repeat(safeWidth - used), undefined, false, 'surface');
+    result.push({ spans: [...value.spans, padding] });
+  }
+  while (result.length < target) {
+    result.push(line(span(' '.repeat(safeWidth), undefined, false, 'surface')));
+  }
+  return result;
+}
+
 export function indentLine(value: StyledLine, columns: number): StyledLine {
   return { spans: [span(' '.repeat(Math.max(0, columns))), ...value.spans] };
 }

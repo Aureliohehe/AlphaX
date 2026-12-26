@@ -26,12 +26,22 @@ export interface ToolCard {
   status: string;
 }
 
+export interface TokenTotals {
+  prompt: number;
+  completion: number;
+  total: number;
+}
+
 export interface TurnView {
   turnId: number | null;
   prompt: string;
   answer: string | null;
   status: string;
   reason: string | null;
+  startedAt: string | null;
+  modelCalls: number | null;
+  toolCalls: number | null;
+  tokens: TokenTotals | null;
   tools: ToolCard[];
   compactions: Array<Record<string, unknown>>;
 }
@@ -107,16 +117,57 @@ function compactionEvents(events: Array<{ kind?: string; data?: Record<string, u
     });
 }
 
+function finiteCount(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+}
+
+function usageFromEvent(data: Record<string, unknown> | undefined): TokenTotals | null {
+  if (!data || typeof data !== 'object') return null;
+  const usage = data.usage;
+  if (!usage || typeof usage !== 'object') return null;
+  const record = usage as Record<string, unknown>;
+  const prompt = finiteCount(record.prompt_tokens) ?? 0;
+  const completion = finiteCount(record.completion_tokens) ?? 0;
+  const total = finiteCount(record.total_tokens);
+  if (total === null && prompt === 0 && completion === 0) return null;
+  return { prompt, completion, total: total ?? prompt + completion };
+}
+
+function addTokens(current: TokenTotals | null, add: TokenTotals | null): TokenTotals | null {
+  if (!add) return current;
+  if (!current) return add;
+  return {
+    prompt: current.prompt + add.prompt,
+    completion: current.completion + add.completion,
+    total: current.total + add.total,
+  };
+}
+
+function turnTokens(events: Array<{ kind?: string; data?: Record<string, unknown> }>): TokenTotals | null {
+  let total: TokenTotals | null = null;
+  for (const event of events) {
+    if (event.kind === 'model_finished') {
+      total = addTokens(total, usageFromEvent(event.data));
+    }
+  }
+  return total;
+}
+
 export function projectTurns(show: ShowData | null | undefined): TurnView[] {
   const turns = show?.turns ?? [];
   return turns.map((turn: TurnRecord) => {
     const events = turn.events ?? [];
+    const runFinished = [...events].reverse().find((event) => event.kind === 'run_finished')?.data;
     return {
       turnId: turn.id ?? null,
       prompt: sanitizeTerminalText(turn.prompt ?? ''),
       answer: turn.answer !== null && turn.answer !== undefined ? sanitizeTerminalText(turn.answer) : null,
       status: String(turn.status ?? ''),
       reason: turn.reason ? sanitizeTerminalText(turn.reason) : null,
+      startedAt: typeof turn.started_at === 'string' ? turn.started_at : null,
+      modelCalls: finiteCount(runFinished?.model_calls),
+      toolCalls: finiteCount(runFinished?.tool_calls),
+      tokens: turnTokens(events),
       tools: toolCards(events, turn.status),
       compactions: compactionEvents(events),
     };
@@ -132,6 +183,7 @@ export class LiveTurn {
   compactions: Array<Record<string, unknown>>;
   modelCalls: number;
   toolCalls: number;
+  tokens: TokenTotals | null;
 
   constructor(
     prompt: string,
@@ -143,6 +195,7 @@ export class LiveTurn {
       compactions?: Array<Record<string, unknown>>;
       modelCalls?: number;
       toolCalls?: number;
+      tokens?: TokenTotals | null;
     } = {},
   ) {
     this.prompt = prompt;
@@ -153,6 +206,7 @@ export class LiveTurn {
     this.compactions = options.compactions ?? [];
     this.modelCalls = options.modelCalls ?? 0;
     this.toolCalls = options.toolCalls ?? 0;
+    this.tokens = options.tokens ?? null;
   }
 }
 
@@ -174,6 +228,7 @@ export function applyLiveEvent(
     compactions: [...live.compactions],
     modelCalls: live.modelCalls,
     toolCalls: live.toolCalls,
+    tokens: live.tokens,
     ...patch,
   });
   if (kind === 'run_started') {
@@ -182,6 +237,9 @@ export function applyLiveEvent(
   if (kind === 'model_started') {
     const number = data.number;
     return copy({ modelCalls: typeof number === 'number' ? Math.max(live.modelCalls, number) : live.modelCalls });
+  }
+  if (kind === 'model_finished') {
+    return copy({ tokens: addTokens(live.tokens, usageFromEvent(data)) });
   }
   if (kind === 'text_delta') {
     return copy({ sourceText: live.sourceText + String(data.text ?? '') });
@@ -369,7 +427,10 @@ export function branchLabel(branch: Record<string, unknown>): string {
   return identifier === '' || identifier === 'main' || name === identifier ? name : name;
 }
 
-export const SLASH_COMMANDS = ['/sessions', '/new', '/branch', '/evals', '/theme', '/help', '/quit'] as const;
+export const SLASH_COMMANDS = [
+  '/sessions', '/new', '/branch', '/evals', '/history', '/artifacts',
+  '/refresh', '/cancel', '/theme', '/help', '/quit',
+] as const;
 
 export function parseSlashCommand(text: string): string | null {
   const stripped = text.trim();
