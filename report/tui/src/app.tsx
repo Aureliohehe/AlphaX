@@ -142,7 +142,7 @@ export function AlphaXTuiApp({
     const unsubscribe = controller.subscribe((update) => {
       setVersion((value) => value + 1);
       if (update.type === 'evaluation_finished') {
-        setMessage('评估完成');
+        setMessage('评估完成 · 查看 RESEARCH RESULT');
         const finished = update.event;
         if (finished && finished.event === 'evaluation_finished') {
           const finishedId = finished.evaluationId;

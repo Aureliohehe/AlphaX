@@ -1,7 +1,7 @@
 import React from 'react';
 import { Box } from 'ink';
 import { buildBrailleChart, type ChartCell } from '../../charts.js';
-import { alignCell, displayWidth, truncateDisplay } from '../../layout.js';
+import { alignCell, displayWidth, truncateDisplay, wrapDisplay } from '../../layout.js';
 import { SYMBOLS } from '../../symbols.js';
 import type { Theme } from '../../theme.js';
 import {
@@ -10,7 +10,9 @@ import {
   line,
   span,
   spansWidth,
+  type ColorRole,
   type StyledLine,
+  type StyledSpan,
 } from './lines.js';
 
 export interface EquityCurveData {
@@ -19,11 +21,20 @@ export interface EquityCurveData {
   simulated?: boolean;
 }
 
+export interface EquityCurveSplit {
+  /** Fraction of the plotted time window covered by the in-sample segment. */
+  ratio: number;
+  /** Human-readable segment captions, e.g. In-sample 2019-01 – 2022-12. */
+  inSample: string;
+  outOfSample: string;
+}
+
 export interface EquityCurveOptions {
   width: number;
   height?: number;
   simulated?: boolean;
   xLabels?: [string, string];
+  split?: EquityCurveSplit;
 }
 
 function returnSeries(values: number[]): number[] | null {
@@ -43,9 +54,10 @@ function formatRangeReturn(value: number): string {
   return `${sign}${value.toFixed(1)}%`;
 }
 
-function endReturn(values: number[]): number | null {
-  const normalized = returnSeries(values);
-  return normalized ? normalized[normalized.length - 1]! : null;
+function chartColor(role: ChartCell['role']): ColorRole | undefined {
+  if (role === 'primary') return 'accent';
+  if (role === 'secondary') return 'secondary';
+  return undefined;
 }
 
 export function buildEquityCurveLines(
@@ -55,6 +67,7 @@ export function buildEquityCurveLines(
   const width = Math.max(16, options.width);
   const height = Math.max(3, options.height ?? 6);
   const simulated = options.simulated ?? data.simulated ?? false;
+  const split = options.split;
   const lines: StyledLine[] = [];
   const title = line(
     span(SYMBOLS.result, 'accent', true),
@@ -65,6 +78,20 @@ export function buildEquityCurveLines(
   }
   lines.push(clipStyledLine(title, width));
 
+  if (split) {
+    const segmentText = `${split.inSample} ${SYMBOLS.verticalRule} ${split.outOfSample}`;
+    if (displayWidth(segmentText) <= width) {
+      lines.push(line(span(segmentText, 'secondary')));
+    } else {
+      for (const text of wrapDisplay(split.inSample, width)) {
+        lines.push(line(span(text, 'secondary')));
+      }
+      for (const text of wrapDisplay(split.outOfSample, width)) {
+        lines.push(line(span(text, 'secondary')));
+      }
+    }
+  }
+
   const strategyReturns = returnSeries(data.strategy);
   if (!strategyReturns) {
     lines.push(line(span(`样本不足（${data.strategy.length} 点），暂不绘制收益曲线`, 'secondary')));
@@ -74,8 +101,10 @@ export function buildEquityCurveLines(
   const allReturns = [...strategyReturns, ...(benchmarkReturns ?? [])];
   const minReturn = Math.min(...allReturns);
   const maxReturn = Math.max(...allReturns);
-  const gutterWidth = Math.min(8, Math.max(6, Math.max(
+  const midReturn = (maxReturn + minReturn) / 2;
+  const gutterWidth = Math.min(9, Math.max(6, Math.max(
     displayWidth(formatAxisReturn(maxReturn)),
+    displayWidth(formatAxisReturn(midReturn)),
     displayWidth(formatAxisReturn(minReturn)),
   ) + 1));
   const chartWidth = Math.max(8, width - gutterWidth - 1);
@@ -96,23 +125,28 @@ export function buildEquityCurveLines(
   const benchmarkEnd = benchmarkReturns ? benchmarkReturns[benchmarkReturns.length - 1]! : null;
   const legendLeft = line(
     span('⣿ ', 'accent'),
-    span('策略 ', 'accent', true),
+    span('Strategy ', 'accent', true),
     span(formatAxisReturn(strategyEnd), 'strong', true),
   );
   if (benchmarkEnd !== null) {
     legendLeft.spans.push(
-      span('   ⣿ ', 'muted'),
-      span('基准 ', 'secondary'),
+      span('   ⠶ ', 'secondary'),
+      span('Benchmark ', 'secondary'),
       span(formatAxisReturn(benchmarkEnd), 'foreground'),
     );
   }
   lines.push(clipStyledLine(legendLeft, width));
 
-  const cellColor = (role: ChartCell['role']) => (
-    role === 'primary' ? 'accent' : role === 'secondary' ? 'muted' : undefined
-  );
+  const splitColumn = split
+    ? Math.min(
+      Math.max(1, chartWidth - 2),
+      Math.max(0, Math.round(Math.min(1, Math.max(0, split.ratio)) * (chartWidth - 1))),
+    )
+    : null;
+  const midRow = Math.floor((chart.rows.length - 1) / 2);
+
   chart.rows.forEach((row, rowIndex) => {
-    const rowLine: StyledLine = { spans: [] };
+    const rowSpans: StyledSpan[] = [];
     let label = '';
     let axis = '│';
     if (rowIndex === 0) {
@@ -121,28 +155,42 @@ export function buildEquityCurveLines(
     } else if (rowIndex === chart.rows.length - 1) {
       label = formatAxisReturn(minReturn);
       axis = '└';
+    } else if (rowIndex === midRow) {
+      label = formatAxisReturn(midReturn);
+      axis = '┤';
     }
-    rowLine.spans.push(
+    rowSpans.push(
       span(alignCell(label, gutterWidth - 1, 'right'), 'secondary'),
       span(axis, 'border'),
     );
-    let currentRole: ChartCell['role'] = row[0]?.role ?? 'blank';
-    let buffer = '';
+
+    let runRole: ChartCell['role'] | null = null;
+    let runText = '';
     const flush = () => {
-      if (!buffer) return;
-      const color = cellColor(currentRole);
-      rowLine.spans.push(color ? span(buffer, color) : span(buffer, 'foreground'));
-      buffer = '';
+      if (!runText) return;
+      const color = chartColor(runRole ?? 'blank');
+      rowSpans.push(color ? span(runText, color) : span(runText, 'foreground'));
+      runText = '';
+      runRole = null;
     };
-    for (const cell of row) {
-      if (cell.role !== currentRole) {
+    row.forEach((cell, columnIndex) => {
+      if (columnIndex === splitColumn) {
         flush();
-        currentRole = cell.role;
+        rowSpans.push(span('┊', 'warning', true));
       }
-      buffer += cell.char;
-    }
+      if (runRole === null) {
+        runRole = cell.role;
+        runText = cell.char;
+      } else if (cell.role === runRole) {
+        runText += cell.char;
+      } else {
+        flush();
+        runRole = cell.role;
+        runText = cell.char;
+      }
+    });
     flush();
-    lines.push(clipStyledLine(rowLine, width));
+    lines.push(clipStyledLine({ spans: rowSpans }, width));
   });
 
   if (options.xLabels) {
@@ -159,6 +207,9 @@ export function buildEquityCurveLines(
   const rangeLine = line(
     span(`区间 ${formatRangeReturn(minReturn)} – ${formatRangeReturn(maxReturn)}`, 'secondary'),
   );
+  if (split) {
+    rangeLine.spans.push(span('  ', 'muted'), span('┊ split', 'warning'));
+  }
   if (simulated) {
     rangeLine.spans.push(span('  ·  ', 'muted'), span('演示数据，非真实回测', 'warning'));
   }
@@ -173,6 +224,7 @@ export function EquityCurve({
   height,
   simulated,
   xLabels,
+  split,
 }: {
   data: EquityCurveData;
   theme: Theme;
@@ -180,12 +232,14 @@ export function EquityCurve({
   height?: number;
   simulated?: boolean;
   xLabels?: [string, string];
+  split?: EquityCurveSplit;
 }) {
   const lines = buildEquityCurveLines(data, {
     width,
     height,
     simulated,
     xLabels,
+    split,
   });
   return (
     <Box flexDirection="column" width={width}>

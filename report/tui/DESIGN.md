@@ -10,14 +10,20 @@ AlphaX 是面向量化研究者的 **Agent 研究工作台**：围绕因子挖�
 回测、多 Agent 协作、量化实验管理和研究结果审查。它不是行情终端，也不是通用
 Agent CLI 换一套金融配色。
 
-**品牌标识（原创，v2 视觉升级）**
+**品牌标识（原创，v3 视觉精修）**
 
-- 品牌标记：`◈ AlphaX`（几何菱形标记 + 字标），`◈` 使用 `accent`，`AlphaX` 使用
-  `strong`/bold；品类说明 `quantitative research` 使用 `secondary`，窄屏时省略。
-- Agent 标识：`α Agent`（连接 AlphaX 的希腊字母 alpha），状态仍使用统一语义符号。
+- 品牌徽记：5 行字符构成的原创造型（用 `▄▀█◈` 组成几何探索孔径，
+  `accent` 描边、内部 `◈` 使用 `strong`/bold），位于 Welcome 视觉中心；
+  窄屏/矮终端自动切换为 3 行紧凑版本。
+- 字标：`AlphaX` 使用 `strong`/bold；定位语为
+  `A workspace for quantitative discovery.`，使用 `secondary`。
+- 顶栏与组件内联紧凑标识：`◈ AlphaX`；品类说明 `quantitative research` 使用
+  `secondary`，窄屏时省略。
+- Agent 标识：`α AlphaX Agent`（连接 AlphaX 的希腊字母 alpha），状态仍使用统一
+  语义符号；运行中状态在 `◉ / ◎ / ●` 宽度 1 帧之间低干扰脉冲。
 - 结果标识：`◇ RESEARCH RESULT` / `◇ EQUITY CURVE`，`◇` 使用 `accent`。
-- 欢迎页视觉中心：居中的 `◈ / AlphaX / Your quantitative research partner.`、
-  `START RESEARCH` 与三项可交互研究任务建议。
+- 欢迎页视觉中心：居中的原创徽记 / `AlphaX` / 定位语、`START RESEARCH` 与三项
+  可交互研究任务建议。
 - 顶栏不再使用旧版 `像素鲸`、`aster`、`αx` 或其他外部产品标识。
 
 **设计原则**
@@ -107,16 +113,15 @@ ANSI 16 中 `strong/heading=whiteBright`、`secondary=white`。Muted (`#84958B`)
 
 ```text
 ┌ Header (2 行 + 1 行细分隔线) ────────────────────────────────────┐
-│ αx AlphaX  quant research                    ● Research        │
-│ ~/research/alphax                     CSI 300 · 2019–2025      │
+│ ◈ AlphaX  quantitative research                 ● Research        │
+│ ~/research/alphax                     CSI 300 · 2019–2025          │
 ├────────────────────────────────────────┬───────────────────────┤
-│ Transcript（视觉中心，开放，无边框）    │ Inspector（可折叠）    │
-│  USER 消息 / Agent 回复 / 流式文本      │ AGENTS                 │
-│  AgentPipeline / FactorTable           │ PLAN                   │
-│  BacktestSummary / EquityCurve         │ EXPERIMENT             │
-│  ResearchArtifact / 工具调用 / 错误     │ CONTEXT                │
-│                                        │ ARTIFACTS              │
-│                                        │ RUN                    │
+│ Transcript（执行历史、完整结果与详情） │ Inspector（当前状态、  │
+│  You / AlphaX Agent / 工具调用          │ 实验切换、上下文、     │
+│  FactorTable / BacktestSummary         │ 文件导航）             │
+│  EquityCurve / 错误与取消               │ AGENT STATUS / PROGRESS│
+│                                        │ SCOPE / EXPERIMENTS    │
+│                                        │ CONTEXT / ARTIFACTS    │
 ├────────────────────────────────────────┴───────────────────────┤
 │ Composer（多行输入、slash 补全、@ 产物引用、历史）              │
 │ Status Bar（模型 · 模式 · 必要快捷键）                          │
@@ -186,8 +191,10 @@ ANSI 16 中 `strong/heading=whiteBright`、`secondary=white`。Muted (`#84958B`)
 | `→` | 因果/范围指向 | 少量使用 |
 | `│` `─` | 极细分隔线 | 仅用于区域分隔，不构成方框 |
 | `█` `▒` `░` | 进度/占比条 | 长度固定，避免随文本跳动 |
-| `⣿` (Braille) | EquityCurve 曲线 | 2×4 点阵，按行绘制 |
-| `▁▂▃▄▅▆▇█` | Sparkline | 仅在空间受限时使用 |
+| `⣿` (Braille) | EquityCurve 盈利/策略曲线 | 2×4 点阵，按行绘制；策略 `accent` |
+| `⠶` | EquityCurve 基准图例 | 与策略 `⣿` 组成形状+颜色双重区分 |
+| `┊` | EquityCurve 样本分界标记 | 垂直穿过图表，warning 色 |
+| `◉ ◎ ●` | 运行中脉冲帧 | 宽度 1，低干扰；默认静态 `◉` |
 
 禁止：Emoji（含状态图标）、ASCII Art 大字、装饰性 `★ ✨ 🚀`、多层 `╭─╮` 方框、
 与文本无关的波浪线。所有符号在等宽终端中宽度为 1。
@@ -201,8 +208,8 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
 
 - 数据：`{ id, name, role?, status: 'pending'|'running'|'completed'|'failed'|'cancelled', elapsedMs?, candidates?, summary?, detail? }`。
 - 行格式：`✓ Miner        12 candidates · 3.2s`（名称左对齐，摘要/耗时 muted）。
-- 状态符号/颜色：pending `○` muted；running `◉` accent；completed `✓` success；
-  failed `✕` error；cancelled `⊘` warning。
+- 状态符号/颜色：pending `○` muted；running 以 `◉ → ◎ → ● → ◎` 宽度 1 脉冲帧
+  表示（默认 `◉`）；completed `✓` success；failed `✕` error；cancelled `⊘` warning。
 - 失败/取消行下一行显示 `reason`（error/warning），不隐藏部分结果；支持展开详情。
 - 表格化对齐：名称列固定宽度（最长名称自适应并设上限），候选/耗时列右对齐。
 
@@ -222,20 +229,28 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
 - 数据：`{ label?, simulated?: boolean, inSample: BacktestBlock, outOfSample: BacktestBlock, benchmark?, notes? }`。
 - 指标块字段：累计收益、年化收益、Sharpe、最大回撤、换手率、交易成本；
   每块固定行序与列对齐，标签 `muted`，数值 `foreground`。
+- 报告标题 `◇ RESEARCH RESULT`（`SIMULATED 演示数据` 时 warning 标注），副标题明确
+  `experimentId · In-sample / Out-of-sample`，下方 `IS … · OOS …` 给出两组日期区间；
+  核心指标 tile 固定为 `OOS annualized` / `OOS Sharpe` / `OOS max DD`。
 - 明确区分 **样本内** / **样本外** 两列或两块，标注区间；`simulated` 时必须有
-  `SIMULATED` / `模拟数据` 标记，禁止冒充真实回测。
+  `SIMULATED` / `演示数据` 标记，禁止冒充真实回测。
 - 风险呈现：负收益、负 Sharpe、回撤使用 error/warning 语义色；不得用 accent 美化。
   缺失字段显示 `不可用` / `—`，不生成推测值。样本外与样本内差异明显时显示 `Δ` 行。
 - 基准指标若存在，与策略分列展示，不混在同一数字中。
 
 ### 5.4 EquityCurve
 
-- 数据：`{ strategy: number[], benchmark?: number[], width, height, simulated?: boolean }`。
+- 数据：`{ strategy: number[], benchmark?: number[], width, height, simulated?: boolean }`；
+  可选 `split: { ratio, inSample, outOfSample }` 标注时间分段。
 - 渲染：Unicode Braille（盲文点阵 2×4 子像素）优先；空间不足时使用 Block/Sparkline。
-  策略 `accent`，基准 `muted`，可显示 0% 基准线。坐标范围取双方并集，避免截断极值。
+  策略 `accent`，基准 `secondary`，坐标包含完整范围并显示上/中/下三处 Y 轴刻度。
+- 图例分两行：`⣿ Strategy <收益>` 与 `⠶ Benchmark <收益>`；模拟数据标注
+  `SIMULATED` 与 `演示数据，非真实回测`。
+- 同时展示样本内/样本外时：标题下显示 `In-sample <区间>` / `Out-of-sample <区间>`
+  分段说明，图表内以 `warning` 色 `┊` 分界列穿过全部行，底部摘要附 `┊ split`。
 - 数据不足（`< 2` 点或无法构成有效序列）显示空状态：
   `样本不足，暂不绘制收益曲线`，不生成虚假曲线。
-- 必须显示图例（策略/基准）、起止区间/数值摘要与 `simulated` 标记。
+- 必须显示图例、起止区间/数值摘要与 `simulated` 标记。
 - 流式数据增长时保持固定画布尺寸/高度，避免布局跳动。
 
 ### 5.5 ExperimentDiff
@@ -255,13 +270,31 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
   JSON 结构摘要）；`@` 在 Composer 中引用。预览只读，不修改源文件；数据能力以现有
   后端产物为准，不虚构不存在的文件。
 
+- **Materialized surface**：卡片/报告使用 `surface` 底带而不叠加外框；用户消息使用
+  轻轨 + 半高亮底带，警告/失败/取消通过语义色和符号表达；避免所有消息统一为日志行。
+- **Micro-interactions（v3）**：运行 Agent 使用 `◉/◎/●` 脉冲帧（固定宽度，不引起重排）；
+  Prototype 进度/Token 条随步骤平滑增长；结果出现时 Composer 提示行反馈
+  `◇ 研究结果已生成 · 查看风险与收益`；Composer 聚焦时规则线与提示行 `›` 使用
+  accent；实验/历史/产物选中行使用语义背景 + 符号 + 文本三重标识，减少纯色依赖。
+
 ### 5.7 通用组件
 
 - **Header**：两行 + 细线；窄屏紧凑；避免堆积系统状态。
-- **Transcript 消息**：用户标签 `YOU · HH:MM` muted，正文 foreground；Agent 标签
-  `αx · role · status` accent/muted，正文支持 Markdown/流式光标。
-- **ToolCall**：默认单行摘要 `✓ load_panel  CSI300 · 499 names · 0.8s`；`Ctrl+O`
-  全局展开参数/输出（限长、清洗 ANSI/控制字符）；长输出折叠并提示。
+- **Transcript 消息（v3 轻时间线）**：
+  - User：`◆ You · HH:MM`（`◆` accent、`You` heading）；正文 `│ ` 轻轨 + 全宽
+    `surface` 底带，和 Agent 输出自然区分，不使用完整边框。
+  - Agent：`α AlphaX Agent · <status> · #id`；正文 Markdown 在 `│ ` 轻轨内渲染，
+    运行中状态使用宽度 1 脉冲帧；失败/取消原因同属该轻轨。
+  - Tool invocation：`│ TOOLS  N calls · Ctrl+O details` 小节标题 + 每项
+    `│   ✓ tool_name  <人类可读摘要>`；默认只显示摘要，`Ctrl+O` 才在轻轨内展开
+    `args` / `out` 详情（限 14 行并提示更多折叠）。
+  - Research Result：`◇ RESEARCH RESULT  … · viewing i/n · <experimentId>` 开始，
+    整个报告/诊断块铺 `surface` 底带，和普通对话区分；选中实验 ID 与序号始终明确。
+- **Information Architecture（v3 去重）**：
+  - Transcript = 执行历史、完整研究结果与详细指标/工具详情。
+  - Inspector = 当前 Agent 状态（非完整 pipeline）、数据范围、实验快速切换、
+    上下文 token 与文件导航；选中实验/产物行在聚焦时使用 `border` 背景高亮，
+    实验行显示 `viewing`。Prototype Transcript 不再重复展示 ARTIFACTS 列表。
 - **空/加载/失败/取消/重试**：空状态不伪造内容；运行中显示 `◉` 与稳定耗时；
   失败显示原因与可执行提示；取消保留已完成部分并标注 `⊘ 已取消`；可重试操作明确提示。
 - **Composer**：多行输入（最多显示最近 6 行，动态高度）；顶部 1 行规则线（Composer
@@ -449,3 +482,56 @@ S&P 500 面板/交易日历并预填研究区间与模型；`Enter` 一次创建
 - [final/11-real-streaming.png](docs/screenshots/final/11-real-streaming.png)：真实 SSE 流式状态
 
 修改前截图保留在 `docs/screenshots/`（01–14），用于前后对比。
+
+## 11. Final Visual Polish v3（7.8/10 评审后的最后一轮精修）
+
+根据第二轮视觉评审反馈（品牌辨识度 6.5、整体 7.8），在不改变架构/数据边界的前提下
+完成最后一轮产品化精修：
+
+1. **原创像素徽记**：新增 5 行字符徽记（`▄▀█◈` 构成的几何探索孔径）与 3 行窄屏紧凑
+   版本；Welcome 使用徽记 + `AlphaX` + `A workspace for quantitative discovery.`，
+   顶栏保留 `◈ AlphaX` 紧凑标识；全颜色仍来自 Quiet Quant 语义 token。
+2. **Transcript 轻时间线**：`◆ You · HH:MM` + `surface` 用户输入底带、`α AlphaX Agent`
+   状态行、`│` 轻轨包住 Agent 正文/工具/原因；`TOOLS` 独立小标题并保持摘要默认、
+   `Ctrl+O` 渐进展开参数与输出；失败/取消使用语义色警示块，不再只是日志行堆叠。
+3. **研究报告与图表**：
+   - `BacktestSummary` 副标题明确 `In-sample / Out-of-sample`，日期行 `IS … · OOS …`，
+     三项核心指标统一为 `OOS annualized / OOS Sharpe / OOS max DD`，风险说明保留中文；
+   - `EquityCurve` 增加上下中三处 Y 轴刻度、独立的 `In-sample` / `Out-of-sample`
+     分段说明，以及贯穿图表的 `┊` 分界列；策略 `⣿ accent`、基准 `⠶ secondary` 图例，
+     保留 `SIMULATED`、`演示数据，非真实回测` 与空状态，不生成不存在数据；
+   - 并排报告块统一高度，分栏底部齐平；真实会话结果块铺 `surface` 报告底带。
+4. **Inspector / 信息架构去重**：Inspector 保留 `AGENT STATUS` 当前状态、`PROGRESS`、
+   `SCOPE`、`CONTEXT`、`ARTIFACTS` 导航；Prototype Transcript 移除重复 `ARTIFACTS`，
+   Agent 执行历史只保留在 Transcript。真实会话 `EXPERIMENTS` 选中行使用 `border`
+   背景 + `›` + `viewing`，结果标题同时标注 `viewing i/n · experimentId`。
+5. **微交互与焦点**：运行 Agent 采用 `◉ → ◎ → ● → ◎` 宽度 1 脉冲帧；`useSpinnerFrame`
+   仅在运行时以 140ms 轻量更新；Prototype 进度条/Token 条随步骤更新，结果出现时
+   在 Composer 提示行给出 `◇ 研究结果已生成` 反馈；Composer 聚焦规则线 + `›` 提示；
+   因子表/产物/历史选中行增加语义背景，键盘焦点状态更明确且无布局跳动。
+6. **一致性与可访问性**：结构标签/表头/快捷键统一英文，说明与风险提示保持中文；
+   减少重复快捷键提示；Composer 聚焦指示不依赖颜色单一通道；窄屏徽记自动紧凑；
+   ANSI 16 色降级下所有新增符号/状态仍可读。
+
+**最终验收截图（v3）**：
+
+- [final-v3/01-welcome.png](docs/screenshots/final-v3/01-welcome.png)：Welcome（完整徽记）
+- [final-v3/02-welcome-narrow-80x24.png](docs/screenshots/final-v3/02-welcome-narrow-80x24.png)：80×24 窄屏紧凑徽记
+- [final-v3/03-quick-start.png](docs/screenshots/final-v3/03-quick-start.png)：Quick Start
+- [final-v3/04-prototype-running.png](docs/screenshots/final-v3/04-prototype-running.png)：Running（脉冲帧 + 动态进度）
+- [final-v3/05-prototype-complete.png](docs/screenshots/final-v3/05-prototype-complete.png)：Research Completed（报告与分界曲线）
+- [final-v3/06-prototype-history.png](docs/screenshots/final-v3/06-prototype-history.png)：Experiment Comparison / History Diff
+- [final-v3/07-prototype-failure.png](docs/screenshots/final-v3/07-prototype-failure.png)：Error / Failure
+- [final-v3/08-prototype-cancelled.png](docs/screenshots/final-v3/08-prototype-cancelled.png)：Cancellation
+- [final-v3/09-real-session-wide.png](docs/screenshots/final-v3/09-real-session-wide.png)：真实研究会话（训练期配对诊断）
+- [final-v3/10-real-history-diff.png](docs/screenshots/final-v3/10-real-history-diff.png)：真实实验历史与差异
+- [final-v3/11-real-narrow-inspector-80x24.png](docs/screenshots/final-v3/11-real-narrow-inspector-80x24.png)：80×24 独立 Inspector
+- [final-v3/12-prototype-ansi.png](docs/screenshots/final-v3/12-prototype-ansi.png)：16 色 ANSI 降级
+- [final-v3/13-real-streaming.png](docs/screenshots/final-v3/13-real-streaming.png)：真实 SSE 流式状态
+
+修改前对照：`docs/screenshots/final/`（v2）与 `docs/screenshots/`（更早基线）。
+
+**数据与交互边界**：真实研究会话后端仍只提供训练期配对诊断，界面明确标注无年化/
+最大回撤/净值曲线数据；Prototype 的所有回测指标与收益曲线均为 `SIMULATED` 演示数据。
+动画仅为宽度不变的符号脉冲与状态更新，截图不展示动态过程，可在真实终端中运行原型
+观察。

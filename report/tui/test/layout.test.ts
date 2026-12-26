@@ -24,7 +24,13 @@ import {
   truncateMiddle,
   wrapDisplay,
 } from '../src/layout.js';
-import { SYMBOLS } from '../src/symbols.js';
+import {
+  BRAND_LOGO_COMPACT_LINES,
+  BRAND_LOGO_LINES,
+  BRAND_TAGLINE,
+  RUNNING_FRAMES,
+  SYMBOLS,
+} from '../src/symbols.js';
 
 test('split boundary uses minimum chat and panel columns', () => {
   assert.equal(CHAT_MIN_COLUMNS, 64);
@@ -137,4 +143,26 @@ test('symbol vocabulary stays single-cell and free of emoji', () => {
   assert.equal(SYMBOLS.brand, '◈');
   assert.equal(SYMBOLS.agent, 'α');
   assert.equal(SYMBOLS.result, '◇');
+});
+
+test('original brand emblem and pulse frames stay terminal-safe and compact', () => {
+  assert.equal(BRAND_LOGO_LINES.length, 5);
+  assert.equal(BRAND_LOGO_COMPACT_LINES.length, 3);
+  assert.equal(BRAND_TAGLINE, 'A workspace for quantitative discovery.');
+  const fullWidth = displayWidth(BRAND_LOGO_LINES[0]!);
+  assert.ok(BRAND_LOGO_LINES.join('\n').includes(SYMBOLS.brand));
+  for (const line of BRAND_LOGO_LINES) {
+    assert.equal(displayWidth(line), fullWidth);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(line));
+  }
+  const compactWidth = displayWidth(BRAND_LOGO_COMPACT_LINES[0]!);
+  assert.ok(BRAND_LOGO_COMPACT_LINES.join('\n').includes(SYMBOLS.brand));
+  for (const line of BRAND_LOGO_COMPACT_LINES) {
+    assert.equal(displayWidth(line), compactWidth);
+  }
+  for (const frame of RUNNING_FRAMES) {
+    assert.equal(displayWidth(frame), 1);
+    assert.ok(!/\p{Extended_Pictographic}/u.test(frame));
+  }
+  assert.equal(RUNNING_FRAMES[0], SYMBOLS.running);
 });

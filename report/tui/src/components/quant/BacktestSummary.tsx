@@ -88,13 +88,18 @@ export function buildBacktestSummaryLines(
   if (subtitleParts.length > 0) {
     lines.push(line(span(truncateDisplay(subtitleParts.join(' · '), width), 'secondary')));
   }
+  const compactPeriod = (value: string): string => value.replace(/\s*–\s*/g, '–');
+  const periodText = `IS ${compactPeriod(data.periods.inSample)}  ·  OOS ${compactPeriod(data.periods.outOfSample)}`;
+  for (const text of wrapDisplay(periodText, width)) {
+    lines.push(line(span(text, 'muted')));
+  }
   lines.push({ spans: [] });
 
   const oos = data.outOfSample;
   const tiles: Array<{ label: string; value: string; color: ColorRole }> = [
     { label: 'OOS annualized', value: formatSignedPercent(oos.annualized), color: oos.annualized !== null && oos.annualized < 0 ? 'error' : 'strong' },
-    { label: 'Sharpe', value: formatSharpe(oos.sharpe), color: metricRole('sharpe', oos.sharpe) === 'foreground' ? 'strong' : metricRole('sharpe', oos.sharpe) },
-    { label: 'Max drawdown', value: formatSignedPercent(oos.maxDrawdown), color: metricRole('maxDrawdown', oos.maxDrawdown) },
+    { label: 'OOS Sharpe', value: formatSharpe(oos.sharpe), color: metricRole('sharpe', oos.sharpe) === 'foreground' ? 'strong' : metricRole('sharpe', oos.sharpe) },
+    { label: 'OOS max DD', value: formatSignedPercent(oos.maxDrawdown), color: metricRole('maxDrawdown', oos.maxDrawdown) },
   ];
   if (width >= 46) {
     const gap = 2;
@@ -182,7 +187,6 @@ export function buildBacktestSummaryLines(
     if (parts.length > 0) {
       lines.push(line(span(truncateDisplay(`基准年化 · ${parts.join(' / ')}`, width), 'secondary')));
     }
-    lines.push(line(span(truncateDisplay(`区间：${data.periods.inSample} / ${data.periods.outOfSample}`, width), 'muted')));
   }
   lines.push({ spans: [] });
   lines.push(line(span(

@@ -11,6 +11,7 @@ import type { Theme } from '../theme.js';
 import { SYMBOLS } from '../symbols.js';
 import { LinesView } from '../components/quant/lines.js';
 import { evaluationCards, type EvaluationCard } from '../view.js';
+import { useSpinnerFrame } from '../animation.js';
 import {
   buildSessionComposerLines,
   buildSessionHeaderLines,
@@ -62,6 +63,7 @@ export function SessionScreen({
 }: SessionScreenProps) {
   const [scrollTop, setScrollTop] = useState(0);
   const [followTail, setFollowTail] = useState(true);
+  const spinnerFrame = useSpinnerFrame(controller.running || controller.cancelling);
 
   useEffect(() => {
     setFollowTail(true);
@@ -97,6 +99,7 @@ export function SessionScreen({
     visibleTurns,
     selectedEval,
     expandedTools,
+    spinnerFrame,
   });
 
   const baseComposer = buildSessionComposerLines({
@@ -160,6 +163,7 @@ export function SessionScreen({
       expandedTools,
       store,
       pad: bodyHeight !== null,
+      spinnerFrame,
     })
     : [];
 

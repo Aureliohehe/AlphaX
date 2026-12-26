@@ -1,6 +1,6 @@
 import React from 'react';
 import { Box } from 'ink';
-import { SYMBOLS } from '../../symbols.js';
+import { SYMBOLS, RUNNING_FRAMES } from '../../symbols.js';
 import { alignCell, displayWidth, truncateDisplay, wrapDisplay } from '../../layout.js';
 import type { Theme } from '../../theme.js';
 import {
@@ -13,9 +13,12 @@ import {
 } from './lines.js';
 import type { AgentStatus, PipelineAgent } from './types.js';
 
-export function agentStatusGlyph(status: AgentStatus): string {
+export function agentStatusGlyph(status: AgentStatus, spinnerFrame = 0): string {
   if (status === 'completed') return SYMBOLS.completed;
-  if (status === 'running') return SYMBOLS.running;
+  if (status === 'running') {
+    const frame = Math.abs(Math.trunc(spinnerFrame)) % RUNNING_FRAMES.length;
+    return RUNNING_FRAMES[frame]!;
+  }
   if (status === 'failed') return SYMBOLS.failed;
   if (status === 'cancelled') return SYMBOLS.cancelled;
   return SYMBOLS.pending;
@@ -32,13 +35,14 @@ export function agentStatusRole(status: AgentStatus): ColorRole {
 export interface AgentPipelineOptions {
   width: number;
   expanded?: boolean;
+  spinnerFrame?: number;
 }
 
 export function buildAgentPipelineLines(
   agents: PipelineAgent[],
   options: AgentPipelineOptions,
 ): StyledLine[] {
-  const { width, expanded = false } = options;
+  const { width, expanded = false, spinnerFrame = 0 } = options;
   if (agents.length === 0) {
     return [line(span('RESEARCH PIPELINE', 'heading', true)), line(span('暂无 Agent 任务', 'secondary'))];
   }
@@ -58,7 +62,7 @@ export function buildAgentPipelineLines(
     if (agent.elapsedLabel) metaParts.push(agent.elapsedLabel);
     const meta = metaParts.join(` ${SYMBOLS.separator} `);
     const row = line(
-      span(`${agentStatusGlyph(agent.status)} `, statusRole, agent.status === 'running'),
+      span(`${agentStatusGlyph(agent.status, spinnerFrame)} `, statusRole, agent.status === 'running'),
       span(alignCell(agent.name, nameWidth, 'left'), agent.status === 'pending' ? 'muted' : 'strong', agent.status === 'running'),
       span(`  ${meta}`, 'secondary'),
     );

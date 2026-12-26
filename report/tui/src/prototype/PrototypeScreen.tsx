@@ -94,9 +94,11 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
   const [artifactOverlayIndex, setArtifactOverlayIndex] = useState(0);
   const [notice, setNotice] = useState<string | null>(null);
   const [exitArmed, setExitArmed] = useState(false);
+  const spinnerFrame = runStatus === 'running' ? step : 0;
   const [scrollOffset, setScrollOffset] = useState(0);
   const [followTail, setFollowTail] = useState(true);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const resultRevealedRef = useRef(false);
 
   useEffect(() => {
     return () => {
@@ -128,6 +130,14 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
     }
   }, [step, runStatus, scenario]);
 
+  useEffect(() => {
+    if (scenario !== 'normal' || !hasRun) return;
+    if (step >= 15 && !resultRevealedRef.current) {
+      resultRevealedRef.current = true;
+      flash('◇ 研究结果已生成 · 查看风险与收益');
+    }
+  }, [step, scenario, hasRun]);
+
   const startRun = (nextScenario: DemoScenario, rawPrompt?: string) => {
     if (runStatus === 'running') {
       flash('正在运行；按 Ctrl+C 取消当前轮次');
@@ -141,6 +151,7 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
     });
     setHistoryCursor(null);
     setScenario(nextScenario);
+    resultRevealedRef.current = false;
     setStep(0);
     setHasRun(true);
     setRunStatus('running');
@@ -164,6 +175,7 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
 
   const clearDemo = () => {
     setRunStatus('idle');
+    resultRevealedRef.current = false;
     setStep(0);
     setHasRun(false);
     setInput('');
@@ -641,6 +653,7 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
     expandedFactor,
     selectedArtifact,
     hasRun,
+    spinnerFrame,
   });
   transcriptLineCount = transcriptLines.length;
   visibleTranscriptLineCount = bodyHeight;
@@ -685,6 +698,7 @@ export function PrototypeScreen({ columns: columnsProp, rows: rowsProp, theme }:
         focus,
         selectedArtifact,
         standalone: narrowInspectorVisible,
+        spinnerFrame,
       }),
       inspectorInnerWidth,
       bodyHeight,

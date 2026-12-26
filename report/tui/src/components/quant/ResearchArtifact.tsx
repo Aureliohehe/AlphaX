@@ -2,7 +2,7 @@ import React from 'react';
 import { Box } from 'ink';
 import { alignCell, truncateDisplay, wrapDisplay } from '../../layout.js';
 import type { Theme } from '../../theme.js';
-import { LinesView, line, span, type StyledLine } from './lines.js';
+import { LinesView, fillLineBackground, line, span, type StyledLine } from './lines.js';
 import type { ArtifactType, ResearchArtifactData } from './types.js';
 
 export function artifactTypeLabel(type: ArtifactType): string {
@@ -59,7 +59,11 @@ export function buildArtifactListLines(
         row.spans.push(span(`  ${truncateDisplay(artifact.summary, remaining)}`, 'secondary'));
       }
     }
-    lines.push(row);
+    if (active && selected) {
+      lines.push(fillLineBackground(row, width, 'border'));
+    } else {
+      lines.push(row);
+    }
   });
   return lines;
 }

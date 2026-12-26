@@ -18,8 +18,10 @@ import {
 } from '../components/quant/FactorTable.js';
 import {
   clipStyledLine,
+  fillLineBackground,
   line,
   padSurfacePanel,
+  prefixTimelineRail,
   span,
   spansWidth,
   twoSided,
@@ -54,6 +56,8 @@ import {
   DEMO_FACTORS,
   DEMO_MODEL,
   DEMO_PROMPT,
+  DEMO_SCOPE,
+  DEMO_SPLIT_RATIO,
   type DemoScenario,
   type ModeName,
   type RunStatus,
@@ -92,14 +96,21 @@ export interface TranscriptState {
   expandedFactor: string | null;
   selectedArtifact: number;
   hasRun: boolean;
+  spinnerFrame?: number;
 }
 
 function buildToolLines(tools: ToolCallView[], width: number, expanded: boolean): StyledLine[] {
   if (tools.length === 0) return [];
-  const lines: StyledLine[] = [
-    line(span('TOOLS', 'heading', true), span('  Ctrl+O expand', 'secondary')),
-  ];
-  const nameWidth = Math.max(...tools.map((tool) => displayWidth(tool.name)), 12);
+  const lines: StyledLine[] = [];
+  const rowWidth = Math.max(8, width - 2);
+  const nameWidth = Math.min(24, Math.max(...tools.map((tool) => displayWidth(tool.name)), 12));
+  const runningCount = tools.filter((tool) => tool.status === 'running').length;
+  const callMeta = `${tools.length} call${tools.length === 1 ? '' : 's'}${runningCount > 0 ? ` · ${runningCount} running` : ''}`;
+  lines.push(prefixTimelineRail(line(
+    span('TOOLS', 'heading', true),
+    span(`  ${callMeta}`, 'secondary'),
+    span(` · Ctrl+O ${expanded ? 'collapse' : 'details'}`, 'muted'),
+  ), width));
   for (const tool of tools) {
     const role = agentStatusRole(tool.status);
     const meta = tool.status === 'failed'
@@ -107,19 +118,21 @@ function buildToolLines(tools: ToolCallView[], width: number, expanded: boolean)
       : tool.elapsedLabel
         ? `${tool.summary} · ${tool.elapsedLabel}`
         : tool.summary;
-    lines.push(clipStyledLine(line(
-      span(`${agentStatusGlyph(tool.status)} `, role, tool.status === 'running'),
+    const summary = truncateDisplay(meta, Math.max(4, rowWidth - nameWidth - 6));
+    lines.push(prefixTimelineRail(line(
+      span(`  ${agentStatusGlyph(tool.status)} `, role, tool.status === 'running'),
       span(alignCell(tool.name, nameWidth, 'left'), tool.status === 'pending' ? 'muted' : 'strong', tool.status === 'running'),
-      span(`  ${meta}`, tool.status === 'failed' ? 'error' : 'secondary'),
+      span(`  ${summary}`, tool.status === 'failed' ? 'error' : 'secondary'),
     ), width));
     if (expanded) {
-      const argLines = wrapDisplay(`args  ${tool.arguments}`, Math.max(8, width - 4));
+      const argLines = wrapDisplay(`args  ${tool.arguments}`, Math.max(8, width - 7));
       for (const argLine of argLines) {
-        lines.push(clipStyledLine(line(span(`    ${argLine}`, 'secondary')), width));
+        lines.push(prefixTimelineRail(line(span(`    ${argLine}`, 'secondary')), width));
       }
-      const outLines = wrapDisplay(`out   ${tool.output}`, Math.max(8, width - 4));
+      const outRole: ColorRole = tool.status === 'failed' ? 'error' : 'foreground';
+      const outLines = wrapDisplay(`out   ${tool.output}`, Math.max(8, width - 7));
       for (const outLine of outLines) {
-        lines.push(clipStyledLine(line(span(`    ${outLine}`, 'foreground')), width));
+        lines.push(prefixTimelineRail(line(span(`    ${outLine}`, outRole)), width));
       }
     }
   }
@@ -162,28 +175,30 @@ export function buildTranscriptLines(state: TranscriptState): StyledLine[] {
     selectedFactor,
     sortBy,
     expandedFactor,
-    selectedArtifact,
     hasRun,
+    spinnerFrame = 0,
   } = state;
   const lines: StyledLine[] = [];
   const idle = !hasRun && runStatus === 'idle';
   if (idle) {
     lines.push(line(
-      span(SYMBOLS.brand, 'accent', true),
-      span('  RESEARCH WORKSPACE', 'muted', true),
+      span(SYMBOLS.result, 'accent', true),
+      span('  RESEARCH WORKSPACE', 'heading', true),
     ));
+    lines.push({ spans: [] });
+    lines.push(line(span('A workspace for quantitative discovery.', 'secondary')));
     lines.push({ spans: [] });
     lines.push(line(span('在下方输入研究问题，或直接按 Enter 运行模拟研究流程。', 'foreground')));
     for (const text of wrapDisplay(
       '演示流程覆盖多 Agent 协作、因子筛选、样本内外回测、收益曲线、研究产物与 Inspector。',
       width,
     )) {
-      lines.push(line(span(text, 'muted')));
+      lines.push(line(span(text, 'secondary')));
     }
     lines.push({ spans: [] });
     lines.push(line(
       span('SIMULATED ', 'warning', true),
-      span('原型仅使用演示数据，不代表真实回测或投资结论。', 'muted'),
+      span('原型仅使用演示数据，不代表真实回测或投资结论。', 'secondary'),
     ));
     lines.push({ spans: [] });
     lines.push(line(span('示例问题  ', 'muted'), span(DEMO_PROMPT, 'foreground')));
@@ -192,14 +207,22 @@ export function buildTranscriptLines(state: TranscriptState): StyledLine[] {
     return lines;
   }
 
-  // User message
-  lines.push(line(span('YOU', 'secondary', true), span(' · 14:32', 'muted')));
-  for (const text of wrapDisplay(prompt, width)) {
-    lines.push(line(span(text, 'foreground')));
+  // User message: light timeline marker + subtle surface band.
+  lines.push(line(
+    span(`${SYMBOLS.brandDetail} `, 'accent', true),
+    span('You', 'heading', true),
+    span(` ${SYMBOLS.separator} `, 'muted'),
+    span('14:32', 'muted'),
+  ));
+  for (const text of wrapDisplay(prompt, Math.max(8, width - 2))) {
+    lines.push(prefixTimelineRail(
+      line(span(text, 'foreground')),
+      width,
+      { contentBackground: 'surface' },
+    ));
   }
   lines.push({ spans: [] });
 
-  // Agent response (streaming, stable line wrapping)
   const agentStatus = runStatus === 'running'
     ? 'Researching'
     : runStatus === 'cancelled'
@@ -213,32 +236,48 @@ export function buildTranscriptLines(state: TranscriptState): StyledLine[] {
       ? 'warning'
       : runStatus === 'failed'
         ? 'error'
-        : 'secondary';
+        : 'success';
+  const runGlyph = runStatus === 'running'
+    ? agentStatusGlyph('running', spinnerFrame)
+    : runStatus === 'failed'
+      ? SYMBOLS.failed
+      : runStatus === 'cancelled'
+        ? SYMBOLS.cancelled
+        : '';
   lines.push(clipStyledLine(line(
-    span(SYMBOLS.agent, 'accent', true),
-    span(' Agent', 'accent', true),
+    span(`${SYMBOLS.agent} `, 'accent', true),
+    span('AlphaX Agent', 'heading', true),
     span(' · ', 'muted'),
-    span(agentStatus, agentStatusRole),
+    span(`${runGlyph ? `${runGlyph} ` : ''}${agentStatus}`, agentStatusRole, runStatus === 'running'),
   ), width));
   const streamed = demoRunText(step, scenario);
-  lines.push(...renderMarkdownLines(streamed, width));
+  for (const entry of renderMarkdownLines(streamed, Math.max(8, width - 2))) {
+    lines.push(prefixTimelineRail(entry, width));
+  }
   if (scenario === 'failure' && step >= 6) {
-    lines.push({ spans: [] });
-    lines.push(line(span(`${SYMBOLS.failed} 研究中断`, 'error', true)));
-    for (const text of wrapDisplay(DEMO_FAILURE_REASON, width - 2)) {
-      lines.push(line(span(`  ${text}`, 'error')));
+    lines.push(prefixTimelineRail(line(span(`${SYMBOLS.failed} 研究中断`, 'error', true)), width));
+    for (const text of wrapDisplay(DEMO_FAILURE_REASON, Math.max(8, width - 4))) {
+      lines.push(prefixTimelineRail(line(span(`  ${text}`, 'error')), width));
     }
-    lines.push(line(span('  可调整范围后重试；按 /run 重新运行演示。', 'secondary')));
+    lines.push(prefixTimelineRail(line(span('  可调整范围后重试；按 /run 重新运行演示。', 'secondary')), width));
   }
   if (runStatus === 'cancelled') {
-    lines.push({ spans: [] });
-    lines.push(line(span(`${SYMBOLS.cancelled} 当前轮次已取消，已完成的部分结果保留。`, 'warning')));
+    lines.push(prefixTimelineRail(line(
+      span(`${SYMBOLS.cancelled} 当前轮次已取消，已完成的部分结果保留。`, 'warning'),
+    ), width));
   }
   lines.push({ spans: [] });
 
   const agents: PipelineAgent[] = buildDemoAgents(step, scenario, runStatus);
   if (agents.length > 0) {
-    lines.push(...buildAgentPipelineLines(agents, { width, expanded: expandedDetails }));
+    const pipeline = buildAgentPipelineLines(agents, {
+      width: Math.max(8, width - 2),
+      expanded: expandedDetails,
+      spinnerFrame,
+    });
+    for (const entry of pipeline) {
+      lines.push(prefixTimelineRail(entry, width));
+    }
     lines.push({ spans: [] });
   }
 
@@ -254,6 +293,7 @@ export function buildTranscriptLines(state: TranscriptState): StyledLine[] {
       selectedIndex: selectedFactor,
       sortBy,
       expandedId: expandedFactor,
+      focused: focus === 'transcript',
       ...(focus === 'transcript'
         ? { hint: '↑↓ 选择 · s 切换排序 · Enter 展开/折叠 · PgUp/PgDn 滚动' }
         : {}),
@@ -263,42 +303,49 @@ export function buildTranscriptLines(state: TranscriptState): StyledLine[] {
   }
 
   if (scenario === 'normal' && step >= 15) {
+    const split = {
+      ratio: DEMO_SPLIT_RATIO,
+      inSample: `In-sample ${DEMO_BACKTEST.periods.inSample.replace(/\s*–\s*/g, '–')}`,
+      outOfSample: `Out-of-sample ${DEMO_BACKTEST.periods.outOfSample.replace(/\s*–\s*/g, '–')}`,
+    };
     const sideBySide = width >= 88;
     if (sideBySide) {
       const gap = 3;
       const leftWidth = Math.floor((width - gap) * 0.47);
       const rightWidth = width - leftWidth - gap;
-      const backtestLines = buildBacktestSummaryLines(DEMO_BACKTEST, leftWidth, { expanded: expandedDetails });
-      const equityLines = buildEquityCurveLines(DEMO_EQUITY, {
+      const rawBacktest = buildBacktestSummaryLines(DEMO_BACKTEST, leftWidth, { expanded: expandedDetails });
+      const rawEquity = buildEquityCurveLines(DEMO_EQUITY, {
         width: rightWidth,
         height: 6,
         simulated: true,
         xLabels: ['2019-01', '2025-06'],
+        split,
       });
+      const reportHeight = Math.max(rawBacktest.length, rawEquity.length);
+      const backtestLines = padSurfacePanel(rawBacktest, leftWidth, reportHeight);
+      const equityLines = padSurfacePanel(rawEquity, rightWidth, reportHeight);
       lines.push(...buildSideBySideColumns(backtestLines, equityLines, leftWidth, rightWidth, gap));
     } else {
-      lines.push(...buildBacktestSummaryLines(DEMO_BACKTEST, width, { expanded: expandedDetails }));
-      lines.push({ spans: [] });
-      lines.push(...buildEquityCurveLines(DEMO_EQUITY, {
+      lines.push(...padSurfacePanel(
+        buildBacktestSummaryLines(DEMO_BACKTEST, width, { expanded: expandedDetails }),
         width,
-        height: 6,
-        simulated: true,
-        xLabels: ['2019-01', '2025-06'],
-      }));
+        null,
+      ));
+      lines.push({ spans: [] });
+      lines.push(...padSurfacePanel(
+        buildEquityCurveLines(DEMO_EQUITY, {
+          width,
+          height: 6,
+          simulated: true,
+          xLabels: ['2019-01', '2025-06'],
+          split,
+        }),
+        width,
+        null,
+      ));
     }
     lines.push({ spans: [] });
   }
-
-  if (scenario === 'normal' && step >= 16) {
-    lines.push(...buildArtifactListLines(DEMO_ARTIFACTS, {
-      width,
-      selectedIndex: null,
-      active: false,
-      compact: width < 58,
-      title: 'ARTIFACTS',
-    }));
-  }
-
   return lines;
 }
 
@@ -312,6 +359,7 @@ export interface InspectorOptions {
   focus: 'composer' | 'transcript' | 'inspector';
   selectedArtifact: number;
   standalone?: boolean;
+  spinnerFrame?: number;
 }
 
 function sectionHeading(title: string, extra?: string): StyledLine {
@@ -331,8 +379,10 @@ export function buildInspectorLines(options: InspectorOptions): StyledLine[] {
     focus,
     selectedArtifact,
     standalone = false,
+    spinnerFrame = 0,
   } = options;
   const trim = (value: StyledLine): StyledLine => clipStyledLine(value, width);
+  const dense = standalone && height < 24;
   const sections: StyledLine[][] = [];
 
   const titleLeft: StyledSpan[] = [span('INSPECTOR', 'heading', true)];
@@ -344,27 +394,35 @@ export function buildInspectorLines(options: InspectorOptions): StyledLine[] {
     width,
   ))]);
 
+  // AGENT STATUS — current stage only; full history stays in Transcript.
   const agents = buildDemoAgents(step, scenario, runStatus);
   const agentBody: StyledLine[] = [];
+  const completedAgents = agents.filter((agent) => agent.status === 'completed').length;
   if (agents.length === 0) {
-    agentBody.push(line(span('等待研究任务', 'secondary')));
+    agentBody.push(trim(line(
+      span(`${SYMBOLS.pending} `, 'muted'),
+      span('Agent idle', 'foreground'),
+      span(' · 等待研究任务', 'secondary'),
+    )));
   } else {
-    const nameWidth = Math.max(...agents.map((agent) => displayWidth(agent.name)), 8);
-    for (const agent of agents) {
-      const statusRole = agentStatusRole(agent.status);
-      const meta = agent.status === 'pending'
-        ? '等待调度'
-        : `${agent.summary ?? ''}${agent.elapsedLabel ? ` · ${agent.elapsedLabel}` : ''}`;
-      agentBody.push(trim(line(
-        span(`${agentStatusGlyph(agent.status)} `, statusRole, agent.status === 'running'),
-        span(alignCell(agent.name, nameWidth, 'left'), agent.status === 'pending' ? 'muted' : 'strong', agent.status === 'running'),
-        span(` ${truncateDisplay(meta, Math.max(4, width - nameWidth - 3))}`, 'secondary'),
-      )));
+    const currentAgent = agents.find((agent) => (
+      agent.status === 'running' || agent.status === 'failed' || agent.status === 'cancelled'
+    )) ?? [...agents].reverse().find((agent) => agent.status === 'completed') ?? agents[agents.length - 1]!;
+    const statusRole = agentStatusRole(currentAgent.status);
+    const metaParts = [currentAgent.summary ?? currentAgent.status];
+    if (currentAgent.elapsedLabel) metaParts.push(currentAgent.elapsedLabel);
+    agentBody.push(trim(line(
+      span(`${agentStatusGlyph(currentAgent.status, spinnerFrame)} `, statusRole, currentAgent.status === 'running'),
+      span(currentAgent.name, currentAgent.status === 'pending' ? 'muted' : 'strong', currentAgent.status === 'running'),
+      span(`  ${truncateDisplay(metaParts.filter(Boolean).join(' · '), Math.max(8, width - displayWidth(currentAgent.name) - 4))}`, statusRole === 'muted' ? 'secondary' : statusRole),
+    )));
+    if (!dense && currentAgent.role) {
+      agentBody.push(trim(line(span(`  ${currentAgent.role}`, 'secondary'))));
     }
   }
-  const completedAgents = agents.filter((agent) => agent.status === 'completed').length;
-  sections.push([sectionHeading('AGENTS', `${completedAgents}/${Math.max(agents.length, 1)}`), ...agentBody.map(trim)]);
+  sections.push([sectionHeading('AGENT STATUS', agents.length > 0 ? `${completedAgents}/${agents.length}` : undefined), ...agentBody.map(trim)]);
 
+  // PROGRESS — current run state with a fixed-width bar.
   const plan: PlanTask[] = buildDemoPlan(step, scenario, runStatus);
   const pct = Math.round(demoProgress(step, scenario, runStatus) * 100);
   const statusLabel = runStatus === 'running'
@@ -378,37 +436,83 @@ export function buildInspectorLines(options: InspectorOptions): StyledLine[] {
           : 'Idle';
   const activeTask = plan.find((task) => task.status === 'running' || task.status === 'failed' || task.status === 'cancelled')
     ?? [...plan].reverse().find((task) => task.status === 'completed');
-  const filled = Math.round((pct / 100) * 10);
+  const barWidth = width >= 30 ? 12 : 8;
+  const filled = Math.round((pct / 100) * barWidth);
+  const progressStatusRole: ColorRole = runStatus === 'failed'
+    ? 'error'
+    : runStatus === 'cancelled'
+      ? 'warning'
+      : runStatus === 'running'
+        ? 'accent'
+        : runStatus === 'completed'
+          ? 'success'
+          : 'secondary';
   const progressBody: StyledLine[] = [
     trim(line(
       span('█'.repeat(filled), 'accent'),
-      span('░'.repeat(Math.max(0, 10 - filled)), 'border'),
+      span('░'.repeat(Math.max(0, barWidth - filled)), 'border'),
       span(`  ${pct}%`, 'strong', true),
-      span(` · ${statusLabel}`, 'secondary'),
+      span(` · ${statusLabel}`, progressStatusRole),
     )),
   ];
-  if (scenario === 'normal' || plan.length > 0) {
+  if (!dense || runStatus === 'running') {
     const stageText = activeTask ? activeTask.label : '等待开始';
     progressBody.push(trim(line(
       span('Stage ', 'secondary'),
       span(truncateDisplay(stageText, Math.max(4, width - 7)), 'foreground'),
     )));
+  } else if (activeTask) {
+    progressBody[0] = trim(line(
+      ...progressBody[0]!.spans,
+      span(` · ${truncateDisplay(activeTask.label, Math.max(6, width - 4))}`, 'secondary'),
+    ));
   }
-  sections.push([sectionHeading('PROGRESS', DEMO_CURRENT_EXPERIMENT.id), ...progressBody]);
+  sections.push([
+    sectionHeading('PROGRESS', dense ? `${DEMO_CURRENT_EXPERIMENT.id} · SIMULATED` : DEMO_CURRENT_EXPERIMENT.id),
+    ...progressBody,
+  ]);
 
+  // SCOPE — dataset and in-sample / out-of-sample windows.
+  const scopeBody: StyledLine[] = [trim(line(span(DEMO_SCOPE, 'strong')))];
+  if (dense && width >= 44) {
+    scopeBody.push(trim(line(span(
+      `In ${DEMO_BACKTEST.periods.inSample} · Out ${DEMO_BACKTEST.periods.outOfSample}`,
+      'secondary',
+    ))));
+  } else {
+    const inLabel = width >= 32 ? 'In-sample' : 'In';
+    const outLabel = width >= 32 ? 'Out-of-sample' : 'Out';
+    scopeBody.push(trim(line(span(`${inLabel} ${DEMO_BACKTEST.periods.inSample}`, 'secondary'))));
+    scopeBody.push(trim(line(span(`${outLabel} ${DEMO_BACKTEST.periods.outOfSample}`, 'secondary'))));
+  }
+  sections.push([sectionHeading('SCOPE'), ...scopeBody]);
+
+  // CONTEXT — demo token budget usage.
   const tokens = demoTokenUsage(step);
   const usedLabel = `${(tokens.used / 1000).toFixed(1)}k / ${tokens.limit / 1000}k`;
   const tokenPct = Math.round(tokens.fraction * 100);
-  const tokenFilled = Math.round(tokens.fraction * 10);
-  const ctxLine = line(
+  const tokenBarWidth = width >= 30 ? 10 : 8;
+  const tokenFilled = Math.round(tokens.fraction * tokenBarWidth);
+  const tokenBar = line(
+    span('█'.repeat(tokenFilled), 'accent'),
+    span('░'.repeat(Math.max(0, tokenBarWidth - tokenFilled)), 'border'),
+  );
+  const contextBody: StyledLine[] = [];
+  const inlineTokens = line(
     span(usedLabel, 'strong'),
     span('  ', 'muted'),
-    span('█'.repeat(tokenFilled), 'accent'),
-    span('░'.repeat(Math.max(0, 10 - tokenFilled)), 'border'),
+    ...tokenBar.spans,
     span(`  ${tokenPct}%`, 'secondary'),
   );
-  sections.push([sectionHeading('CONTEXT'), trim(ctxLine)]);
+  if (spansWidth(inlineTokens.spans) <= width) {
+    contextBody.push(trim(inlineTokens));
+  } else {
+    contextBody.push(trim(line(span(usedLabel, 'strong'), span(`  ${tokenPct}%`, 'secondary'))));
+    contextBody.push(trim(tokenBar));
+  }
+  sections.push([sectionHeading('CONTEXT'), ...contextBody]);
 
+  // ARTIFACTS — file navigation only; transcript stays focused on results.
   const artifacts: ResearchArtifactData[] = scenario === 'normal' && step >= 16 ? DEMO_ARTIFACTS : [];
   const artifactLines = buildArtifactListLines(artifacts, {
     width,
@@ -419,26 +523,28 @@ export function buildInspectorLines(options: InspectorOptions): StyledLine[] {
   });
   sections.push(artifactLines.map(trim));
 
-  const elapsed = demoElapsedLabel(step, runStatus);
-  const runBody: StyledLine[] = [
-    trim(line(span(`${DEMO_MODEL}`, 'strong'), span(' · ', 'muted'), span(mode, 'accent'))),
-    trim(line(span(`branch main · ${elapsed}`, 'secondary'))),
-    trim(line(span('SIMULATED · 演示数据', 'warning'))),
-  ];
-  sections.push([sectionHeading('RUN'), ...runBody]);
+  // RUN — model/run metadata (omitted in compact standalone height).
+  if (!dense) {
+    const elapsed = demoElapsedLabel(step, runStatus);
+    const runBody: StyledLine[] = [
+      trim(line(span(`${DEMO_MODEL}`, 'strong'), span(' · ', 'muted'), span(mode, 'accent'))),
+      trim(line(span(`branch main · ${elapsed}`, 'secondary'))),
+      trim(line(span('SIMULATED · 演示数据', 'warning'))),
+    ];
+    sections.push([sectionHeading('RUN'), ...runBody]);
+  }
 
-  const result: StyledLine[] = [];
-  const joinWithBlanks = (withBlanks: boolean): StyledLine[] => {
+  const build = (withBlanks: boolean): StyledLine[] => {
     const output: StyledLine[] = [];
-    sections.forEach((section, index) => {
-      output.push(...section);
+    sections.forEach((part, index) => {
+      output.push(...part);
       if (withBlanks && index < sections.length - 1) output.push({ spans: [] });
     });
     return output;
   };
-  const spacious = joinWithBlanks(true);
-  const compact = joinWithBlanks(false);
-  const footer: StyledLine = line(span(
+  const spacious = build(true);
+  const compact = build(false);
+  const footerLine = line(span(
     standalone
       ? 'Ctrl+B Back · ↑↓ Select · Enter Preview'
       : '↑↓ Select · Enter Preview',
@@ -446,8 +552,8 @@ export function buildInspectorLines(options: InspectorOptions): StyledLine[] {
   ));
   const bodyBudget = standalone ? Math.max(1, height - 1) : Math.max(1, height);
   const body = (spacious.length <= bodyBudget ? spacious : compact).slice(0, bodyBudget);
-  result.push(...body);
-  if (standalone) result.push(footer);
+  const result = [...body];
+  if (standalone) result.push(footerLine);
   return result.slice(0, Math.max(1, height));
 }
 
@@ -550,7 +656,7 @@ export function buildComposerLines(state: ComposerState): StyledLine[] {
   } else if (overlayOpen) {
     hint = [span('Esc 关闭浮层 · ↑↓ 选择', 'secondary')];
   } else if (runStatus === 'running') {
-    hint = [span(`${SYMBOLS.running} 模拟研究运行中 · Ctrl+C 取消 · Ctrl+O 详情 · Ctrl+B Inspector`, 'secondary')];
+    hint = [span(`${SYMBOLS.running} 模拟研究运行中 · Ctrl+C 取消 · Ctrl+O 详情`, 'secondary')];
   } else if (suggestions.length > 0) {
     hint = [span('↑↓ 选择 · Tab 补全 · Enter 执行/确认 · Esc 关闭', 'secondary')];
   } else if (exitArmed) {
@@ -562,7 +668,7 @@ export function buildComposerLines(state: ComposerState): StyledLine[] {
   } else if (focus === 'inspector') {
     hint = [span('↑↓ 选择产物 · Enter 预览 · Tab 切换焦点', 'secondary')];
   } else if (runStatus === 'completed') {
-    hint = [span('/ 命令 · @ 产物 · Ctrl+R 历史 · Ctrl+B Inspector · ? 帮助', 'secondary')];
+    hint = [span('/ 命令 · @ 产物 · Ctrl+R 历史 · ? 帮助', 'secondary')];
   } else {
     const text = width >= 70
       ? '/ 命令 · @ 产物 · Tab 切换焦点 · Enter 发送 · Shift+Enter 换行 · ? 帮助'
@@ -571,7 +677,10 @@ export function buildComposerLines(state: ComposerState): StyledLine[] {
         : '/ 命令 · Tab 焦点 · ? 帮助';
     hint = [span(text, 'secondary')];
   }
-  lines.push(clipStyledLine(line(span(' ', 'muted'), ...hint), width));
+  const hintLead = focused && !overlayOpen
+    ? span(`${SYMBOLS.selected} `, 'accent', true)
+    : span('  ', 'muted');
+  lines.push(clipStyledLine(line(hintLead, ...hint), width));
   return lines;
 }
 
@@ -633,15 +742,16 @@ export function buildHistoryOverlayLines(options: HistoryOverlayOptions): Styled
     const out = experiment.metrics.outOfSampleAnnualized;
     const sharpe = experiment.metrics.outOfSampleSharpe;
     const meta = `OOS ${out === null ? '—' : `${out > 0 ? '+' : ''}${(out * 100).toFixed(1)}%`} · Sharpe ${sharpe === null ? '—' : sharpe.toFixed(2)}`;
-    lines.push(clipStyledLine(twoSided(
+    const row = clipStyledLine(twoSided(
       [
         span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),
-        span(experiment.id, selected ? 'accent' : 'foreground', selected),
+        span(experiment.id, selected ? 'strong' : 'foreground', selected),
         span(`  ${experiment.label ?? ''}`, selected ? 'foreground' : 'muted'),
       ],
-      [span(meta, 'muted')],
+      [span(meta, 'secondary')],
       width,
-    ), width));
+    ), width);
+    lines.push(selected ? fillLineBackground(row, width, 'border') : row);
   });
   lines.push({ spans: [] });
   const base = experiments[safe] ?? current;

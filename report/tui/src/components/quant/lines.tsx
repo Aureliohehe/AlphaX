@@ -5,6 +5,7 @@
 import React from 'react';
 import { Box, Text } from 'ink';
 import { displayWidth, truncateDisplay, wrapDisplay } from '../../layout.js';
+import { SYMBOLS } from '../../symbols.js';
 import type { Theme, ThemeColors } from '../../theme.js';
 
 export type ColorRole = keyof ThemeColors;
@@ -140,6 +141,63 @@ export function twoSided(left: StyledSpan[], right: StyledSpan[], width: number)
     return clipStyledLine(line(...clipped.spans, span(' '.repeat(gap), 'muted'), ...right), width);
   }
   return clipStyledLine(line(...left, ...right), width);
+}
+
+/** Fill a styled line to an exact cell width with a semantic background. */
+export function fillLineBackground(
+  value: StyledLine,
+  width: number,
+  background: ColorRole,
+): StyledLine {
+  const safeWidth = Math.max(1, width);
+  const clipped = clipStyledLine(value, safeWidth);
+  const spans = clipped.spans.map((item) => (
+    item.background ? item : { ...item, background }
+  ));
+  const used = spansWidth(spans);
+  if (used < safeWidth) {
+    spans.push(span(' '.repeat(safeWidth - used), 'foreground', false, background));
+  }
+  return { spans };
+}
+
+/** Prefix a light timeline rail while preserving content width and styling. */
+export function prefixTimelineRail(
+  value: StyledLine,
+  width: number,
+  options: {
+    railColor?: ColorRole;
+    contentBackground?: ColorRole;
+    railBackground?: ColorRole;
+  } = {},
+): StyledLine {
+  const safeWidth = Math.max(1, width);
+  if (safeWidth === 1) {
+    return {
+      spans: [span(SYMBOLS.verticalRule, options.railColor ?? 'border', false, options.railBackground)],
+    };
+  }
+  const railColor = options.railColor ?? 'border';
+  const contentBackground = options.contentBackground;
+  const contentWidth = safeWidth - 2;
+  const content = clipStyledLine(value, contentWidth);
+  const spans: StyledSpan[] = [
+    span(SYMBOLS.verticalRule, railColor, false, options.railBackground),
+    span(' ', railColor, false, contentBackground ?? options.railBackground),
+  ];
+  for (const item of content.spans) {
+    spans.push(contentBackground && !item.background ? { ...item, background: contentBackground } : item);
+  }
+  const used = spansWidth(spans);
+  if (used < safeWidth) {
+    spans.push(span(
+      ' '.repeat(safeWidth - used),
+      'foreground',
+      false,
+      contentBackground ?? options.railBackground,
+    ));
+  }
+  return { spans };
 }
 
 /** Fill a panel column with surface background and fixed height. */

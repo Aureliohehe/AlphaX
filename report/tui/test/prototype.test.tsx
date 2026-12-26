@@ -39,7 +39,8 @@ test('prototype renders Quiet Quant workspace and runs the simulated research fl
 
   await press(app, '\r', 120);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /YOU/);
+  assert.match(frame, /You/);
+  assert.match(frame, /AlphaX Agent/);
   assert.match(frame, /RESEARCH PIPELINE/);
   assert.match(frame, /Miner/);
 
@@ -198,7 +199,7 @@ test('prototype handles slash completion, artifact mentions and narrow inspector
   await press(narrow, '\u0002', 60);
   narrowFrame = narrow.lastFrame() ?? '';
   assert.match(narrowFrame, /INSPECTOR\s+Standalone/);
-  assert.match(narrowFrame, /AGENTS/);
+  assert.match(narrowFrame, /AGENT STATUS/);
   assert.match(narrowFrame, /PROGRESS/);
   await press(narrow, '\u0002', 60);
   narrowFrame = narrow.lastFrame() ?? '';

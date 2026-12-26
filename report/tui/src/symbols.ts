@@ -35,3 +35,24 @@ export const SYMBOLS = {
 } as const;
 
 export type SymbolName = keyof typeof SYMBOLS;
+
+/** Original AlphaX terminal emblem: a chamfered discovery aperture. */
+export const BRAND_LOGO_LINES = [
+  '   ▄███▄   ',
+  ' ▄█▀   ▀█▄ ',
+  '██   ◈   ██',
+  ' ▀█▄   ▄█▀ ',
+  '   ▀███▀   ',
+] as const;
+
+/** Narrow-terminal compact emblem using the same geometric silhouette. */
+export const BRAND_LOGO_COMPACT_LINES = [
+  ' ▄███▄ ',
+  '██ ◈ ██',
+  ' ▀███▀ ',
+] as const;
+
+export const BRAND_TAGLINE = 'A workspace for quantitative discovery.';
+
+/** Width-1, low-distraction pulse frames for active Agent indicators. */
+export const RUNNING_FRAMES = ['◉', '◎', '●', '◎'] as const;

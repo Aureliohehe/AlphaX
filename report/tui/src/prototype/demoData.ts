@@ -19,6 +19,8 @@ export const DEMO_WORKSPACE = '~/research/alphax';
 export const DEMO_SCOPE = 'CSI 300 · 2019–2025';
 export const DEMO_MODEL = 'DeepSeek';
 export const DEMO_PROMPT = '筛选低波动因子，在沪深 300 上验证样本外稳健性';
+/** 2019-01–2022-12 in-sample (48 months) vs 2023-01–2025-06 out-of-sample (30 months). */
+export const DEMO_SPLIT_RATIO = 48 / 78;
 
 export const DEMO_FULL_TEXT = [
   '**研究范围** 沪深 300（演示），样本内 2019-01 至 2022-12，样本外 2023-01 至 2025-06。',
@@ -92,7 +94,7 @@ export const DEMO_FACTORS: FactorRow[] = [
 export const DEMO_BACKTEST: BacktestSummaryData = {
   simulated: true,
   experimentId: 'exp-018',
-  subtitle: 'Out-of-sample evaluation',
+  subtitle: 'In-sample / Out-of-sample',
   periods: {
     inSample: '2019-01 – 2022-12',
     outOfSample: '2023-01 – 2025-06',
@@ -130,9 +132,9 @@ function buildCurve(
   const values: number[] = [];
   for (let index = 0; index < points; index += 1) {
     const t = points === 1 ? 1 : index / (points - 1);
-    const trend = t <= 0.72
-      ? earlyGain * (t / 0.72)
-      : earlyGain + lateGain * ((t - 0.72) / 0.28);
+    const trend = t <= DEMO_SPLIT_RATIO
+      ? earlyGain * (t / DEMO_SPLIT_RATIO)
+      : earlyGain + lateGain * ((t - DEMO_SPLIT_RATIO) / (1 - DEMO_SPLIT_RATIO));
     const envelope = Math.sin(Math.PI * t);
     const wobble = envelope * (
       Math.sin(index * 0.31 + seed) * 2.2

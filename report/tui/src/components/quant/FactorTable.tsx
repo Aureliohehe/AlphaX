@@ -55,13 +55,17 @@ export interface FactorTableOptions {
   expandedId?: string | null;
   title?: string;
   hint?: string;
+  focused?: boolean;
 }
 
 export function buildFactorTableLines(
   rows: FactorRow[],
   options: FactorTableOptions,
 ): StyledLine[] {
-  const { width, selectedIndex = 0, sortBy = 'rankIc', expandedId = null, title = 'FACTOR EVALUATION', hint } = options;
+  const {
+    width, selectedIndex = 0, sortBy = 'rankIc', expandedId = null,
+    title = 'FACTOR EVALUATION', hint, focused = false,
+  } = options;
   const lines: StyledLine[] = [
     line(
       span(title, 'heading', true),
@@ -99,7 +103,7 @@ export function buildFactorTableLines(
   sorted.forEach((row, index) => {
     const selected = index === safeSelected;
     const missing = row.rankIc === null && row.icir === null;
-    const bg = selected ? 'surface' : undefined;
+    const bg = selected ? (focused ? 'border' : 'surface') : undefined;
     const rowLine = line(
       span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected, bg),
       span(alignCell(row.name, nameWidth, 'left'), selected ? 'accent' : missing ? 'muted' : 'foreground', selected, bg),
@@ -116,7 +120,7 @@ export function buildFactorTableLines(
     }
     if (selected) {
       const used = spansWidth(rowLine.spans);
-      rowLine.spans.push(span(' '.repeat(Math.max(0, width - used)), 'foreground', false, 'surface'));
+      rowLine.spans.push(span(' '.repeat(Math.max(0, width - used)), 'foreground', false, focused ? 'border' : 'surface'));
     }
     lines.push(rowLine);
     if (expandedId === row.id) {
@@ -146,6 +150,7 @@ export function FactorTable({
   expandedId = null,
   title,
   hint,
+  focused = false,
 }: {
   rows: FactorRow[];
   theme: Theme;
@@ -156,6 +161,7 @@ export function FactorTable({
     selectedIndex,
     sortBy,
     expandedId,
+    focused,
     ...(title ? { title } : {}),
     ...(hint ? { hint } : {}),
   });

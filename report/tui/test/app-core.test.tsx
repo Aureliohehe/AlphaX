@@ -112,6 +112,8 @@ test('empty home shows header, store and new-session guidance', async () => {
   assert.match(frame, /◈/);
   assert.match(frame, /AlphaX/);
   assert.match(frame, /quantitative research/);
+  assert.match(frame, /A workspace for quantitative discovery\./);
+  assert.match(frame, /▄███▄/);
   assert.match(frame, /\/tmp\/research-local/);
   assert.match(frame, /START RESEARCH/);
   assert.match(frame, /Discover new alpha factors/);
@@ -233,6 +235,18 @@ test('advanced new session can override fields before creating', async () => {
   const call = bridge.calls.filter((item) => item.method === 'create_session').at(-1)!;
   assert.equal((call.params.model as Record<string, unknown>).name, 'fake-model');
   assert.equal((call.params.config as Record<string, unknown>).universe, 'S&P 500');
+  app.unmount();
+});
+
+test('welcome keeps brand center on short narrow terminals with compact emblem', async () => {
+  const { controller } = fixture();
+  const app = renderApp(controller, { columns: 80, rows: 24 });
+  await tick();
+  const frame = app.lastFrame() ?? '';
+  assert.match(frame, /A workspace for quantitative discovery\./);
+  assert.match(frame, /▄███▄/);
+  assert.match(frame, /START RESEARCH/);
+  assert.doesNotMatch(frame, /▄█▀   ▀█▄/);
   app.unmount();
 });
 

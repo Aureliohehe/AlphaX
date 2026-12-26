@@ -242,8 +242,8 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
   };
   const lines = buildSessionTranscriptLines(base);
   const text = plainLines(lines);
-  assert.match(text, /YOU · \d{2}:\d{2}/);
-  assert.match(text, /α Agent · Research summary · #1/);
+  assert.match(text, /◆ You · \d{2}:\d{2}/);
+  assert.match(text, /α AlphaX Agent · Research summary · #1/);
   assert.match(text, /结论 样本外回测需另行运行。/);
   assert.match(text, /✓ list_features/);
   assert.match(text, /3 approved fields/);
@@ -252,7 +252,9 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
   assert.match(text, /✓ submit_pair_evaluation/);
   assert.match(text, /e1a2b3c4 · queued/);
   assert.match(text, /context compacted.*covered 2 turns/);
-  assert.match(text, /RESEARCH RESULT\s+2\/4 completed · training-only diagnostic/);
+  assert.match(text, /RESEARCH RESULT\s+2\/4 completed · viewing 1\/4 · e1a2b3c4 · training-only/);
+  const resultHeading = lines.find((entry) => plainLines([entry]).includes('RESEARCH RESULT'));
+  assert.ok(resultHeading?.spans.some((part) => part.background === 'surface'));
   assert.match(text, /EVALUATION e1a2b3c4 · ✓ completed · attempts 1/);
   assert.match(text, /Control\s+-\(ts_std\(return_5d, 2\)\)/);
   assert.match(text, /Variant\s+-\(ts_std\(return_5d, 5\)\)/);
@@ -288,7 +290,7 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
 });
 
 test('real inspector shows scope, experiments, real token usage and evaluation artifacts', () => {
-  const inspector = plainLines(buildSessionInspectorLines({
+  const inspectorLines = buildSessionInspectorLines({
     width: 38,
     height: 42,
     show: makeShow() as never,
@@ -299,9 +301,10 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
     selectedEval: 0,
     expandedTools: false,
     store: '/tmp/research-store',
-  }));
+  });
+  const inspector = plainLines(inspectorLines);
   assert.match(inspector, /INSPECTOR\s+Focus/);
-  assert.match(inspector, /AGENTS/);
+  assert.match(inspector, /AGENT STATUS/);
   assert.match(inspector, /Research Agent · Research summary/);
   assert.match(inspector, /model calls 2 · tools 1 · turns 2/);
   assert.match(inspector, /SCOPE/);
@@ -310,9 +313,14 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
   assert.match(inspector, /train 2019-01-02 – 2022-12-30/);
   assert.match(inspector, /as_of 2025-06-30 · 42 features/);
   assert.match(inspector, /EXPERIMENTS\s+4/);
-  assert.match(inspector, /e2b3c4d5 failed/);
-  assert.match(inspector, /e3c4d5e6 unavailable\?/);
-  assert.match(inspector, /e4d5e6f7 completed/);
+  assert.match(inspector, /› ✓ e1a2b3c4\s+completed\s+viewing/);
+  const selectedExperiment = inspectorLines.find((entry) => (
+    plainLines([entry]).includes('e1a2b3c4') && plainLines([entry]).includes('viewing')
+  ));
+  assert.ok(selectedExperiment?.spans.some((part) => part.background === 'border'));
+  assert.match(inspector, /e2b3c4d5\s+failed/);
+  assert.match(inspector, /e3c4d5e6\s+unavailable\?/);
+  assert.match(inspector, /e4d5e6f7\s+completed/);
   assert.match(inspector, /CONTEXT/);
   assert.match(inspector, /tokens 2\.3k/);
   assert.match(inspector, /prompt 2\.1k · completion 170/);
@@ -342,8 +350,10 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
     selectedEval: 0,
     expandedTools: false,
     standalone: true,
+    spinnerFrame: 1,
   }));
   assert.match(runningInspector, /INSPECTOR\s+Standalone/);
+  assert.match(runningInspector, /◎ Research Agent · Researching/);
   assert.match(runningInspector, /Research Agent · Researching/);
   assert.match(runningInspector, /model calls 1 · tools 2/);
   assert.match(runningInspector, /tokens 2\.4k/);

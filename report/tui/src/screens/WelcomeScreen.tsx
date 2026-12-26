@@ -13,7 +13,12 @@ import {
 import { buildHeaderTextLines } from '../components/header-lines.js';
 import { TOO_SMALL_COLUMNS, alignCell, displayWidth, truncateDisplay } from '../layout.js';
 import type { Theme } from '../theme.js';
-import { SYMBOLS } from '../symbols.js';
+import {
+  BRAND_LOGO_COMPACT_LINES,
+  BRAND_LOGO_LINES,
+  BRAND_TAGLINE,
+  SYMBOLS,
+} from '../symbols.js';
 import type { SessionPreset } from '../session/presets.js';
 import { buildSessionComposerLines } from '../session/builders.js';
 import { RESEARCH_SUGGESTIONS } from '../welcome.js';
@@ -27,6 +32,23 @@ function centered(spans: StyledSpan[], width: number): StyledLine {
     ...spans,
     span(' '.repeat(right), 'muted'),
   );
+}
+
+function brandLogoLines(compact: boolean, width: number): StyledLine[] {
+  const source = compact ? BRAND_LOGO_COMPACT_LINES : BRAND_LOGO_LINES;
+  return source.map((row) => {
+    const markIndex = row.indexOf(SYMBOLS.brand);
+    if (markIndex < 0) {
+      return centered([span(row, 'accent', true)], width);
+    }
+    const before = row.slice(0, markIndex);
+    const after = row.slice(markIndex + SYMBOLS.brand.length);
+    const spans: StyledSpan[] = [];
+    if (before) spans.push(span(before, 'accent', true));
+    spans.push(span(SYMBOLS.brand, 'strong', true));
+    if (after) spans.push(span(after, 'accent', true));
+    return centered(spans, width);
+  });
 }
 
 function suggestionLine(
@@ -95,6 +117,10 @@ export function WelcomeScreen({
     workspace: store,
     scope,
   }), [columns, store, scope]);
+  const compactLogo = columns < 72 || (heightRows !== null && heightRows > 0 && heightRows < 26);
+  const welcomeHint = query
+    ? 'Enter 以该问题开始研究 · Esc 清空'
+    : 'Enter 开始研究 · ↑↓ 选择研究任务 · 输入自定义问题';
   const composerLines = useMemo(() => buildSessionComposerLines({
     width: contentWidth,
     draft: query,
@@ -109,8 +135,8 @@ export function WelcomeScreen({
     scrollNotice: null,
     exitArmed: false,
     placeholder: 'Describe your research question...',
-    idleHint: 'Enter 开始研究 · @ 产物 · / 命令 · ? 帮助',
-  }), [contentWidth, query, creating, message]);
+    idleHint: welcomeHint,
+  }), [contentWidth, query, creating, message, welcomeHint]);
 
   if (columns < TOO_SMALL_COLUMNS) {
     return (
@@ -126,9 +152,9 @@ export function WelcomeScreen({
   );
   const showDescription = contentWidth >= 54;
   const bodyLines: StyledLine[] = [
-    centered([span(SYMBOLS.brand, 'accent', true)], contentWidth),
+    ...brandLogoLines(compactLogo, contentWidth),
     centered([span('AlphaX', 'strong', true)], contentWidth),
-    centered([span('Your quantitative research partner.', 'secondary')], contentWidth),
+    centered([span(BRAND_TAGLINE, 'secondary')], contentWidth),
     { spans: [] },
     line(span('START RESEARCH', 'heading', true)),
   ];
@@ -145,7 +171,7 @@ export function WelcomeScreen({
     span(`${preset.name} local`, 'secondary'),
   ];
   const sessionsHint = sessionsCount > 0 ? `Tab Sessions (${sessionsCount}) · ` : '';
-  const rightText = (columns - 2) >= 104
+  const rightText = (columns - 2) >= 112
     ? `↑↓ Select · Enter Start · ${sessionsHint}Ctrl+N · ? Help · Ctrl+C Quit`
     : (columns - 2) >= 86
       ? `Enter Start · ${sessionsHint}Ctrl+N · ? Help`
