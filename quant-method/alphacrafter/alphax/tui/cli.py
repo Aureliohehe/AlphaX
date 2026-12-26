@@ -22,5 +22,5 @@ def run(args) -> int:
         store=args.store,
         session_id=args.session,
         branch_id=args.branch,
-        theme=args.theme,
+        theme_name=args.theme,
     )
