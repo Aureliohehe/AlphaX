@@ -146,65 +146,95 @@ test('home lists sessions, filters by typing and opens selected with Enter', asy
   app.unmount();
 });
 
-test('new session form validates errors and creates a session', async () => {
+test('new session quick start validates errors and creates with built-in defaults', async () => {
   const { bridge, controller } = fixture();
   const app = renderApp(controller);
   await tick();
   app.stdin.write('n');
   await tick();
-  assert.match(app.lastFrame() ?? '', /新建研究会话/);
-  // Default focus starts on market; Tab through fields.
-  const values = [
-    undefined, // market already us
-    'synthetic',
-    'panel.csv',
-    'calendar.csv',
-    '2023-01-10',
-    '2023-01-10',
-    '2023-01-01',
-    '',
-    'fake-model',
-    '',
-  ];
-  // Fill universe with invalid dates first.
-  app.stdin.write('\t');
+  let frame = app.lastFrame() ?? '';
+  assert.match(frame, /新建研究会话/);
+  assert.match(frame, /快速开始/);
+  assert.match(frame, /S&P 500/);
+  assert.match(frame, /2016-01-04 → 2022-12-30/);
+  assert.match(frame, /Enter 直接创建/);
+
+  // Advanced settings are prefilled and Esc returns to quick start.
+  app.stdin.write('a');
   await tick();
-  await type(app, 'synthetic');
-  app.stdin.write('\t');
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /高级设置/);
+  assert.match(frame, /S&P 500/);
+  assert.match(frame, /2022-12-30/);
+  app.stdin.write('\u001b');
   await tick();
-  await type(app, 'panel.csv');
-  app.stdin.write('\t');
-  await tick();
-  await type(app, 'calendar.csv');
-  app.stdin.write('\t');
-  await tick();
-  await type(app, '2023-01-10');
-  app.stdin.write('\t');
-  await tick();
-  await type(app, '2023-01-10');
-  app.stdin.write('\t');
-  await tick();
-  await type(app, '2023-01-01');
-  // Skip memory (tab), model default ok, skip base_url.
-  app.stdin.write('\t');
-  await tick();
-  app.stdin.write('\t');
-  await tick();
-  app.stdin.write('\t');
-  await tick();
+
   bridge.nextCreateError = 'train_start <= train_end <= as_of';
   app.stdin.write('\r');
   await tick();
   await tick();
   assert.match(app.lastFrame() ?? '', /新建研究会话/);
   assert.match(app.lastFrame() ?? '', /train_start/);
-  // Next submit succeeds.
+
+  // Next submit succeeds with the detected preset.
   app.stdin.write('\r');
   await tick();
   await tick();
-  const frame = app.lastFrame() ?? '';
-  assert.match(frame, /synthetic/);
+  frame = app.lastFrame() ?? '';
+  assert.match(frame, /S&P 500/);
   assert.equal(controller.currentSessionId, 'session-new');
+  const call = bridge.calls.filter((item) => item.method === 'create_session').at(-1)!;
+  const config = call.params.config as Record<string, string>;
+  assert.equal(config.market, 'us');
+  assert.equal(config.universe, 'S&P 500');
+  assert.equal(config.as_of, '2022-12-30');
+  assert.equal(config.train_start, '2016-01-04');
+  assert.equal(config.train_end, '2022-12-30');
+  assert.match(config.panel, /sp500_features_label_dates\.csv\.gz$/);
+  assert.match(config.calendar, /sp500_xnys_xcal_4_13_3\.csv$/);
+  assert.deepEqual(call.params.model, { name: 'deepseek-flash', baseUrl: '' });
+  app.unmount();
+});
+
+test('advanced new session can override fields before creating', async () => {
+  const { bridge, controller } = fixture();
+  const app = renderApp(controller);
+  await tick();
+  app.stdin.write('n');
+  await tick();
+  app.stdin.write('a');
+  await tick();
+  // Fields: market, universe, panel, calendar, as_of, train_start, train_end, memory_db, model, base_url
+  for (let index = 0; index < 8; index += 1) {
+    app.stdin.write('\t');
+    await tick();
+  }
+  // Clear the prefilled default model and type a custom one.
+  for (let index = 0; index < 16; index += 1) {
+    app.stdin.write('\u007f');
+    await tick();
+  }
+  await type(app, 'fake-model');
+  app.stdin.write('\r');
+  await tick();
+  await tick();
+  const call = bridge.calls.filter((item) => item.method === 'create_session').at(-1)!;
+  assert.equal((call.params.model as Record<string, unknown>).name, 'fake-model');
+  assert.equal((call.params.config as Record<string, unknown>).universe, 'S&P 500');
+  app.unmount();
+});
+
+test('empty home Enter opens the quick start form', async () => {
+  const { controller } = fixture();
+  const app = renderApp(controller);
+  await tick();
+  assert.match(app.lastFrame() ?? '', /暂无研究会话/);
+  app.stdin.write('\r');
+  await tick();
+  assert.match(app.lastFrame() ?? '', /快速开始/);
+  app.stdin.write('\u001b');
+  await new Promise<void>((resolve) => setTimeout(resolve, 80));
+  assert.match(app.lastFrame() ?? '', /暂无研究会话/);
   app.unmount();
 });
 

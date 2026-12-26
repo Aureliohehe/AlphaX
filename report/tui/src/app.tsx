@@ -5,7 +5,7 @@ import { Header } from './components/Chrome.js';
 import { LinesView, line, span } from './components/quant/lines.js';
 import { HomeScreen } from './screens/HomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
-import { NEW_SESSION_FIELDS, NewSessionScreen } from './screens/NewSessionScreen.js';
+import { NEW_SESSION_FIELDS, NewSessionScreen, type NewSessionMode } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
 import { PrototypeScreen } from './prototype/PrototypeScreen.js';
 import { canSplit, truncateDisplay, truncateMiddle } from './layout.js';
@@ -21,6 +21,7 @@ import {
   type EvaluationCard,
   type SessionRow,
 } from './view.js';
+import { detectDefaultPreset, type SessionPreset } from './session/presets.js';
 import {
   applySessionArtifactMention,
   buildEvaluationDetailLines,
@@ -121,6 +122,9 @@ export function AlphaXTuiApp({
   const [newValues, setNewValues] = useState<Record<string, string>>(defaultNewValues);
   const [newField, setNewField] = useState(0);
   const [newError, setNewError] = useState('');
+  const [newMode, setNewMode] = useState<NewSessionMode>('quick');
+  const [newPreset, setNewPreset] = useState<SessionPreset>(() => detectDefaultPreset());
+  const [newCreating, setNewCreating] = useState(false);
 
   const refreshSessions = async () => {
     try {
@@ -236,15 +240,27 @@ export function AlphaXTuiApp({
   };
 
   const openNewSession = () => {
-    setNewValues(defaultNewValues());
+    const preset = detectDefaultPreset();
+    setNewPreset(preset);
+    setNewMode('quick');
     setNewField(0);
     setNewError('');
+    setNewCreating(false);
+    setNewValues(preset.available ? { ...defaultNewValues(), ...preset.config } : defaultNewValues());
     setOverlay('new');
   };
 
   const submitNewSession = async () => {
+    if (newCreating) return;
+    if (newMode === 'quick' && !newPreset.available) {
+      setNewMode('advanced');
+      setNewField(0);
+      setNewError(newPreset.reason ?? '未检测到内置数据，请填写本地数据路径与日期');
+      return;
+    }
+    const source = newMode === 'quick' ? newPreset.config : newValues;
     const values = Object.fromEntries(
-      Object.entries(newValues).map(([key, value]) => [key, value.trim()]),
+      Object.entries(source).map(([key, value]) => [key, String(value).trim()]),
     );
     const config: Record<string, unknown> = {
       market: values.market,
@@ -256,11 +272,14 @@ export function AlphaXTuiApp({
       train_end: values.train_end,
     };
     if (values.memory_db) config.memory_db = values.memory_db;
+    setNewCreating(true);
+    setNewError('');
     try {
       await controller.createSession(config, process.cwd(), {
         name: values.model,
         baseUrl: values.base_url,
       });
+      setNewCreating(false);
       setOverlay(null);
       setScreen('session');
       setMessage(null);
@@ -269,6 +288,7 @@ export function AlphaXTuiApp({
       setSelectedEval(0);
       resetScroll();
     } catch (error) {
+      setNewCreating(false);
       setNewError(errorMessage(error));
     }
   };
@@ -324,8 +344,33 @@ export function AlphaXTuiApp({
   };
 
   const handleNewOverlayInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    if (newCreating) return;
+    if (newMode === 'quick') {
+      if (key.escape) {
+        setOverlay(null);
+        return;
+      }
+      if (input === 'a' || input === 'A') {
+        setNewMode('advanced');
+        setNewField(0);
+        setNewError('');
+        return;
+      }
+      if (key.return) {
+        if (newPreset.available) {
+          void submitNewSession();
+        } else {
+          setNewMode('advanced');
+          setNewField(0);
+          setNewError(newPreset.reason ?? '请配置本地数据路径与日期');
+        }
+      }
+      return;
+    }
     if (key.escape) {
-      setOverlay(null);
+      setNewMode('quick');
+      setNewValues(newPreset.available ? { ...defaultNewValues(), ...newPreset.config } : defaultNewValues());
+      setNewError('');
       return;
     }
     if (key.tab) {
@@ -550,6 +595,10 @@ export function AlphaXTuiApp({
       return;
     }
     if (key.return) {
+      if (filteredRows.length === 0 && !query.trim()) {
+        openNewSession();
+        return;
+      }
       void openSelected();
       return;
     }
@@ -950,6 +999,9 @@ export function AlphaXTuiApp({
             error={newError}
             columns={columns}
             theme={theme}
+            mode={newMode}
+            preset={newPreset}
+            creating={newCreating}
           />
         </Box>
       </Box>

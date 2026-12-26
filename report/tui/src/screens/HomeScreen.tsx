@@ -50,7 +50,7 @@ export function HomeScreen({
         {rows.length === 0 ? (
           <Box flexDirection="column">
             <Text color={theme.colors.foreground}>暂无研究会话</Text>
-            <Text color={theme.colors.muted}>按 n 新建研究会话，或切换 store 目录。</Text>
+            <Text color={theme.colors.muted}>按 Enter 或 n 使用默认数据快速新建会话，创建后即可开始研究。</Text>
           </Box>
         ) : (
           rows.map((row, index) => (
@@ -66,7 +66,9 @@ export function HomeScreen({
         {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
       </Box>
       <StatusBar
-        left={`${rows.length} 个会话 · Enter 打开 · n 新建 · 输入筛选 · ? 帮助 · q 退出`}
+        left={rows.length === 0
+          ? '暂无会话 · Enter 或 n 新建 · 输入筛选 · ? 帮助 · q 退出'
+          : `${rows.length} 个会话 · Enter 打开 · n 新建 · 输入筛选 · ? 帮助 · q 退出`}
         right="Home"
         theme={theme}
       />

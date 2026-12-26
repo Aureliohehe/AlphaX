@@ -339,6 +339,7 @@ Agent 流式文本 → 多 Agent Pipeline → 工具调用摘要 → FactorTable
 - [11-real-narrow-inspector.png](docs/screenshots/11-real-narrow-inspector.png)：80 列独立 Inspector
 - [12-real-streaming.png](docs/screenshots/12-real-streaming.png)：真实 SSE 流式回复运行状态
 - [13-ansi-fallback.png](docs/screenshots/13-ansi-fallback.png)：16 色 ANSI 降级主题
+- [14-new-session-quickstart.png](docs/screenshots/14-new-session-quickstart.png)：面向新手的快速开始（内置本地数据自动预填）
 
 Stage 3 已将上述组件/布局接入现有 Python bridge 的真实 `ShowData`、AgentEvent、
 工具调用、评估与产物数据（不改动业务真源）；真实会话截图来自通过
@@ -369,6 +370,11 @@ Composer/Status 布局与语义 token：
 
 
 ## 9. Stage 4 Visual Refinement Summary
+
+**新手快速开始（可发现性）**：新建会话默认进入 Quick Start，自动检测仓库内置
+S&P 500 面板/交易日历并预填研究区间与模型；`Enter` 一次创建真实会话，`a` 才进入
+高级设置，内置数据缺失时给出明确原因并自动引导到高级设置。空会话首页 `Enter`
+也可直接打开快速开始。
 
 针对真实终端截图做了三轮审计与迭代：
 
