@@ -302,6 +302,236 @@ class ResearchSessions:
             and item.get("config_fingerprint") == active_revision["config_fingerprint"]
         ]
 
+    def _plan_revision_issues(self, session_row, experiment_row, revision_row, pair=None):
+        issues = []
+        experiment_id = experiment_row["id"]
+        revision = revision_row["revision"]
+        try:
+            raw_scope = session_row["scope"]
+            scope = raw_scope if isinstance(raw_scope, dict) else json.loads(raw_scope)
+        except (TypeError, ValueError):
+            scope = None
+            issues.append("Session scope is unreadable")
+        snapshot = None
+        try:
+            snapshot = json.loads(revision_row["scope_snapshot_json"])
+            if not isinstance(snapshot, dict):
+                raise ValueError("not an object")
+        except (TypeError, ValueError):
+            snapshot = None
+            issues.append(f"Plan revision {revision} scope snapshot is unreadable")
+        protocol = None
+        try:
+            protocol = json.loads(revision_row["protocol_json"])
+            if not isinstance(protocol, dict):
+                raise ValueError("not an object")
+        except (TypeError, ValueError):
+            protocol = None
+            issues.append(f"Plan revision {revision} protocol is unreadable")
+        if isinstance(scope, dict):
+            try:
+                current_snapshot = build_scope_snapshot(scope)
+            except ValueError as error:
+                issues.append(f"Session scope is invalid: {error}")
+            else:
+                if snapshot is not None and current_snapshot != snapshot:
+                    issues.append(
+                        f"Session scope snapshot changed since plan revision {revision} was created"
+                    )
+        if snapshot is not None:
+            try:
+                verify_scope_snapshot(snapshot)
+            except ValueError as error:
+                issues.append(str(error))
+        if isinstance(scope, dict):
+            try:
+                current_dataset = dataset_fingerprint(scope)
+            except ValueError as error:
+                issues.append(f"Dataset fingerprint is invalid: {error}")
+            else:
+                if current_dataset != revision_row["dataset_fingerprint"]:
+                    issues.append("Dataset fingerprint changed since the plan revision was created")
+        if experiment_row["dataset_fingerprint"] != revision_row["dataset_fingerprint"]:
+            issues.append("Experiment dataset fingerprint does not match the plan revision")
+        code_version = code_version_snapshot()
+        if code_version != revision_row["code_version"]:
+            issues.append(
+                "Code version changed since the plan revision was created "
+                f"({revision_row['code_version']!r} -> {code_version!r})"
+            )
+        if experiment_row["code_version"] != revision_row["code_version"]:
+            issues.append("Experiment code version does not match the plan revision")
+        if isinstance(protocol, dict):
+            hypothesis = revision_row["hypothesis"]
+            try:
+                expected_plan = research_plan_fingerprint(hypothesis, protocol)
+            except ValueError as error:
+                issues.append(f"Plan fingerprint cannot be verified: {error}")
+            else:
+                if expected_plan != revision_row["plan_fingerprint"]:
+                    issues.append("Plan fingerprint does not match the stored hypothesis and protocol")
+            try:
+                expected_config = research_config_fingerprint(
+                    protocol, snapshot if isinstance(snapshot, dict) else {},
+                    revision_row["dataset_fingerprint"], revision_row["code_version"],
+                )
+            except ValueError as error:
+                issues.append(f"Config fingerprint cannot be verified: {error}")
+            else:
+                if expected_config != revision_row["config_fingerprint"]:
+                    issues.append("Config fingerprint does not match the stored plan conditions")
+            if experiment_row["config_fingerprint"] != revision_row["config_fingerprint"]:
+                issues.append("Experiment config fingerprint does not match the plan revision")
+            if pair is not None:
+                expected_pair = {
+                    "control": protocol.get("control"),
+                    "variant": protocol.get("variant"),
+                }
+                if pair != expected_pair:
+                    issues.append(
+                        "Submitted pair does not match the approved research plan "
+                        "control/variant expressions"
+                    )
+        elif pair is not None:
+            issues.append("Approved research plan protocol is missing")
+        return issues
+
+    def _validated_plan_submission(self, db, session_row, experiment_id, revision, pair):
+        experiment = self._experiment_row(db, experiment_id)
+        if type(revision) is not int or revision <= 0:
+            raise ValueError("Revision must be a positive integer")
+        if experiment["source_session_id"] != session_row["id"]:
+            raise ValueError(f"Experiment {experiment_id} does not belong to this research session")
+        if revision != experiment["active_revision"]:
+            raise ValueError(
+                f"Revision {revision} is not the active revision "
+                f"{experiment['active_revision']} for {experiment_id}"
+            )
+        if experiment["plan_status"] != "approved":
+            raise ValueError(
+                f"Research plan for {experiment_id} is not approved "
+                f"(status: {experiment['plan_status']})"
+            )
+        revision_row = db.execute(
+            "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+            (experiment_id, revision),
+        ).fetchone()
+        if revision_row is None:
+            raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
+        if revision_row["state"] != "approved" or not revision_row["approved_at"]:
+            raise ValueError(
+                f"Research plan revision {revision} for {experiment_id} is not approved "
+                f"(state: {revision_row['state']})"
+            )
+        issues = self._plan_revision_issues(session_row, experiment, revision_row, pair)
+        if issues:
+            raise ValueError(
+                f"Research plan revision {revision} for {experiment_id} cannot queue an "
+                f"evaluation: {'; '.join(dict.fromkeys(issues))}. "
+                "Edit the plan and approve the new revision."
+            )
+        return experiment, revision_row
+
+    def _submit_pair_for_experiment(self, session_id, experiment_id, revision, control, variant):
+        with self._db() as db:
+            session_row = db.execute("SELECT * FROM sessions WHERE id=?", (session_id,)).fetchone()
+            if session_row is None:
+                raise ValueError("Unknown research session")
+            try:
+                scope = json.loads(session_row["scope"])
+            except (TypeError, ValueError) as error:
+                raise ValueError("Session scope is unreadable") from error
+            features = scope.get("features") if isinstance(scope, dict) else None
+            if features is not None and not isinstance(features, list):
+                features = None
+            pair = {}
+            for role, value in (("control", control), ("variant", variant)):
+                try:
+                    pair[role] = canonical_expression(value, features)
+                except (TypeError, ValueError) as error:
+                    raise ValueError(f"Invalid {role} expression: {error}") from error
+            if pair["control"] == pair["variant"]:
+                raise ValueError("Control and variant must be different expressions")
+            self._validated_plan_submission(db, session_row, experiment_id, revision, pair)
+            evaluation_id = digest([_PAIR_VERSION, session_id, pair])
+            db.execute(
+                """INSERT INTO evaluations(session_id,id,pair,status) VALUES(?,?,?,'queued')
+                   ON CONFLICT(session_id,id) DO NOTHING""",
+                (session_id, evaluation_id, encode(pair)),
+            )
+        self.record_experiment_evidence(experiment_id, revision, session_id, evaluation_id)
+        return self.get_evaluation(session_id, evaluation_id) | {
+            "experiment_id": experiment_id,
+            "revision": revision,
+        }
+
+    def _evaluation_gate_issues(self, db, session, evaluation_row):
+        rows = db.execute(
+            """SELECT * FROM experiment_evidence
+               WHERE session_id=? AND evaluation_id=?
+               ORDER BY created_at ASC, rowid ASC""",
+            (evaluation_row["session_id"], evaluation_row["id"]),
+        ).fetchall()
+        if not rows:
+            return []
+        try:
+            pair = json.loads(evaluation_row["pair"])
+        except (TypeError, ValueError):
+            pair = None
+        issues = []
+        if not isinstance(pair, dict) or set(pair) != {"control", "variant"}:
+            issues.append("Registered evaluation pair is invalid")
+            pair = None
+        for evidence in rows:
+            experiment_id = evidence["experiment_id"]
+            prefix = f"Experiment {experiment_id}"
+            experiment = db.execute(
+                "SELECT * FROM experiments WHERE id=?", (experiment_id,),
+            ).fetchone()
+            if experiment is None:
+                issues.append(f"{prefix} is missing")
+                continue
+            if (experiment["source_session_id"] is not None
+                    and experiment["source_session_id"] != session["id"]):
+                issues.append(f"{prefix} does not belong to this research session")
+            if experiment["plan_status"] != "approved":
+                issues.append(
+                    f"{prefix} plan status is {experiment['plan_status']}, not approved"
+                )
+            active = experiment["active_revision"]
+            if evidence["plan_revision"] != active:
+                issues.append(
+                    f"{prefix} evidence revision {evidence['plan_revision']} "
+                    f"is not the active revision {active}"
+                )
+            revision_row = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (experiment_id, evidence["plan_revision"]),
+            ).fetchone()
+            if revision_row is None:
+                issues.append(
+                    f"{prefix} evidence revision {evidence['plan_revision']} is missing"
+                )
+                continue
+            if revision_row["state"] != "approved" or not revision_row["approved_at"]:
+                issues.append(
+                    f"{prefix} plan revision {revision_row['revision']} state is "
+                    f"{revision_row['state']}, not approved"
+                )
+            if (evidence["plan_fingerprint"] != revision_row["plan_fingerprint"]
+                    or evidence["config_fingerprint"] != revision_row["config_fingerprint"]):
+                issues.append(
+                    f"{prefix} evidence fingerprints do not match plan revision "
+                    f"{revision_row['revision']}"
+                )
+            issues.extend(
+                f"{prefix}: {issue}"
+                for issue in self._plan_revision_issues(
+                    session, experiment, revision_row, pair,
+                )
+            )
+        return issues
+
     @staticmethod
     def _primary_metric(protocol, active_revision, evidence):
         if not isinstance(protocol, dict) or active_revision is None:
@@ -729,11 +959,11 @@ class ResearchSessions:
             ).fetchone()
             if revision_row is None:
                 raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
-            if (revision_row["state"] != "awaiting_confirmation"
-                    or experiment["plan_status"] != "awaiting_confirmation"):
+            if (revision_row["state"] not in ("awaiting_confirmation", "approved")
+                    or experiment["plan_status"] not in ("awaiting_confirmation", "approved")):
                 raise ValueError(
                     f"Research plan revision {revision} is not awaiting confirmation "
-                    f"(current state: {revision_row['state']}) and cannot be rejected"
+                    f"or approved (current state: {revision_row['state']}) and cannot be rejected"
                 )
             db.execute(
                 """UPDATE experiment_plan_revisions SET state='rejected'
@@ -1292,7 +1522,7 @@ class ResearchSessions:
                 "Pair evaluations use mature training labels only. "
                 "A queued experiment has no metrics until it is executed. Cite its ID when reporting actual results.",
             )
-            tools = self._tools(session_id, scope, context)
+            tools = self._tools(session_id, scope, context, turn_id=turn_id)
             result = run_agent(model, (*history, Message("user", prompt)), context, tools=tools,
                                system_prompt=research_prompt(context, tools),
                                on_event=observe, is_cancelled=is_cancelled)
@@ -1317,7 +1547,7 @@ class ResearchSessions:
                        (turn_id, encode(payload)))
         return AgentEvent("run_finished", payload)
 
-    def _tools(self, session_id, scope, context):
+    def _tools(self, session_id, scope, context, turn_id=None):
         def recall(_arguments):
             path = scope["memory_db"]
             evidence = MinerMemory(Path(path), read_only=True).recall(
@@ -1325,15 +1555,82 @@ class ResearchSessions:
             ) if path else []
             return {"evidence": evidence, "memory_configured": bool(path)}
 
-        def submit(arguments):
-            pair = {role: canonical_expression(arguments[role], context.features) for role in ("control", "variant")}
-            if pair["control"] == pair["variant"]:
-                raise ValueError("Control and variant must be different expressions")
-            evaluation_id = digest([_PAIR_VERSION, session_id, pair])
+        def propose(arguments):
+            if turn_id is None:
+                raise ValueError("propose_research_plan requires an active research turn")
             with self._db() as db:
-                db.execute("""INSERT INTO evaluations(session_id,id,pair,status) VALUES(?,?,?,'queued')
-                              ON CONFLICT(session_id,id) DO NOTHING""", (session_id, evaluation_id, encode(pair)))
-            return self.get_evaluation(session_id, evaluation_id)
+                turn = db.execute(
+                    """SELECT l.branch_id FROM turns t
+                       JOIN turn_lineage l ON l.turn_id=t.id
+                       WHERE t.id=? AND t.session_id=?""",
+                    (turn_id, session_id),
+                ).fetchone()
+            if turn is None:
+                raise ValueError("Current research turn is unavailable")
+            detail = self.create_research_plan(
+                session_id, arguments["plan"], branch_id=turn["branch_id"],
+                source_turn_id=turn_id, created_from="agent",
+            )
+            active = detail["active_plan"] or {}
+            return {
+                "experiment_id": detail["id"],
+                "revision": detail["active_revision"],
+                "plan_fingerprint": active.get("plan_fingerprint"),
+                "status": detail["plan_status"],
+                "plan_status": detail["plan_status"],
+                "run_status": detail["run_status"],
+                "stage": detail["stage"],
+                "title": detail["title"],
+                "hypothesis": active.get("hypothesis"),
+                "config_fingerprint": detail["config_fingerprint"],
+                "dataset_fingerprint": detail["dataset_fingerprint"],
+                "code_version": detail["code_version"],
+                "checks": detail["checks"],
+            }
+
+        def submit_planned(arguments):
+            experiment = arguments["experiment"]
+            if not isinstance(experiment, dict) or set(experiment) != {"id", "revision"}:
+                raise ValueError("experiment must be an object with exactly id and revision")
+            experiment_id = experiment["id"]
+            revision = experiment["revision"]
+            if not isinstance(experiment_id, str) or not experiment_id.strip():
+                raise ValueError("experiment.id must be non-empty text")
+            if type(revision) is not int or revision <= 0:
+                raise ValueError("experiment.revision must be a positive integer")
+            return self._submit_pair_for_experiment(
+                session_id, experiment_id, revision,
+                arguments["control"], arguments["variant"],
+            )
+
+        def submit(arguments):
+            with self._db() as db:
+                approved = db.execute(
+                    """SELECT id,active_revision FROM experiments
+                       WHERE source_session_id=? AND plan_status='approved'
+                       ORDER BY created_at ASC, rowid ASC""",
+                    (session_id,),
+                ).fetchall()
+            if not approved:
+                raise ValueError(
+                    "No approved research experiment exists in this session. Create a plan "
+                    "with propose_research_plan and approve it before submitting pair "
+                    "evaluations, or use submit_planned_pair_evaluation with an experiment."
+                )
+            if len(approved) > 1:
+                identifiers = ", ".join(
+                    f"{row['id']}@{row['active_revision']}" for row in approved
+                )
+                raise ValueError(
+                    "Multiple approved research experiments exist in this session: "
+                    f"{identifiers}. Use submit_planned_pair_evaluation with the "
+                    "experiment id and revision."
+                )
+            row = approved[0]
+            return self._submit_pair_for_experiment(
+                session_id, row["id"], row["active_revision"],
+                arguments["control"], arguments["variant"],
+            )
 
         def get(arguments):
             evaluation_id = arguments["evaluation"].get("id")
@@ -1344,9 +1641,25 @@ class ResearchSessions:
         return (
             *research_tools(context),
             Tool("recall_evidence", "Read up to six compatible training evidence records.", (), recall),
+            Tool(
+                "propose_research_plan",
+                "Propose a research plan for confirmation. Pass plan as a JSON object with "
+                "hypothesis, market, universe, as_of, train_start, train_end, "
+                "prediction_horizons, metrics, primary_metric, control AST, variant AST and "
+                "falsification_criteria.",
+                ("plan",), propose,
+            ),
+            Tool(
+                "submit_planned_pair_evaluation",
+                "Queue a training diagnostic for an approved experiment revision. Pass "
+                "experiment with id and revision fields, the original AST in control and "
+                "the alternative AST in variant; both must match the approved plan.",
+                ("experiment", "control", "variant"), submit_planned,
+            ),
             Tool("submit_pair_evaluation", "Queue a training diagnostic for two factor ASTs. "
-                 "Pass the original AST in control and the alternative AST in variant.",
-                 ("control", "variant"), submit),
+                 "Pass the original AST in control and the alternative AST in variant. "
+                 "Requires exactly one approved experiment in this session; otherwise use "
+                 "submit_planned_pair_evaluation.", ("control", "variant"), submit),
             Tool("get_pair_evaluation", "Read queued status or published metrics. Pass evaluation with its id field.",
                  ("evaluation",), get),
         )
@@ -1413,7 +1726,17 @@ class ResearchSessions:
 
     def evaluate(self, session_id, evaluation_id, evaluator):
         session = self.session(session_id)
-        self._evaluation(session_id, evaluation_id)
+        evaluation_row = self._evaluation(session_id, evaluation_id)
+        with self._db() as db:
+            gate_issues = self._evaluation_gate_issues(db, session, evaluation_row)
+        if gate_issues:
+            reason = (
+                "Evaluation blocked by the research plan gate: "
+                + "; ".join(dict.fromkeys(gate_issues))
+                + ". Ensure the experiment plan revision is approved and current."
+            )
+            self._evaluation_state(session_id, evaluation_id, "failed", reason)
+            raise ValueError(reason)
         directory = self._evaluation_directory(session_id, evaluation_id)
         directory.mkdir(parents=True, exist_ok=True)
         with lock_run(directory):

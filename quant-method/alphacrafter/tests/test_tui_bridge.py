@@ -40,6 +40,7 @@ class FakeModel:
     def __init__(self):
         self.started = False
         self.prompts = []
+        self.experiment = None
 
     def __call__(self, messages, tools, control):
         last = messages[-1]
@@ -56,8 +57,15 @@ class FakeModel:
                     time.sleep(0.01)
                 return
             if prompt == "eval":
+                args = {
+                    "experiment": self.experiment,
+                    "control": PAIR["control"],
+                    "variant": PAIR["variant"],
+                }
                 yield ModelReply(
-                    Message("assistant", "", (ToolCall("call-1", "submit_pair_evaluation", json.dumps(PAIR)),)),
+                    Message("assistant", "", (ToolCall(
+                        "call-1", "submit_planned_pair_evaluation", json.dumps(args),
+                    ),)),
                     "tool_calls",
                 )
                 return
@@ -113,6 +121,26 @@ class BridgeTestBase(unittest.TestCase):
         })
         self.assertTrue(response["ok"], response)
         return response["result"]["sessionId"]
+
+    def approve_plan(self, session_id, pair=PAIR, hypothesis="Bridge diagnostic plan."):
+        plan = {
+            "hypothesis": hypothesis,
+            "market": self.config["market"],
+            "universe": self.config["universe"],
+            "as_of": self.config["as_of"],
+            "train_start": self.config["train_start"],
+            "train_end": self.config["train_end"],
+            "prediction_horizons": ["1d", "5d"],
+            "metrics": ["rank_ic", "rank_icir", "coverage", "turnover"],
+            "primary_metric": {"horizon": "5d", "metric": "rank_ic", "role": "delta"},
+            "control": pair["control"],
+            "variant": pair["variant"],
+            "falsification_criteria": "5d delta rank IC <= 0.",
+        }
+        created = self.bridge.sessions.create_research_plan(session_id, plan)
+        return self.bridge.sessions.approve_plan(
+            created["id"], created["active_revision"],
+        )
 
     def wait_event(self, predicate, timeout=5.0):
         deadline = time.monotonic() + timeout
@@ -317,6 +345,8 @@ class TuiBridgeStreamingTests(BridgeTestBase):
 
     def test_start_and_retry_evaluation_emit_terminal_events(self):
         session_id = self.create()
+        first = self.approve_plan(session_id)
+        self.model.experiment = {"id": first["id"], "revision": first["active_revision"]}
         sent = self.call("send", {"prompt": "eval", "requestId": "req-eval"})
         self.assertTrue(sent["ok"], sent)
         events = self.wait_turn("req-eval")
@@ -333,6 +363,13 @@ class TuiBridgeStreamingTests(BridgeTestBase):
         self.assertGreater(show["evaluations"][0]["attempts"], 0)
 
         # Make a second evaluation that fails once, then retries successfully.
+        second_pair = {"control": low_vol(2), "variant": low_vol(9)}
+        second_plan = self.approve_plan(
+            session_id, second_pair, hypothesis="Bridge second diagnostic plan.",
+        )
+        second_experiment = {
+            "id": second_plan["id"], "revision": second_plan["active_revision"],
+        }
         self.bridge.evaluator = lambda scope, pair: (_ for _ in ()).throw(ValueError("simulated failure"))
         self.model.prompts.clear()
         original_model = self.bridge.model
@@ -343,7 +380,11 @@ class TuiBridgeStreamingTests(BridgeTestBase):
                 yield TextDelta("queued ")
                 yield ModelReply(
                     Message("assistant", "", (ToolCall(
-                        "call-2", "submit_pair_evaluation", json.dumps({"control": low_vol(2), "variant": low_vol(9)}),
+                        "call-2", "submit_planned_pair_evaluation",
+                        json.dumps({
+                            "experiment": second_experiment,
+                            "control": low_vol(2), "variant": low_vol(9),
+                        }),
                     ),)),
                     "tool_calls",
                 )

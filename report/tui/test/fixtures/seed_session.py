@@ -29,6 +29,9 @@ def low_vol(window: int) -> dict:
 
 
 class SeedModel:
+    def __init__(self):
+        self.experiments = {}
+
     def __call__(self, messages, tools, control):
         last = messages[-1]
         if last.role == "user":
@@ -38,7 +41,8 @@ class SeedModel:
                     Message(
                         "assistant",
                         "",
-                        (ToolCall("call-pair", "submit_pair_evaluation", json.dumps({
+                        (ToolCall("call-pair", "submit_planned_pair_evaluation", json.dumps({
+                            "experiment": self.experiments[window],
                             "control": low_vol(2), "variant": low_vol(window),
                         })),),
                     ),
@@ -110,6 +114,29 @@ def main() -> int:
     scope = prepare_scope(config, root)
     session_id = sessions.create(scope, {"name": "fake-model", "base_url": ""})
     model = SeedModel()
+    for window in (5, 9):
+        plan = {
+            "title": f"低波动窗口 {window} 诊断",
+            "hypothesis": f"低波动窗口 {window} 相对窗口 2 改善训练期配对诊断。",
+            "market": scope["market"],
+            "universe": scope["universe"],
+            "as_of": scope["as_of"],
+            "train_start": scope["windows"]["train"][0],
+            "train_end": scope["windows"]["train"][1],
+            "prediction_horizons": ["1d", "5d"],
+            "metrics": ["rank_ic", "rank_icir", "coverage", "turnover"],
+            "primary_metric": {"horizon": "5d", "metric": "rank_ic", "role": "delta"},
+            "control": low_vol(2),
+            "variant": low_vol(window),
+            "falsification_criteria": "5d delta rank IC <= 0.",
+            "notes": "Training-only diagnostic.",
+        }
+        created = sessions.create_research_plan(session_id, plan)
+        approved = sessions.approve_plan(created["id"], created["active_revision"])
+        model.experiments[window] = {
+            "id": approved["id"],
+            "revision": approved["active_revision"],
+        }
     sessions.send(session_id, "seed-turn-validate", "检查可用字段并验证低波动表达式", model=model)
     sessions.send(session_id, "seed-turn-pair", "比较 window 2 和 window 5 的配对", model=model)
     sessions.send(session_id, "seed-turn-pair-9", "比较 window 2 和 window 9 的配对", model=model)
