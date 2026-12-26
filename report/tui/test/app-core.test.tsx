@@ -97,6 +97,11 @@ async function type(instance: ReturnType<typeof render>, text: string) {
   }
 }
 
+async function key(instance: ReturnType<typeof render>, value: string, wait = 15) {
+  instance.stdin.write(value);
+  await new Promise<void>((resolve) => setTimeout(resolve, wait));
+}
+
 test.afterEach(() => cleanup());
 
 test('empty home shows header, store and new-session guidance', async () => {
@@ -104,11 +109,13 @@ test('empty home shows header, store and new-session guidance', async () => {
   const app = renderApp(controller);
   await tick();
   const frame = app.lastFrame() ?? '';
+  assert.match(frame, /◈/);
   assert.match(frame, /AlphaX/);
-  assert.match(frame, /quant research/);
+  assert.match(frame, /quantitative research/);
   assert.match(frame, /\/tmp\/research-local/);
-  assert.match(frame, /暂无研究会话/);
-  assert.match(frame, /n 新建/);
+  assert.match(frame, /START RESEARCH/);
+  assert.match(frame, /Discover new alpha factors/);
+  assert.match(frame, /Describe your research question/);
   app.unmount();
   await tick();
   assert.equal(bridge.closed, true);
@@ -150,7 +157,7 @@ test('new session quick start validates errors and creates with built-in default
   const { bridge, controller } = fixture();
   const app = renderApp(controller);
   await tick();
-  app.stdin.write('n');
+  app.stdin.write('\u000e');
   await tick();
   let frame = app.lastFrame() ?? '';
   assert.match(frame, /新建研究会话/);
@@ -200,7 +207,7 @@ test('advanced new session can override fields before creating', async () => {
   const { bridge, controller } = fixture();
   const app = renderApp(controller);
   await tick();
-  app.stdin.write('n');
+  app.stdin.write('\u000e');
   await tick();
   app.stdin.write('a');
   await tick();
@@ -224,17 +231,42 @@ test('advanced new session can override fields before creating', async () => {
   app.unmount();
 });
 
-test('empty home Enter opens the quick start form', async () => {
-  const { controller } = fixture();
+test('welcome suggestions start research and custom shortcut opens quick start', async () => {
+  const { bridge, controller } = fixture();
   const app = renderApp(controller);
   await tick();
-  assert.match(app.lastFrame() ?? '', /暂无研究会话/);
-  app.stdin.write('\r');
+  assert.match(app.lastFrame() ?? '', /Start Research|START RESEARCH/);
+  await key(app, '\u000e');
   await tick();
   assert.match(app.lastFrame() ?? '', /快速开始/);
-  app.stdin.write('\u001b');
-  await new Promise<void>((resolve) => setTimeout(resolve, 80));
-  assert.match(app.lastFrame() ?? '', /暂无研究会话/);
+  await key(app, '\u001b', 80);
+  assert.match(app.lastFrame() ?? '', /START RESEARCH/);
+
+  // Move to second suggestion and start research; it creates the preset session and sends its prompt.
+  await key(app, '\u001b[B', 20);
+  await tick();
+  await key(app, '\r', 20);
+  await tick();
+  await tick();
+  const createCall = bridge.calls.find((call) => call.method === 'create_session');
+  assert.ok(createCall);
+  assert.equal((createCall!.params.config as Record<string, unknown>).universe, 'S&P 500');
+  const sendCall = bridge.calls.find((call) => call.method === 'send');
+  assert.match(String(sendCall?.params.prompt ?? ''), /比较低波动窗口 2 与窗口 5/);
+  app.unmount();
+});
+
+test('welcome composer accepts a typed research question', async () => {
+  const { bridge, controller } = fixture();
+  const app = renderApp(controller);
+  await tick();
+  await type(app, 'find robust factors');
+  assert.match(app.lastFrame() ?? '', /find robust factors/);
+  await key(app, '\r', 20);
+  await tick();
+  await tick();
+  assert.equal((bridge.calls.find((call) => call.method === 'create_session')?.params.config as Record<string, unknown>).universe, 'S&P 500');
+  assert.equal(bridge.calls.find((call) => call.method === 'send')?.params.prompt, 'find robust factors');
   app.unmount();
 });
 

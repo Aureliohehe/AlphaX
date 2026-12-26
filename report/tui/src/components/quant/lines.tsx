@@ -150,19 +150,22 @@ export function padSurfacePanel(
 ): StyledLine[] {
   const safeWidth = Math.max(1, width);
   const target = height !== null ? Math.max(1, height) : lines.length;
+  const onSurface = (item: StyledSpan): StyledSpan => (
+    item.background ? item : { ...item, background: 'surface' }
+  );
   const result: StyledLine[] = [];
   for (let index = 0; index < Math.min(lines.length, target); index += 1) {
     const value = lines[index]!;
-    const used = spansWidth(value.spans);
-    if (used >= safeWidth) {
-      result.push(clipStyledLine(value, safeWidth));
-      continue;
+    const clipped = clipStyledLine(value, safeWidth);
+    const spans = clipped.spans.map(onSurface);
+    const used = spansWidth(spans);
+    if (used < safeWidth) {
+      spans.push(span(' '.repeat(safeWidth - used), 'foreground', false, 'surface'));
     }
-    const padding = span(' '.repeat(safeWidth - used), undefined, false, 'surface');
-    result.push({ spans: [...value.spans, padding] });
+    result.push({ spans });
   }
   while (result.length < target) {
-    result.push(line(span(' '.repeat(safeWidth), undefined, false, 'surface')));
+    result.push(line(span(' '.repeat(safeWidth), 'foreground', false, 'surface')));
   }
   return result;
 }

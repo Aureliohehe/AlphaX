@@ -243,7 +243,7 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
   const lines = buildSessionTranscriptLines(base);
   const text = plainLines(lines);
   assert.match(text, /YOU · \d{2}:\d{2}/);
-  assert.match(text, /αx Agent · Research summary · #1/);
+  assert.match(text, /α Agent · Research summary · #1/);
   assert.match(text, /结论 样本外回测需另行运行。/);
   assert.match(text, /✓ list_features/);
   assert.match(text, /3 approved fields/);
@@ -252,15 +252,15 @@ test('real session transcript projects turns, tools, markdown and honest evaluat
   assert.match(text, /✓ submit_pair_evaluation/);
   assert.match(text, /e1a2b3c4 · queued/);
   assert.match(text, /context compacted.*covered 2 turns/);
-  assert.match(text, /RESEARCH RESULTS · 2\/4 completed · training-only diagnostic/);
+  assert.match(text, /RESEARCH RESULT\s+2\/4 completed · training-only diagnostic/);
   assert.match(text, /EVALUATION e1a2b3c4 · ✓ completed · attempts 1/);
-  assert.match(text, /对照  -\(ts_std\(return_5d, 2\)\)/);
-  assert.match(text, /变体  -\(ts_std\(return_5d, 5\)\)/);
+  assert.match(text, /Control\s+-\(ts_std\(return_5d, 2\)\)/);
+  assert.match(text, /Variant\s+-\(ts_std\(return_5d, 5\)\)/);
   assert.match(text, /0\.0123/);
   assert.match(text, /0\.0180/);
   assert.match(text, /\+0\.0057/);
   assert.match(text, /31\.0%/);
-  assert.match(text, /样本 420 行 · 84 个交易日/);
+  assert.match(text, /Sample 420 rows · 84 sessions/);
   assert.match(text, /训练期配对诊断 · 非样本外回测 · 无年化收益 \/ 最大回撤 \/ 净值曲线数据/);
   assert.doesNotMatch(text, /SIMULATED|52\.4%|16\.7%|EQUITY CURVE|BACKTEST/);
   assert.doesNotMatch(text, /"ok": true/);
@@ -300,7 +300,7 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
     expandedTools: false,
     store: '/tmp/research-store',
   }));
-  assert.match(inspector, /INSPECTOR · 焦点/);
+  assert.match(inspector, /INSPECTOR\s+Focus/);
   assert.match(inspector, /AGENTS/);
   assert.match(inspector, /Research Agent · Research summary/);
   assert.match(inspector, /model calls 2 · tools 1 · turns 2/);
@@ -308,16 +308,16 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
   assert.match(inspector, /cn · CSI 300/);
   assert.match(inspector, /as_of 2025-06-30/);
   assert.match(inspector, /train 2019-01-02 – 2022-12-30/);
-  assert.match(inspector, /features 42 · data abcdef12/);
-  assert.match(inspector, /EXPERIMENTS · 4/);
+  assert.match(inspector, /as_of 2025-06-30 · 42 features/);
+  assert.match(inspector, /EXPERIMENTS\s+4/);
   assert.match(inspector, /e2b3c4d5 failed/);
   assert.match(inspector, /e3c4d5e6 unavailable\?/);
   assert.match(inspector, /e4d5e6f7 completed/);
   assert.match(inspector, /CONTEXT/);
   assert.match(inspector, /tokens 2\.3k/);
   assert.match(inspector, /prompt 2\.1k · completion 170/);
-  assert.match(inspector, /compactions 1 · last calls 2/);
-  assert.match(inspector, /ARTIFACTS · 2/);
+  assert.match(inspector, /compactions 1/);
+  assert.match(inspector, /ARTIFACTS\s+2/);
   assert.match(inspector, /result-e1a2b3c4\.json/);
   assert.match(inspector, /result-e4d5e6f7\.json/);
   assert.match(inspector, /RUN/);
@@ -343,11 +343,11 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
     expandedTools: false,
     standalone: true,
   }));
-  assert.match(runningInspector, /INSPECTOR · 独立视图/);
+  assert.match(runningInspector, /INSPECTOR\s+Standalone/);
   assert.match(runningInspector, /Research Agent · Researching/);
   assert.match(runningInspector, /model calls 1 · tools 2/);
   assert.match(runningInspector, /tokens 2\.4k/);
-  assert.match(runningInspector, /Ctrl\+B 返回/);
+  assert.match(runningInspector, /Ctrl\+B Back/);
 });
 
 test('real history, evaluation detail, suggestions and composer stay honest and width-safe', () => {
@@ -357,15 +357,15 @@ test('real history, evaluation detail, suggestions and composer stay honest and 
     selectedIndex: 0,
     expanded: false,
   }));
-  assert.match(history, /EXPERIMENT HISTORY · 4 evaluations/);
+  assert.match(history, /EXPERIMENT HISTORY\s+4 evaluations/);
   assert.match(history, /e2b3c4d5/);
   assert.match(history, /e3c4d5e6/);
-  assert.match(history, /EVALUATION DIFF · e4d5e6f7 → e1a2b3c4/);
+  assert.match(history, /EVALUATION DIFF\s+e4d5e6f7 → e1a2b3c4/);
   assert.match(history, /1d Δ Rank IC/);
   assert.match(history, /\+0\.0057/);
   assert.match(history, /\+0\.0030/);
   assert.match(history, /\+0\.0027/);
-  assert.match(history, /Esc 关闭/);
+  assert.match(history, /Esc Close/);
   assert.doesNotMatch(history, /SIMULATED|annualized|Sharpe/);
 
   const expandedHistory = plainLines(buildSessionHistoryLines({
@@ -374,8 +374,8 @@ test('real history, evaluation detail, suggestions and composer stay honest and 
     selectedIndex: 0,
     expanded: true,
   }));
-  assert.match(expandedHistory, /基线表达式/);
-  assert.match(expandedHistory, /当前表达式/);
+  assert.match(expandedHistory, /Baseline variant/);
+  assert.match(expandedHistory, /Current variant/);
 
   const failedHistory = plainLines(buildSessionHistoryLines({
     width: 86,
@@ -425,9 +425,9 @@ test('real history, evaluation detail, suggestions and composer stay honest and 
   }, 86));
   assert.match(detail, /EVALUATION DETAIL/);
   assert.match(detail, /e1a2b3c4/);
-  assert.match(detail, /样本 420 行 · 84 个交易日/);
+  assert.match(detail, /Sample 420 rows · 84 sessions/);
   assert.match(detail, /evaluations\/e1a2b3c4d5e6f7a8\/result\.json/);
-  assert.match(detail, /Esc \/ Enter 关闭/);
+  assert.match(detail, /Esc \/ Enter Close/);
 
   const commands = sessionSuggestions('/', makeShow() as never, false);
   assert.ok(commands.some((item) => item.value === '/history'));
@@ -500,18 +500,18 @@ test('real app supports focus cycle, history/diff overlay, artifact preview and 
     await key(app, '\t');
     assert.match(app.lastFrame() ?? '', /滚动转录/);
     await key(app, '\t');
-    assert.match(app.lastFrame() ?? '', /INSPECTOR · 焦点/);
+    assert.match(app.lastFrame() ?? '', /INSPECTOR\s+Focus/);
     assert.match(app.lastFrame() ?? '', /选择实验/);
     await key(app, '\t');
     assert.match(app.lastFrame() ?? '', /\/ 命令 · @ 产物/);
 
     await key(app, '\u0012', 40);
     let frame = app.lastFrame() ?? '';
-    assert.match(frame, /EXPERIMENT HISTORY · 4 evaluations/);
-    assert.match(frame, /EVALUATION DIFF · e4d5e6f7 → e1a2b3c4/);
+    assert.match(frame, /EXPERIMENT HISTORY\s+4 evaluations/);
+    assert.match(frame, /EVALUATION DIFF\s+e4d5e6f7 → e1a2b3c4/);
     assert.match(frame, /1d Δ Rank IC/);
     await key(app, '\u000f', 30);
-    assert.match(app.lastFrame() ?? '', /基线表达式/);
+    assert.match(app.lastFrame() ?? '', /Baseline variant/);
     await key(app, '\r', 40);
     frame = app.lastFrame() ?? '';
     assert.match(frame, /EVALUATION DETAIL/);
@@ -529,9 +529,9 @@ test('real app supports focus cycle, history/diff overlay, artifact preview and 
     assert.match(app.lastFrame() ?? '', /已清空草稿/);
 
     await key(app, '\u0002', 50);
-    assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS · 4/);
+    assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+4/);
     await key(app, '\u0002', 50);
-    assert.match(app.lastFrame() ?? '', /EXPERIMENTS · 4/);
+    assert.match(app.lastFrame() ?? '', /EXPERIMENTS\s+4/);
   } finally {
     app.unmount();
     prefs.cleanup();

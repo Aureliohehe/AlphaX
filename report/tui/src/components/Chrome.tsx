@@ -17,7 +17,7 @@ export function Header({ lines, theme }: { lines: string[]; theme: Theme }) {
       {lines.map((text, index) => (
         <Text
           key={index}
-          color={index === 0 ? theme.colors.accent : theme.colors.muted}
+          color={index === 0 ? theme.colors.accent : theme.colors.secondary}
           bold={index === 0}
         >
           {text}
@@ -38,7 +38,7 @@ export function StatusBar({
 }) {
   return (
     <Box justifyContent="space-between" paddingX={1} width="100%">
-      <Text color={theme.colors.muted}>{left}</Text>
+      <Text color={theme.colors.secondary}>{left}</Text>
       <Text color={theme.colors.muted}>{right}</Text>
     </Box>
   );
@@ -66,7 +66,7 @@ export function Overlay({
       paddingX={2}
       width={Math.min(Math.max(36, width - 4), 86)}
     >
-      <Text color={theme.colors.accent} bold>
+      <Text color={theme.colors.heading} bold>
         {title}
       </Text>
       {children}

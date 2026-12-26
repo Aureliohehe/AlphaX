@@ -14,8 +14,8 @@ import {
 
 const REQUIRED_ROLES = [
   'background', 'surface', 'border', 'foreground', 'muted', 'accent',
-  'success', 'warning', 'error', 'onAccent', 'selected', 'prompt', 'tool',
-  'user', 'info', 'subtle',
+  'success', 'warning', 'error', 'strong', 'heading', 'secondary',
+  'onAccent', 'selected', 'prompt', 'tool', 'user', 'info', 'subtle',
 ];
 
 test('Quiet Quant defines the fixed semantic palette and all roles', () => {
@@ -36,6 +36,9 @@ test('Quiet Quant defines the fixed semantic palette and all roles', () => {
   }
   assert.equal(theme.colors.background, QUIET_QUANT_TOKENS.background);
   assert.equal(theme.colors.foreground, QUIET_QUANT_TOKENS.foreground);
+  assert.equal(theme.colors.strong, '#EFF4EE');
+  assert.equal(theme.colors.heading, '#E4ECE4');
+  assert.equal(theme.colors.secondary, '#ADBCB1');
   assert.equal(theme.colors.user, QUIET_QUANT_TOKENS.foreground);
   assert.equal(theme.colors.onAccent, QUIET_QUANT_TOKENS.background);
   assert.equal(theme.colorMode, 'truecolor');
@@ -59,6 +62,8 @@ test('non-TrueColor terminals degrade to 256-color and 16-color palettes', () =>
   assert.equal(ansi16.colors.accent, 'green');
   assert.equal(ansi16.colors.warning, 'yellow');
   assert.equal(ansi16.colors.error, 'red');
+  assert.equal(ansi16.colors.strong, 'whiteBright');
+  assert.equal(ansi16.colors.secondary, 'white');
 
   const explicit = getTheme('ansi');
   assert.equal(explicit.name, 'ansi');

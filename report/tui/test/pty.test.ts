@@ -44,7 +44,7 @@ function runInPty(
 test('PTY smoke: home screen quits with q and restores terminal state', { skip: hasScript ? false : 'script utility missing' }, () => {
   const root = mkdtempSync(join(tmpdir(), 'alphax-tui-pty-'));
   try {
-    const completed = runInPty(`node ${quote(CLI)} --store ${quote(join(root, 'store'))}`, 'q');
+    const completed = runInPty(`node ${quote(CLI)} --store ${quote(join(root, 'store'))}`, '\u0003');
     assert.equal(completed.status, 0, completed.stderr);
     assert.match(completed.stdout, /AlphaX/);
     assert.ok(completed.stdout.includes('\x1b[?1049h'), 'entered alternate screen');
@@ -78,7 +78,7 @@ test('PTY smoke: real session renders backend data, history overlay and exits cl
     }, { startup: 2.0, delay: 0.12, cols: 160, rows: 50 });
     assert.equal(completed.status, 0, completed.stderr);
     const plain = completed.stdout.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
-    assert.match(plain, /RESEARCH RESULTS/);
+    assert.match(plain, /RESEARCH RESULT/);
     assert.match(plain, /EVALUATION [0-9a-f]{8}/);
     assert.match(plain, /EXPERIMENT HISTORY/);
     assert.match(plain, /EVALUATION DIFF/);

@@ -62,6 +62,8 @@ export interface SessionComposerState {
   lastError: string | null;
   scrollNotice: string | null;
   exitArmed: boolean;
+  placeholder?: string;
+  idleHint?: string;
 }
 
 function finite(value: unknown): number | null {
@@ -251,7 +253,7 @@ function buildTurnLines(
   }
   lines.push({ spans: [] });
   lines.push(clipStyledLine(line(
-    span(SYMBOLS.brand, 'accent', true),
+    span(SYMBOLS.agent, 'accent', true),
     span(' Agent', 'accent', true),
     span(' · ', 'muted'),
     span(status.label, status.role),
@@ -260,9 +262,9 @@ function buildTurnLines(
   if (turn.status === 'completed' && turn.answer) {
     lines.push(...renderMarkdownLines(turn.answer, width));
   } else if (turn.status === 'completed') {
-    lines.push(line(span('（无回复内容）', 'muted')));
+    lines.push(line(span('（无回复内容）', 'secondary')));
   } else {
-    lines.push(line(span(turn.status === 'failed' ? '（本轮未完成）' : '（无完整回复）', 'muted')));
+    lines.push(line(span(turn.status === 'failed' ? '（本轮未完成）' : '（无完整回复）', 'secondary')));
   }
   if (turn.reason) {
     const reasonRole: ColorRole = turn.status === 'failed' ? 'error' : 'warning';
@@ -282,13 +284,13 @@ function buildTurnLines(
 
 function buildLiveLines(live: LiveTurn, width: number, expandedTools: boolean, cancelling: boolean): StyledLine[] {
   const lines: StyledLine[] = [];
-  lines.push(line(span(`YOU ${SYMBOLS.separator} current`, 'muted', true)));
+  lines.push(line(span(`YOU ${SYMBOLS.separator} current`, 'secondary', true)));
   for (const text of wrapDisplay(live.prompt, width)) {
     lines.push(line(span(text, 'foreground')));
   }
   lines.push({ spans: [] });
   lines.push(clipStyledLine(line(
-    span(SYMBOLS.brand, 'accent', true),
+    span(SYMBOLS.agent, 'accent', true),
     span(' Agent', 'accent', true),
     span(' · ', 'muted'),
     span(cancelling ? 'Cancelling' : 'Researching', cancelling ? 'warning' : 'accent'),
@@ -297,7 +299,7 @@ function buildLiveLines(live: LiveTurn, width: number, expandedTools: boolean, c
   if (text) {
     lines.push(...renderMarkdownLines(text, width));
   } else {
-    lines.push(line(span('等待模型响应…', 'muted')));
+    lines.push(line(span('等待模型响应…', 'secondary')));
   }
   if (live.reason) {
     for (const row of wrapDisplay(`原因：${live.reason}`, width)) {
@@ -325,19 +327,19 @@ function buildToolLines(tools: ToolCard[], width: number, expanded: boolean): St
     const summary = truncateDisplay(item.summary, Math.max(8, width - 4 - nameWidth));
     lines.push(clipStyledLine(line(
       span(`${glyph} `, statusRole, item.tool.status === 'running'),
-      span(alignCell(item.tool.name, nameWidth, 'left'), item.tool.status === 'pending' ? 'muted' : 'foreground', item.tool.status === 'running'),
-      span(`  ${summary}`, item.tool.status === 'failed' ? 'error' : 'muted'),
+      span(alignCell(item.tool.name, nameWidth, 'left'), item.tool.status === 'pending' ? 'muted' : 'strong', item.tool.status === 'running'),
+      span(`  ${summary}`, item.tool.status === 'failed' ? 'error' : 'secondary'),
     ), width));
     if (expanded) {
       const detailLines = item.details.slice(0, 14);
       for (const detail of detailLines) {
-        const role: ColorRole = detail.startsWith('error') ? 'error' : detail.startsWith('out') ? 'foreground' : 'muted';
+        const role: ColorRole = detail.startsWith('error') ? 'error' : detail.startsWith('out') ? 'foreground' : 'secondary';
         for (const wrapped of wrapDisplay(detail, Math.max(8, width - 4))) {
           lines.push(clipStyledLine(line(span(`    ${wrapped}`, role)), width));
         }
       }
       if (item.details.length > detailLines.length) {
-        lines.push(line(span('    …（更多输出已折叠）', 'muted')));
+        lines.push(line(span('    …（更多输出已折叠）', 'secondary')));
       }
     }
   }
@@ -374,11 +376,22 @@ export interface EvaluationBlockOptions {
   titlePrefix?: string;
 }
 
+function deltaColor(value: number | null): ColorRole {
+  if (value === null || Math.abs(value) < 1e-9) return 'secondary';
+  return value > 0 ? 'success' : 'warning';
+}
+
+function signNumber(value: number | null | undefined, digits: number): string {
+  const number = finite(value);
+  if (number === null) return '—';
+  return formatNumber(number, digits, true);
+}
+
 export function buildEvaluationCardLines(
   card: EvaluationCard,
   options: EvaluationBlockOptions,
 ): StyledLine[] {
-  const { width, expanded = false, showTitle = true } = options;
+  const { width, expanded = false, showTitle = true, titlePrefix } = options;
   const lines: StyledLine[] = [];
   const statusRole: ColorRole = card.unavailable
     ? 'warning'
@@ -399,34 +412,33 @@ export function buildEvaluationCardLines(
           ? SYMBOLS.cancelled
           : SYMBOLS.pending;
   if (showTitle) {
-    const compactTitle = width < 48;
-    const prefix = compactTitle ? 'EVAL' : (options.titlePrefix ?? 'EVALUATION');
+    const compactTitle = width < 52;
+    const prefix = compactTitle ? 'EVAL' : (titlePrefix ?? 'EVALUATION');
     lines.push(clipStyledLine(line(
-      span(`${prefix} `, 'muted', true),
+      span(`${prefix} `, 'secondary', true),
       span(shortId(card.evaluationId), 'accent', true),
       span(' · ', 'muted'),
       span(`${glyph} ${card.status}`, statusRole),
       ...(compactTitle ? [] : [span(` · attempts ${card.attempts}`, 'muted')]),
     ), width));
   }
-  const controlPrefix = '对照  ';
-  const variantPrefix = '变体  ';
-  const exprWidth = Math.max(8, width - 6);
+  const labelWidth = 8;
+  const expressionWidth = Math.max(8, width - labelWidth);
   const controlExpressions = expanded
-    ? wrapDisplay(card.control, Math.max(8, width - 6))
-    : [truncateDisplay(card.control, exprWidth)];
+    ? wrapDisplay(card.control, expressionWidth)
+    : [truncateDisplay(card.control, expressionWidth)];
   controlExpressions.forEach((text, index) => {
     lines.push(clipStyledLine(line(
-      span(index === 0 ? controlPrefix : '      ', 'muted'),
+      span(index === 0 ? alignCell('Control', labelWidth, 'left') : ' '.repeat(labelWidth), 'secondary'),
       span(text, 'foreground'),
     ), width));
   });
   const variantExpressions = expanded
-    ? wrapDisplay(card.variant, Math.max(8, width - 6))
-    : [truncateDisplay(card.variant, exprWidth)];
+    ? wrapDisplay(card.variant, expressionWidth)
+    : [truncateDisplay(card.variant, expressionWidth)];
   variantExpressions.forEach((text, index) => {
     lines.push(clipStyledLine(line(
-      span(index === 0 ? variantPrefix : '      ', 'muted'),
+      span(index === 0 ? alignCell('Variant', labelWidth, 'left') : ' '.repeat(labelWidth), 'secondary'),
       span(text, 'foreground'),
     ), width));
   });
@@ -435,7 +447,7 @@ export function buildEvaluationCardLines(
     for (const text of wrapDisplay(`结果不可用：${card.reason ?? '评估产物缺失'}`, width)) {
       lines.push(line(span(text, 'warning')));
     }
-    lines.push(line(span('该评估没有可展示的指标；不会生成推测数值。', 'muted')));
+    lines.push(line(span('当前评估没有可展示指标，不会生成推测数值。', 'secondary')));
     return lines;
   }
   if (card.reason) {
@@ -446,30 +458,80 @@ export function buildEvaluationCardLines(
   if (card.status !== 'completed') {
     if (card.status === 'queued' || card.status === 'failed' || card.status === 'interrupted') {
       const action = card.canRetry ? '重试' : '启动';
-      lines.push(line(span(`在 Inspector 聚焦后按 Enter ${action}该评估。`, 'muted')));
+      lines.push(line(span(`在 Inspector 聚焦后按 Enter ${action}该评估。`, 'secondary')));
     } else if (card.status === 'running') {
       lines.push(line(span('评估运行中…', 'accent')));
     }
     return lines;
   }
 
+  // Key takeaways: large primary metrics before detail table.
+  const d1 = finite(card.horizons['1d'].delta?.rank_ic);
+  const d5 = finite(card.horizons['5d'].delta?.rank_ic);
+  const pairs1 = card.horizons['1d'].pairedRows;
+  const pairs5 = card.horizons['5d'].pairedRows;
+  const tiles: Array<{ label: string; value: string; color: ColorRole }> = [
+    { label: '1d Δ Rank IC', value: signNumber(d1, 4), color: deltaColor(d1) },
+    { label: '5d Δ Rank IC', value: signNumber(d5, 4), color: deltaColor(d5) },
+    {
+      label: width >= 48 && Math.floor((width - 4) / 3) >= 16 ? 'Paired rows 1d/5d' : 'Paired rows',
+      value: `${pairs1 ?? '—'} / ${pairs5 ?? '—'}`,
+      color: 'foreground',
+    },
+  ];
+  lines.push({ spans: [] });
+  if (width >= 48) {
+    const gap = 2;
+    const colWidth = Math.max(10, Math.floor((width - gap * 2) / 3));
+    lines.push(clipStyledLine(line(
+      ...tiles.flatMap((tile, index) => [
+        ...(index > 0 ? [span(' '.repeat(gap), 'muted')] : []),
+        span(alignCell(tile.label, colWidth, 'left'), 'secondary'),
+      ]),
+    ), width));
+    lines.push(clipStyledLine(line(
+      ...tiles.flatMap((tile, index) => [
+        ...(index > 0 ? [span(' '.repeat(gap), 'muted')] : []),
+        span(alignCell(tile.value, colWidth, 'left'), tile.color, true),
+      ]),
+    ), width));
+  } else {
+    for (const tile of tiles) {
+      lines.push(clipStyledLine(line(
+        span(alignCell(tile.label, 12, 'left'), 'secondary'),
+        span(tile.value, tile.color, true),
+      ), width));
+    }
+  }
+
+  const diagnosticNote = width >= 64
+    ? '训练期配对诊断 · 非样本外回测 · 无年化收益 / 最大回撤 / 净值曲线数据'
+    : width >= 36
+      ? '训练期诊断 · 非样本外回测 · 无净值曲线'
+      : '训练期诊断 · 非回测';
+  lines.push({ spans: [] });
+  for (const text of wrapDisplay(diagnosticNote, width)) {
+    lines.push(line(span(text, 'warning')));
+  }
+  lines.push({ spans: [] });
+
   const showTurnover = width >= 42;
-  const horizonWidth = 4;
+  const horizonWidth = 7;
   const roleWidth = 8;
-  const icWidth = 8;
+  const icWidth = 9;
   const icirWidth = 7;
   const turnoverWidth = 9;
   const header = line(
-    span(alignCell('期限', horizonWidth, 'left'), 'muted'),
-    span(' ', 'muted'),
-    span(alignCell('角色', roleWidth, 'left'), 'muted'),
-    span(' ', 'muted'),
-    span(alignCell('Rank IC', icWidth, 'right'), 'muted'),
-    span(' ', 'muted'),
-    span(alignCell('ICIR', icirWidth, 'right'), 'muted'),
+    span(alignCell('Horizon', horizonWidth, 'left'), 'secondary', true),
+    span(' ', 'secondary'),
+    span(alignCell('Role', roleWidth, 'left'), 'secondary', true),
+    span(' ', 'secondary'),
+    span(alignCell('Rank IC', icWidth, 'right'), 'secondary', true),
+    span(' ', 'secondary'),
+    span(alignCell('ICIR', icirWidth, 'right'), 'secondary', true),
   );
   if (showTurnover) {
-    header.spans.push(span(' ', 'muted'), span(alignCell('Turnover', turnoverWidth, 'right'), 'muted'));
+    header.spans.push(span(' ', 'secondary'), span(alignCell('Turnover', turnoverWidth, 'right'), 'secondary', true));
   }
   lines.push(clipStyledLine(header, width));
 
@@ -478,7 +540,7 @@ export function buildEvaluationCardLines(
     if (item.pairedRows === null) {
       const reason = item.reason ? `（${item.reason}）` : '';
       lines.push(clipStyledLine(line(
-        span(alignCell(horizon, horizonWidth, 'left'), 'muted'),
+        span(alignCell(horizon, horizonWidth, 'left'), 'secondary'),
         span(' ', 'muted'),
         span(truncateDisplay(`无可用样本${reason}`, Math.max(8, width - horizonWidth - 1)), 'warning'),
       ), width));
@@ -487,37 +549,37 @@ export function buildEvaluationCardLines(
     const control = roleFromHorizon(item, 'control');
     const variant = roleFromHorizon(item, 'variant');
     const delta = item.delta;
-    const roles: Array<{ key: string; label: string; data: Record<string, unknown> | null; deltaRow?: boolean }> = [
-      { key: 'control', label: 'control', data: control },
-      { key: 'variant', label: 'variant', data: variant },
-      { key: 'delta', label: 'Δ', data: delta, deltaRow: true },
+    const roles: Array<{ label: string; data: Record<string, unknown> | null; deltaRow?: boolean }> = [
+      { label: 'control', data: control },
+      { label: 'variant', data: variant },
+      { label: 'Δ', data: delta, deltaRow: true },
     ];
     roles.forEach((role, index) => {
       const row = line(
-        span(alignCell(index === 0 ? horizon : '', horizonWidth, 'left'), 'muted'),
-        span(' ', 'muted'),
-        span(alignCell(role.label, roleWidth, 'left'), role.deltaRow ? 'accent' : 'muted'),
-        span(' ', 'muted'),
+        span(alignCell(index === 0 ? horizon : '', horizonWidth, 'left'), 'secondary'),
+        span(' ', 'secondary'),
+        span(alignCell(role.label, roleWidth, 'left'), role.deltaRow ? 'accent' : 'secondary'),
+        span(' ', 'secondary'),
         span(alignCell(
           role.deltaRow
             ? formatNumber(role.data?.rank_ic, 4, true)
             : metricCell(role.data?.rank_ic, 'ic'),
           icWidth,
           'right',
-        ), role.deltaRow ? deltaRole('rank_ic', finite(role.data?.rank_ic)) : metricColor('rank_ic', role.data?.rank_ic)),
-        span(' ', 'muted'),
+        ), role.deltaRow ? deltaRole('rank_ic', finite(role.data?.rank_ic)) : metricColor('rank_ic', role.data?.rank_ic), role.deltaRow),
+        span(' ', 'secondary'),
         span(alignCell(
           role.deltaRow
             ? formatNumber(role.data?.rank_icir, 2, true)
             : metricCell(role.data?.rank_icir, 'icir'),
           icirWidth,
           'right',
-        ), role.deltaRow ? deltaRole('rank_icir', finite(role.data?.rank_icir)) : metricColor('rank_icir', role.data?.rank_icir)),
+        ), role.deltaRow ? deltaRole('rank_icir', finite(role.data?.rank_icir)) : metricColor('rank_icir', role.data?.rank_icir), role.deltaRow),
       );
       if (showTurnover) {
         const turnoverValue = role.data?.turnover;
         row.spans.push(
-          span(' ', 'muted'),
+          span(' ', 'secondary'),
           span(alignCell(
             role.deltaRow
               ? formatRatio(turnoverValue, 1, true)
@@ -530,22 +592,14 @@ export function buildEvaluationCardLines(
       lines.push(clipStyledLine(row, width));
     });
     const sampleText = item.pairedSessions !== null
-      ? `样本 ${item.pairedRows} 行 · ${item.pairedSessions} 个交易日`
-      : `样本 ${item.pairedRows} 行`;
+      ? `Sample ${item.pairedRows} rows · ${item.pairedSessions} sessions`
+      : `Sample ${item.pairedRows} rows`;
     lines.push(line(span(truncateDisplay(`  ${sampleText}`, width), 'muted')));
     if (item.reason) {
       for (const text of wrapDisplay(`    原因：${item.reason}`, width)) {
         lines.push(line(span(text, 'warning')));
       }
     }
-  }
-  const diagnosticNote = width >= 64
-    ? '训练期配对诊断 · 非样本外回测 · 无年化收益 / 最大回撤 / 净值曲线数据'
-    : width >= 36
-      ? '训练期诊断 · 非样本外回测 · 无净值曲线'
-      : '训练期诊断 · 非回测';
-  for (const text of wrapDisplay(diagnosticNote, width)) {
-    lines.push(line(span(text, 'muted')));
   }
   return lines;
 }
@@ -569,8 +623,8 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
 
   if (turns.length === 0 && !live) {
     lines.push(line(
-      span(SYMBOLS.brand, 'accent', true),
-      span('  RESEARCH WORKSPACE', 'muted', true),
+      span(SYMBOLS.result, 'accent', true),
+      span('  RESEARCH WORKSPACE', 'heading', true),
     ));
     lines.push({ spans: [] });
     lines.push(line(span('还没有研究轮次。输入问题后按 Enter 发送。', 'foreground')));
@@ -578,10 +632,10 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
       '研究会话会把模型回复、工具调用与训练期配对评估保存在本地存储中；Inspector 与实验历史可随时回看。',
       width,
     )) {
-      lines.push(line(span(text, 'muted')));
+      lines.push(line(span(text, 'secondary')));
     }
     lines.push({ spans: [] });
-    lines.push(line(span('Ctrl+B Inspector · Ctrl+R 实验历史 · / 命令 · ? 帮助', 'muted')));
+    lines.push(line(span('Ctrl+B Inspector · Ctrl+R History · / Commands · ? Help', 'secondary')));
     return lines;
   }
 
@@ -600,22 +654,23 @@ export function buildSessionTranscriptLines(options: TranscriptOptions): StyledL
     const card = cards[safeSelected]!;
     const done = cards.filter((item) => item.status === 'completed' && !item.unavailable).length;
     const resultTitle = width >= 64
-      ? ` · ${done}/${cards.length} completed · training-only diagnostic`
+      ? `  ${done}/${cards.length} completed · training-only diagnostic`
       : width >= 44
-        ? ` · ${done}/${cards.length} · diagnostic`
-        : ` · ${done}/${cards.length}`;
+        ? `  ${done}/${cards.length} · diagnostic`
+        : `  ${done}/${cards.length}`;
     lines.push(line(
-      span('RESEARCH RESULTS', 'muted', true),
-      span(resultTitle, 'muted'),
+      span(SYMBOLS.result, 'accent', true),
+      span(' RESEARCH RESULT', 'heading', true),
+      span(resultTitle, 'secondary'),
     ));
     lines.push(...buildEvaluationCardLines(card, { width, expanded: expandedTools }));
-    if (cards.length > 1) {
-      const resultHint = width >= 62
-        ? 'Ctrl+R 查看全部实验与差异 · Tab 聚焦 Inspector 选择实验'
-        : width >= 40
-          ? 'Ctrl+R 历史 · Tab 聚焦 Inspector'
-          : 'Ctrl+R 历史';
-      lines.push(line(span(resultHint, 'muted')));
+    const resultHint = width >= 62
+      ? 'Ctrl+R · Compare experiments   Tab · Focus Inspector'
+      : width >= 40
+        ? 'Ctrl+R · Compare   Tab · Inspector'
+        : 'Ctrl+R · Compare';
+    if (cards.length > 1 || width >= 40) {
+      lines.push(line(span(resultHint, 'secondary')));
     }
     lines.push({ spans: [] });
   }
@@ -678,13 +733,17 @@ export interface InspectorBuildOptions {
   pad?: boolean;
 }
 
-function section(title: string, body: StyledLine[]): StyledLine[] {
-  return [line(span(title, 'muted', true)), ...body];
+function section(title: string, body: StyledLine[], extra?: string): StyledLine[] {
+  return [
+    line(span(title, 'heading', true), ...(extra ? [span(`  ${extra}`, 'secondary')] : [])),
+    ...body,
+  ];
 }
 
 export function buildSessionInspectorLines(options: InspectorBuildOptions): StyledLine[] {
   const {
-    width, height, show, live, running, cancelling, focus, selectedEval, standalone = false, store, pad = true,
+    width, height, show, live, running, cancelling, focus, selectedEval,
+    standalone = false, store, pad = true,
   } = options;
   const turns = projectTurns(show);
   const cards = evaluationCards(show);
@@ -693,12 +752,10 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const trim = (value: StyledLine) => clipStyledLine(value, width);
   const sections: StyledLine[][] = [];
 
-  const title = line(
-    span('INSPECTOR', 'muted', true),
-    span(standalone ? ' · 独立视图' : '', 'muted'),
-    span(focus === 'inspector' && !standalone ? ' · 焦点' : '', 'accent'),
-  );
-  sections.push([trim(title)]);
+  const titleLeft: StyledSpan[] = [span('INSPECTOR', 'heading', true)];
+  if (standalone) titleLeft.push(span('  Standalone', 'secondary'));
+  else if (focus === 'inspector') titleLeft.push(span('  Focus', 'accent'));
+  sections.push([trim(twoSided(titleLeft, [span('Ctrl+B', 'muted')], width))]);
 
   // AGENTS
   const agentBody: StyledLine[] = [];
@@ -706,18 +763,18 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
     const tools = live?.tools.length ?? 0;
     agentBody.push(trim(line(
       span(`${SYMBOLS.running} `, 'accent', true),
-      span('Research Agent', 'foreground', true),
+      span('Research Agent', 'strong', true),
       span(` · ${cancelling ? 'Cancelling' : 'Researching'}`, cancelling ? 'warning' : 'accent'),
     )));
     agentBody.push(trim(line(span(
-      `model calls ${live?.modelCalls ?? 0} · tools ${live?.toolCalls ?? tools}`,
-      'muted',
+      `model calls ${live?.modelCalls ?? 0} · tools ${Math.max(live?.toolCalls ?? 0, tools)}`,
+      'secondary',
     ))));
   } else if (lastTurn) {
     const status = turnStatusMeta(lastTurn.status);
     agentBody.push(trim(line(
       span(`${status.glyph} `, status.role, false),
-      span('Research Agent', 'foreground', true),
+      span('Research Agent', 'strong', true),
       span(` · ${status.label}`, status.role),
     )));
     if (!dense) {
@@ -725,46 +782,44 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
       if (lastTurn.modelCalls !== null) counts.push(`model calls ${lastTurn.modelCalls}`);
       if (lastTurn.toolCalls !== null) counts.push(`tools ${lastTurn.toolCalls}`);
       counts.push(`turns ${turns.length}`);
-      agentBody.push(trim(line(span(counts.join(' · '), 'muted'))));
+      agentBody.push(trim(line(span(counts.join(' · '), 'secondary'))));
     }
   } else {
     agentBody.push(trim(line(
       span(`${SYMBOLS.pending} `, 'muted'),
       span('Research Agent', 'foreground'),
-      span(' · Idle', 'muted'),
+      span(' · Idle', 'secondary'),
     )));
-    agentBody.push(trim(line(span('等待研究问题', 'muted'))));
+    agentBody.push(trim(line(span('等待研究问题', 'secondary'))));
   }
-  sections.push(section('AGENTS', agentBody.map(trim)));
+  const doneAgents = running ? 'active' : lastTurn ? '1/1' : '0/1';
+  sections.push(section('AGENTS', agentBody.map(trim), doneAgents));
 
   // SCOPE
   const scope = (show?.scope ?? {}) as Record<string, unknown>;
   const windows = (scope.windows ?? {}) as Record<string, unknown>;
   const train = Array.isArray(windows.train) ? windows.train.map(String) : [];
   const features = Array.isArray(scope.features) ? scope.features : [];
+  const featureLabel = `${features.length} feature${features.length === 1 ? '' : 's'}`;
   const scopeBody: StyledLine[] = [];
   if (dense) {
-    scopeBody.push(trim(line(span(
-      `${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')} · as_of ${String(scope.as_of ?? '—')} · ${features.length} feature${features.length === 1 ? '' : 's'}`,
-      'foreground',
-    ))));
+    scopeBody.push(trim(line(
+      span(`${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')}`, 'strong'),
+      span(` · ${String(scope.as_of ?? '—')} · ${featureLabel}`, 'secondary'),
+    )));
   } else {
-    scopeBody.push(trim(line(span(`${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')}`, 'foreground'))));
-    scopeBody.push(trim(line(span(`as_of ${String(scope.as_of ?? '—')}`, 'muted'))));
+    scopeBody.push(trim(line(span(`${String(scope.market ?? '—')} · ${String(scope.universe ?? '—')}`, 'strong'))));
+    scopeBody.push(trim(line(span(`as_of ${String(scope.as_of ?? '—')} · ${featureLabel}`, 'secondary'))));
     if (train.length >= 2) {
       scopeBody.push(trim(line(span(`train ${train[0]} – ${train[1]}`, 'muted'))));
     }
-    scopeBody.push(trim(line(span(
-      `features ${features.length}${typeof scope.data_version === 'string' ? ` · data ${String(scope.data_version).slice(0, 8)}` : ''}`,
-      'muted',
-    ))));
   }
   sections.push(section('SCOPE', scopeBody));
 
   // EXPERIMENTS
   const expBody: StyledLine[] = [];
   if (cards.length === 0) {
-    expBody.push(line(span('暂无配对评估', 'muted')));
+    expBody.push(line(span('暂无配对评估', 'secondary')));
   } else {
     const safeSelected = Math.min(Math.max(0, selectedEval), cards.length - 1);
     cards.forEach((card, index) => {
@@ -795,10 +850,10 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
       )));
     });
     if (focus === 'inspector' && !dense) {
-      expBody.push(line(span('↑↓ 选择 · Enter 启动/重试或查看详情', 'muted')));
+      expBody.push(line(span('↑↓ Select · Enter Run / Retry / Details', 'secondary')));
     }
   }
-  sections.push(section(`EXPERIMENTS · ${cards.length}`, expBody));
+  sections.push(section('EXPERIMENTS', expBody, String(cards.length)));
 
   // CONTEXT
   const tokens = totalTokens(turns, live);
@@ -809,32 +864,35 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
     const tokenText = tokens
       ? `tokens ${formatCompactTokens(tokens.total)} · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`
       : 'tokens — · usage not reported';
-    contextBody.push(trim(line(
-      span(tokenText, tokens ? 'foreground' : 'muted'),
-      span(` · ${compactionCount} compactions`, 'muted'),
-    )));
+    const spans: StyledSpan[] = [
+      span(tokenText, tokens ? 'foreground' : 'secondary'),
+      ...(compactionCount > 0 ? [span(` · ${compactionCount} compactions`, 'muted')] : []),
+    ];
+    contextBody.push(trim(line(...spans)));
   } else {
     if (tokens) {
       const tokenLine = line(
-        span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'),
-        span(` · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`, 'muted'),
+        span(`tokens ${formatCompactTokens(tokens.total)}`, 'strong'),
+        span(` · prompt ${formatCompactTokens(tokens.prompt)} / completion ${formatCompactTokens(tokens.completion)}`, 'secondary'),
       );
       if (spansWidth(tokenLine.spans) <= width) {
         contextBody.push(trim(tokenLine));
       } else {
-        contextBody.push(trim(line(span(`tokens ${formatCompactTokens(tokens.total)}`, 'foreground'))));
+        contextBody.push(trim(line(
+          span('tokens ', 'secondary'),
+          span(formatCompactTokens(tokens.total), 'strong'),
+        )));
         contextBody.push(trim(line(span(
           `prompt ${formatCompactTokens(tokens.prompt)} · completion ${formatCompactTokens(tokens.completion)}`,
-          'muted',
+          'secondary',
         ))));
       }
     } else {
-      contextBody.push(trim(line(span('tokens — · usage not reported', 'muted'))));
+      contextBody.push(trim(line(span('tokens — · usage not reported', 'secondary'))));
     }
-    contextBody.push(trim(line(span(
-      `compactions ${compactionCount}${lastTurn?.modelCalls !== null && lastTurn?.modelCalls !== undefined ? ` · last calls ${lastTurn.modelCalls}` : ''}`,
-      'muted',
-    ))));
+    if (compactionCount > 0) {
+      contextBody.push(trim(line(span(`compactions ${compactionCount}`, 'muted'))));
+    }
   }
   sections.push(section('CONTEXT', contextBody));
 
@@ -862,16 +920,16 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   const runBody: StyledLine[] = [];
   if (dense) {
     runBody.push(trim(line(
-      span(String(model.name ?? '—'), 'foreground'),
-      span(` · ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'muted'),
+      span(String(model.name ?? '—'), 'strong'),
+      span(` · ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'secondary'),
     )));
   } else {
     runBody.push(trim(line(
-      span(String(model.name ?? '—'), 'foreground'),
+      span(String(model.name ?? '—'), 'strong'),
       span(' · ', 'muted'),
       span('Research', 'accent'),
     )));
-    runBody.push(trim(line(span(`branch ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'muted'))));
+    runBody.push(trim(line(span(`branch ${String(branch.name ?? branch.id ?? 'main')} · session ${shortId(String(show?.id ?? '—'))}`, 'secondary'))));
     if (store) {
       runBody.push(trim(line(span(`store ${truncateMiddle(store, Math.max(8, width - 6))}`, 'muted'))));
     }
@@ -888,12 +946,12 @@ export function buildSessionInspectorLines(options: InspectorBuildOptions): Styl
   };
   const spacious = build(true);
   const compact = build(false);
-  const footerLine = line(span('Ctrl+B 返回 · ↑↓ 选择 · Enter 启动/重试/详情', 'muted'));
+  const footerLine = line(span('Ctrl+B Back · ↑↓ Select · Enter Run / Retry / Details', 'secondary'));
   const bodyBudget = standalone ? Math.max(1, height - 1) : Math.max(1, height);
-  const useSpacious = !dense && !standalone ? spacious.length <= bodyBudget : spacious.length <= bodyBudget;
+  const useSpacious = spacious.length <= bodyBudget;
   const body = (useSpacious ? spacious : compact).slice(0, bodyBudget);
   const sliced = standalone ? [...body, footerLine].slice(0, Math.max(1, height)) : body;
-  if (standalone && sliced[sliced.length - 1] !== footerLine && sliced.length >= 1) {
+  if (standalone && sliced.length > 0 && sliced[sliced.length - 1] !== footerLine) {
     sliced[sliced.length - 1] = footerLine;
   }
   return pad ? padSurfacePanel(sliced, width, height) : sliced;
@@ -923,8 +981,8 @@ function buildHistoryDiffLines(
 ): StyledLine[] {
   const lines: StyledLine[] = [];
   lines.push(line(
-    span('EVALUATION DIFF', 'muted', true),
-    span(` · ${shortId(reference.evaluationId)} → ${shortId(current.evaluationId)}`, 'muted'),
+    span('EVALUATION DIFF', 'heading', true),
+    span(`  ${shortId(reference.evaluationId)} → ${shortId(current.evaluationId)}`, 'secondary'),
   ));
   interface Row {
     label: string;
@@ -939,22 +997,22 @@ function buildHistoryDiffLines(
     label,
     base,
     current: currentValue,
-    delta: base === currentValue ? '—' : '已变更',
+    delta: base === currentValue ? '—' : 'changed',
     changed: base !== currentValue,
     tone: 'muted',
   });
-  rows.push(exprRow('对照表达式', reference.control, current.control));
-  rows.push(exprRow('变体表达式', reference.variant, current.variant));
+  rows.push(exprRow('Control', reference.control, current.control));
+  rows.push(exprRow('Variant', reference.variant, current.variant));
   for (const horizon of ['1d', '5d'] as const) {
     const refHorizon = reference.horizons[horizon];
     const curHorizon = current.horizons[horizon];
     if (refHorizon.pairedRows === null || curHorizon.pairedRows === null) {
       rows.push({
-        label: `${horizon} 配对行`,
+        label: `${horizon} paired rows`,
         base: refHorizon.pairedRows === null ? '—' : String(refHorizon.pairedRows),
         current: curHorizon.pairedRows === null ? '—' : String(curHorizon.pairedRows),
         delta: refHorizon.pairedRows === null || curHorizon.pairedRows === null
-          ? '数据缺失'
+          ? 'missing'
           : String(curHorizon.pairedRows - refHorizon.pairedRows),
         changed: refHorizon.pairedRows !== curHorizon.pairedRows,
         tone: 'warning',
@@ -987,7 +1045,7 @@ function buildHistoryDiffLines(
       });
     }
     rows.push({
-      label: `${horizon} 配对行`,
+      label: `${horizon} paired rows`,
       base: String(refHorizon.pairedRows),
       current: String(curHorizon.pairedRows),
       delta: String(curHorizon.pairedRows - refHorizon.pairedRows),
@@ -998,11 +1056,11 @@ function buildHistoryDiffLines(
 
   if (width < 62) {
     for (const row of rows) {
-      lines.push(line(span(row.label, row.changed ? 'accent' : 'muted', row.changed)));
+      lines.push(line(span(row.label, row.changed ? 'accent' : 'secondary', row.changed)));
       lines.push(line(
-        span('  基线 ', 'muted'),
-        span(truncateDisplay(row.base, Math.max(8, width - 14)), 'muted'),
-        span('  当前 ', 'muted'),
+        span('  Base  ', 'secondary'),
+        span(truncateDisplay(row.base, Math.max(8, width - 14)), 'secondary'),
+        span('  Now   ', 'secondary'),
         span(truncateDisplay(row.current, Math.max(8, width - 14)), 'foreground'),
       ));
       if (row.delta !== '—') lines.push(line(span('  Δ ', 'muted'), span(row.delta, row.tone)));
@@ -1013,23 +1071,23 @@ function buildHistoryDiffLines(
   const deltaW = 10;
   const columnW = Math.max(12, Math.floor((width - labelW - deltaW - 6) / 2));
   lines.push(line(
-    span(alignCell('字段', labelW, 'left'), 'muted'),
-    span(`  ${alignCell('基线', columnW, 'left')}`, 'muted'),
-    span(`  ${alignCell('当前', columnW, 'left')}`, 'muted'),
-    span(`  ${alignCell('Δ', deltaW, 'right')}`, 'muted'),
+    span(alignCell('Field', labelW, 'left'), 'secondary', true),
+    span(`  ${alignCell('Baseline', columnW, 'left')}`, 'secondary', true),
+    span(`  ${alignCell('Current', columnW, 'left')}`, 'secondary', true),
+    span(`  ${alignCell('Δ', deltaW, 'right')}`, 'secondary', true),
   ));
   for (const row of rows) {
     lines.push(clipStyledLine(line(
-      span(alignCell(row.label, labelW, 'left'), row.changed ? 'accent' : 'muted', row.changed),
-      span(`  ${alignCell(truncateDisplay(row.base, columnW), columnW, 'left')}`, 'muted'),
-      span(`  ${alignCell(truncateDisplay(row.current, columnW), columnW, 'left')}`, 'foreground'),
-      span(`  ${alignCell(row.delta, deltaW, 'right')}`, row.tone),
+      span(alignCell(row.label, labelW, 'left'), row.changed ? 'accent' : 'secondary', row.changed),
+      span(`  ${alignCell(truncateDisplay(row.base, columnW), columnW, 'left')}`, 'secondary'),
+      span(`  ${alignCell(truncateDisplay(row.current, columnW), columnW, 'left')}`, row.changed ? 'strong' : 'foreground', row.changed),
+      span(`  ${alignCell(row.delta, deltaW, 'right')}`, row.tone, row.changed),
     ), width));
   }
   if (expanded) {
     lines.push({ spans: [] });
-    lines.push(line(span('基线表达式 ', 'muted'), span(truncateDisplay(reference.variant, Math.max(8, width - 12)), 'muted')));
-    lines.push(line(span('当前表达式 ', 'muted'), span(truncateDisplay(current.variant, Math.max(8, width - 12)), 'foreground')));
+    lines.push(line(span('Baseline variant ', 'secondary'), span(truncateDisplay(reference.variant, Math.max(8, width - 17)), 'secondary')));
+    lines.push(line(span('Current variant  ', 'secondary'), span(truncateDisplay(current.variant, Math.max(8, width - 17)), 'foreground')));
   }
   return lines;
 }
@@ -1039,15 +1097,15 @@ export function buildSessionHistoryLines(options: HistoryOverlayOptions): Styled
   const cards = evaluationCards(show);
   const lines: StyledLine[] = [
     line(
-      span('EXPERIMENT HISTORY', 'accent', true),
-      span(` · ${cards.length} evaluation${cards.length === 1 ? '' : 's'}`, 'muted'),
+      span('EXPERIMENT HISTORY', 'heading', true),
+      span(`  ${cards.length} evaluation${cards.length === 1 ? '' : 's'}`, 'secondary'),
     ),
     { spans: [] },
   ];
   if (cards.length === 0) {
-    lines.push(line(span('暂无配对评估实验。', 'muted')));
+    lines.push(line(span('暂无配对评估实验。', 'secondary')));
     lines.push({ spans: [] });
-    lines.push(line(span('Esc 关闭', 'muted')));
+    lines.push(line(span('Esc 关闭', 'secondary')));
     return lines;
   }
   const safeSelected = Math.min(Math.max(0, selectedIndex), cards.length - 1);
@@ -1075,11 +1133,11 @@ export function buildSessionHistoryLines(options: HistoryOverlayOptions): Styled
       [
         span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),
         span(`${glyph} `, statusRole),
-        span(shortId(card.evaluationId), selected ? 'accent' : 'foreground', selected),
+        span(shortId(card.evaluationId), selected ? 'accent' : 'strong', selected),
         span(`  ${card.status}`, statusRole),
-        span(` · attempts ${card.attempts}`, 'muted'),
+        span(` · attempts ${card.attempts}`, 'secondary'),
       ],
-      [span(cardOutcome(card), 'muted')],
+      [span(cardOutcome(card), 'secondary')],
       width,
     ), width));
   });
@@ -1096,33 +1154,33 @@ export function buildSessionHistoryLines(options: HistoryOverlayOptions): Styled
     lines.push(...buildHistoryDiffLines(reference, current, width, expanded));
     lines.push({ spans: [] });
   } else if (current.status === 'completed' && !current.unavailable) {
-    lines.push(line(span('需要至少两个已完成实验才能生成对比差异；以下为当前实验：', 'muted')));
+    lines.push(line(span('需要至少两个已完成实验才能生成对比差异；以下为当前实验：', 'secondary')));
     lines.push(...buildEvaluationCardLines(current, { width, expanded, showTitle: false }));
     lines.push({ spans: [] });
   } else {
     lines.push(...buildEvaluationCardLines(current, { width, expanded }));
     lines.push({ spans: [] });
   }
-  lines.push(line(span('↑↓ 选择实验 · Ctrl+O 展开/收起表达式 · Enter 查看详情 · Esc 关闭', 'muted')));
+  lines.push(line(span('↑↓ Select · Ctrl+O Expand · Enter Details · Esc Close', 'secondary')));
   return lines;
 }
 
 export function buildEvaluationDetailLines(card: EvaluationCard, width: number): StyledLine[] {
   const lines: StyledLine[] = [];
   lines.push(line(
-    span('EVALUATION DETAIL', 'accent', true),
-    span(' · ', 'muted'),
-    span(shortId(card.evaluationId), 'muted'),
+    span('EVALUATION DETAIL', 'heading', true),
+    span('  ', 'muted'),
+    span(shortId(card.evaluationId), 'secondary'),
   ));
   lines.push({ spans: [] });
   lines.push(...buildEvaluationCardLines(card, { width, expanded: true, showTitle: false }));
   if (card.status === 'completed' && !card.unavailable) {
     lines.push({ spans: [] });
     const artifactPath = `evaluations/${card.evaluationId}/result.json`;
-    lines.push(line(span(`产物 ${truncateMiddle(artifactPath, Math.max(8, width - 5))}`, 'muted')));
+    lines.push(line(span(`Artifact ${truncateMiddle(artifactPath, Math.max(8, width - 9))}`, 'muted')));
   }
   lines.push({ spans: [] });
-  lines.push(line(span('Esc / Enter 关闭', 'muted')));
+  lines.push(line(span('Esc / Enter Close', 'secondary')));
   return lines;
 }
 
@@ -1175,9 +1233,11 @@ export function applySessionArtifactMention(draft: string, value: string): strin
 export function buildSessionComposerLines(state: SessionComposerState): StyledLine[] {
   const {
     width, draft, focus, running, cancelling, suggestions, suggestionIndex, overlayOpen,
-    message, lastError, scrollNotice, exitArmed,
+    message, lastError, scrollNotice, exitArmed, placeholder, idleHint,
   } = state;
-  const lines: StyledLine[] = [line(span(SYMBOLS.horizontalRule.repeat(Math.max(0, width)), 'border'))];
+  const focused = focus === 'composer';
+  const ruleRole: ColorRole = focused && !overlayOpen ? 'accent' : 'border';
+  const lines: StyledLine[] = [line(span(SYMBOLS.horizontalRule.repeat(Math.max(0, width)), ruleRole))];
   const maxVisible = 5;
   const safeIndex = suggestions.length > 0
     ? Math.min(Math.max(0, suggestionIndex), suggestions.length - 1)
@@ -1189,62 +1249,85 @@ export function buildSessionComposerLines(state: SessionComposerState): StyledLi
     const labelWidth = Math.min(24, maxLabel);
     visibleSuggestions.forEach((item, index) => {
       const selected = windowStart + index === safeIndex;
-      lines.push(clipStyledLine(line(
-        span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),
-        span(alignCell(truncateDisplay(item.label, labelWidth), labelWidth, 'left'), selected ? 'accent' : 'foreground', selected),
-        span(`  ${item.description}`, 'muted'),
-      ), width));
+      const label = alignCell(truncateDisplay(item.label, labelWidth), labelWidth, 'left');
+      const desc = truncateDisplay(`  ${item.description}`, Math.max(4, width - labelWidth - 2));
+      if (selected) {
+        const contentWidth = 4 + labelWidth + displayWidth(desc);
+        const padding = ' '.repeat(Math.max(0, width - contentWidth));
+        lines.push(line(
+          span('    ', 'secondary', false, 'surface'),
+          span(`${SYMBOLS.selected} `, 'accent', true, 'surface'),
+          span(label, 'accent', true, 'surface'),
+          span(desc, 'secondary', false, 'surface'),
+          span(padding, 'secondary', false, 'surface'),
+        ));
+      } else {
+        lines.push(clipStyledLine(line(
+          span('    ', 'muted'),
+          span(label, 'foreground'),
+          span(desc, 'secondary'),
+        ), width));
+      }
     });
   }
-  const draftLines = draft.split('\n').slice(-6);
-  const promptRole: ColorRole = focus === 'composer' ? 'accent' : 'muted';
-  const placeholder = width >= 52
+  const defaultPlaceholder = width >= 52
     ? '输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行'
     : width >= 34
       ? '输入研究问题，Enter 发送'
       : '输入研究问题';
+  const promptText = placeholder ?? defaultPlaceholder;
+  const draftLines = draft.split('\n').slice(-6);
+  const promptRole: ColorRole = focused ? 'accent' : 'muted';
+  const band = (spans: StyledSpan[]): StyledLine => {
+    const used = spansWidth(spans);
+    const padding = ' '.repeat(Math.max(0, width - used));
+    return line(...spans, span(padding, 'foreground', false, 'surface'));
+  };
   draftLines.forEach((text, index) => {
-    const prefix = index === 0 && draft.split('\n').length <= 6 ? `${SYMBOLS.prompt} ` : '  ';
+    const first = index === 0 && draft.split('\n').length <= 6;
+    const prefix = first ? ` ${SYMBOLS.prompt} ` : '   ';
     if (draft === '') {
-      lines.push(clipStyledLine(line(
-        span(prefix, promptRole, focus === 'composer'),
-        span(placeholder, 'muted'),
-      ), width));
+      lines.push(band([
+        span(prefix, promptRole, focused, 'surface'),
+        span(truncateDisplay(promptText, Math.max(4, width - 3)), 'secondary', false, 'surface'),
+      ]));
     } else {
-      lines.push(clipStyledLine(line(
-        span(prefix, promptRole, focus === 'composer'),
-        span(text, 'foreground'),
-      ), width));
+      lines.push(band([
+        span(prefix, promptRole, focused, 'surface'),
+        span(truncateDisplay(text, Math.max(4, width - 3)), 'strong', false, 'surface'),
+      ]));
     }
   });
   let hint: StyledSpan[];
   if (overlayOpen) {
-    hint = [span('Esc 关闭浮层 · ↑↓ 选择 · Enter 确认', 'muted')];
+    hint = [span('Esc 关闭浮层 · ↑↓ 选择 · Enter 确认', 'secondary')];
   } else if (lastError) {
-    hint = [span(truncateDisplay(lastError, width), 'error')];
+    hint = [span(truncateDisplay(lastError, width - 2), 'error')];
   } else if (scrollNotice) {
     hint = [span(scrollNotice, 'accent')];
   } else if (message) {
-    hint = [span(truncateDisplay(message, width), 'warning')];
+    hint = [span(truncateDisplay(message, width - 2), 'accent')];
   } else if (running) {
-    hint = [span(cancelling ? '正在取消当前研究轮次…' : '◉ 研究运行中 · Esc / Ctrl+C 取消 · Ctrl+O 详情 · Ctrl+B Inspector', cancelling ? 'warning' : 'muted')];
+    hint = [span(cancelling ? '正在取消当前研究轮次…' : '◉ 研究运行中 · Esc / Ctrl+C 取消 · Ctrl+O 详情 · Ctrl+B Inspector', cancelling ? 'warning' : 'secondary')];
   } else if (suggestions.length > 0) {
-    hint = [span('↑↓ 选择 · Tab 补全 · Enter 执行/确认 · Esc 关闭', 'muted')];
+    hint = [span('↑↓ 选择 · Tab 补全 · Enter 执行/确认 · Esc 关闭', 'secondary')];
   } else if (exitArmed) {
     hint = [span('再按一次 Ctrl+C 退出', 'warning')];
   } else if (focus === 'transcript') {
-    hint = [span('↑↓ / PgUp / PgDn 滚动转录 · Tab 切换焦点 · Ctrl+O 工具详情', 'muted')];
+    hint = [span('↑↓ / PgUp / PgDn 滚动转录 · Tab 切换焦点 · Ctrl+O 工具详情', 'secondary')];
   } else if (focus === 'inspector') {
-    hint = [span('↑↓ 选择实验 · Enter 启动/重试或查看详情 · Tab 切换焦点', 'muted')];
+    hint = [span('↑↓ 选择实验 · Enter 启动/重试或查看详情 · Tab 切换焦点', 'secondary')];
   } else {
-    const idleHint = width >= 70
-      ? '/ 命令 · @ 产物 · Tab 切换焦点 · Enter 发送 · Shift+Enter 换行 · ? 帮助'
-      : width >= 46
-        ? '/ 命令 · @ 产物 · Tab 焦点 · Enter 发送 · ? 帮助'
-        : '/ 命令 · Tab 焦点 · ? 帮助';
-    hint = [span(idleHint, 'muted')];
+    const text = idleHint ?? (
+      width >= 70
+        ? '/ 命令 · @ 产物 · Tab 切换焦点 · Enter 发送 · Shift+Enter 换行 · ? 帮助'
+        : width >= 46
+          ? '/ 命令 · @ 产物 · Tab 焦点 · Enter 发送 · ? 帮助'
+          : '/ 命令 · Tab 焦点 · ? 帮助'
+    );
+    hint = [span(truncateDisplay(text, width - 2), 'secondary')];
   }
-  lines.push(clipStyledLine({ spans: hint }, width));
+  lines.push(clipStyledLine(line(span(' ', 'muted'), ...hint), width));
   return lines;
 }
 
@@ -1277,11 +1360,11 @@ export function buildSessionStatusLines(options: {
   const modelName = typeof model.name === 'string' && model.name ? model.name : 'model';
   const stateLabel = running ? (cancelling ? 'Cancelling' : 'Running') : 'Idle';
   const left: StyledSpan[] = [
-    span(modelName, 'foreground'),
+    span(modelName, 'strong'),
     span(' · ', 'muted'),
-    span('Research', 'muted'),
+    span('Research', 'secondary'),
     span(' · ', 'muted'),
-    span(stateLabel, running ? (cancelling ? 'warning' : 'accent') : 'muted'),
+    span(stateLabel, running ? (cancelling ? 'warning' : 'accent') : 'secondary'),
   ];
   const shortcuts = width >= 100
     ? 'Ctrl+B Inspector · Ctrl+R History · Ctrl+O Details · ? Help'

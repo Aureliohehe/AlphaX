@@ -27,9 +27,10 @@ test('prototype renders Quiet Quant workspace and runs the simulated research fl
   const app = render(<PrototypeScreen columns={160} rows={60} theme={getTheme('quiet-quant')} />);
   await tick();
   let frame = app.lastFrame() ?? '';
-  assert.match(frame, /αx/);
+  assert.match(frame, /◈/);
+  assert.match(frame, /RESEARCH WORKSPACE/);
   assert.match(frame, /AlphaX/);
-  assert.match(frame, /quant research/);
+  assert.match(frame, /quantitative research/);
   assert.match(frame, /Research/);
   assert.match(frame, /INSPECTOR/);
   assert.match(frame, /RESEARCH WORKSPACE/);
@@ -50,7 +51,8 @@ test('prototype renders Quiet Quant workspace and runs the simulated research fl
   assert.match(frame, /FACTOR EVALUATION/);
   assert.match(frame, /Volatility_20d/);
   assert.match(frame, /0\.042/);
-  assert.match(frame, /BACKTEST/);
+  assert.match(frame, /RESEARCH RESULT/);
+  assert.match(frame, /OOS annualized/);
   assert.match(frame, /样本内/);
   assert.match(frame, /样本外/);
   assert.match(frame, /-16\.7%/);
@@ -146,10 +148,10 @@ test('prototype supports inspector, help, history, diff, artifact preview and to
   assert.match(frame, /EXPERIMENT HISTORY/);
   assert.match(frame, /exp-014/);
   assert.match(frame, /EXPERIMENT DIFF/);
-  assert.match(frame, /样本外年化/);
+  assert.match(frame, /OOS annualized/);
   await press(app, '\u000f', 50);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /基线因子/);
+  assert.match(frame, /Base factors/);
   await press(app, '\u001b', 60);
 
   // History closes back to transcript focus; Tab moves to Inspector.
@@ -195,9 +197,9 @@ test('prototype handles slash completion, artifact mentions and narrow inspector
   assert.doesNotMatch(narrowFrame, /INSPECTOR/);
   await press(narrow, '\u0002', 60);
   narrowFrame = narrow.lastFrame() ?? '';
-  assert.match(narrowFrame, /INSPECTOR · 独立视图/);
+  assert.match(narrowFrame, /INSPECTOR\s+Standalone/);
   assert.match(narrowFrame, /AGENTS/);
-  assert.match(narrowFrame, /PLAN/);
+  assert.match(narrowFrame, /PROGRESS/);
   await press(narrow, '\u0002', 60);
   narrowFrame = narrow.lastFrame() ?? '';
   assert.match(narrowFrame, /RESEARCH WORKSPACE/);

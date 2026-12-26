@@ -19,6 +19,10 @@ export interface ThemeColors {
   success: string;
   warning: string;
   error: string;
+  /** Derived hierarchy roles; the nine Quiet Quant tokens remain the source. */
+  strong: string;
+  heading: string;
+  secondary: string;
   onAccent: string;
   selected: string;
   prompt: string;
@@ -55,6 +59,9 @@ export const QUIET_QUANT_TOKENS = {
 
 const TRUE_COLOR: ThemeColors = {
   ...QUIET_QUANT_TOKENS,
+  strong: '#EFF4EE',
+  heading: '#E4ECE4',
+  secondary: '#ADBCB1',
   onAccent: QUIET_QUANT_TOKENS.background,
   selected: QUIET_QUANT_TOKENS.surface,
   prompt: QUIET_QUANT_TOKENS.surface,
@@ -75,6 +82,9 @@ const ANSI256_COLORS: ThemeColors = {
   success: '#87AF87',
   warning: '#D7AF87',
   error: '#D78787',
+  strong: '#FFFFFF',
+  heading: '#EEEEEE',
+  secondary: '#B2BEB5',
   onAccent: '#121212',
   selected: '#1C1C1C',
   prompt: '#1C1C1C',
@@ -95,6 +105,9 @@ const ANSI16_COLORS: ThemeColors = {
   success: 'green',
   warning: 'yellow',
   error: 'red',
+  strong: 'whiteBright',
+  heading: 'whiteBright',
+  secondary: 'white',
   onAccent: 'black',
   selected: 'black',
   prompt: 'black',

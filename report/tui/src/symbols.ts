@@ -6,7 +6,10 @@
  * is not obvious. Every glyph here is width-1 in a monospace terminal.
  */
 export const SYMBOLS = {
-  brand: 'αx',
+  brand: '◈',
+  brandDetail: '◆',
+  agent: 'α',
+  result: '◇',
   prompt: '❯',
   separator: '·',
   selected: '›',

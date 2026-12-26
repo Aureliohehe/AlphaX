@@ -11,6 +11,7 @@ import {
   artifactTypeLabel,
 } from '../src/components/quant/ResearchArtifact.js';
 import { plainLines, span } from '../src/components/quant/lines.js';
+import { wrapStyledRuns } from '../src/markdown.js';
 import {
   DEMO_ARTIFACTS,
   DEMO_BACKTEST,
@@ -68,7 +69,7 @@ test('factor table sorts, aligns numeric columns and expands selection', () => {
     hint: 'hint',
   });
   const text = plainLines(lines);
-  assert.match(text, /FACTOR EVALUATION · Rank IC ↓/);
+  assert.match(text, /FACTOR EVALUATION\s+Rank IC ↓/);
   assert.match(text, /› Smooth_vol_60d/);
   assert.match(text, /Coverage/);
   assert.match(text, /Turnover/);
@@ -82,24 +83,40 @@ test('factor table sorts, aligns numeric columns and expands selection', () => {
   assert.doesNotMatch(plainLines(narrow), /Coverage/);
 });
 
-test('backtest summary separates in/out-of-sample, marks simulated data and risk', () => {
+test('backtest report highlights OOS metrics, risk and in/out-of-sample detail', () => {
   const lines = buildBacktestSummaryLines(DEMO_BACKTEST, 80);
   const text = plainLines(lines);
-  assert.match(text, /BACKTEST/);
+  assert.match(text, /◇ RESEARCH RESULT/);
   assert.match(text, /SIMULATED 演示数据/);
-  assert.match(text, /样本内/);
-  assert.match(text, /样本外/);
-  assert.match(text, /\+52\.4%/);
+  assert.match(text, /exp-018 · Out-of-sample evaluation/);
+  assert.match(text, /OOS annualized/);
+  assert.match(text, /Sharpe/);
+  assert.match(text, /Max drawdown/);
+  assert.match(text, /\+3\.2%/);
+  assert.match(text, /0\.41/);
   assert.match(text, /-16\.7%/);
-  assert.match(text, /12\.4 bps/);
   assert.match(text, /样本外风险高于样本内/);
+  assert.match(text, /In-sample/);
+  assert.match(text, /Out-of-sample/);
+  assert.match(text, /Annualized/);
+  assert.match(text, /\+14\.8%/);
+  assert.match(text, /Ctrl\+O · Details/);
+  assert.match(text, /Ctrl\+R · Compare experiments/);
   const oosDrawdown = lines.find((item) => item.spans.some((part) => part.text.trim() === '-16.7%'));
   assert.ok(oosDrawdown?.spans.some((part) => part.color === 'error'));
   assert.equal(metricRole('maxDrawdown', -0.08), 'warning');
   assert.equal(metricRole('maxDrawdown', -0.16), 'error');
   assert.equal(metricRole('annualized', -0.02), 'error');
   assert.equal(metricRole('sharpe', 0.3), 'warning');
-  const missing = buildBacktestSummaryLines(
+
+  const expanded = plainLines(buildBacktestSummaryLines(DEMO_BACKTEST, 80, { expanded: true }));
+  assert.match(expanded, /Cumulative/);
+  assert.match(expanded, /Turnover/);
+  assert.match(expanded, /Cost/);
+  assert.match(expanded, /基准年化/);
+  assert.match(expanded, /Collapse details/);
+
+  const missing = plainLines(buildBacktestSummaryLines(
     {
       ...DEMO_BACKTEST,
       outOfSample: {
@@ -107,24 +124,32 @@ test('backtest summary separates in/out-of-sample, marks simulated data and risk
       },
     },
     80,
-  );
-  assert.match(plainLines(missing), /—/);
-  const narrow = buildBacktestSummaryLines(DEMO_BACKTEST, 38);
-  assert.match(plainLines(narrow), /样本内 2019-01 – 2022-12/);
+  ));
+  assert.match(missing, /—/);
+  const narrow = plainLines(buildBacktestSummaryLines(DEMO_BACKTEST, 38));
+  assert.match(narrow, /OOS annualized/);
+  assert.match(narrow, /In-sample/);
 });
 
-test('equity curve renders braille comparison and honest empty state', () => {
+test('equity curve renders axis, legend, braille comparison and honest empty state', () => {
   const { strategy, benchmark } = buildDemoEquitySeries(48);
   const lines = buildEquityCurveLines(
     { strategy, benchmark, simulated: true },
-    { width: 60, height: 5, simulated: true },
+    { width: 60, height: 5, simulated: true, xLabels: ['2019-01', '2025-06'] },
   );
   const text = plainLines(lines);
-  assert.match(text, /EQUITY CURVE · SIMULATED/);
+  assert.match(text, /EQUITY CURVE\s+SIMULATED/);
   assert.match(text, /⣿ 策略/);
   assert.match(text, /⣿ 基准/);
   assert.match(text, /策略 \+\d/);
-  assert.equal(lines.length, 1 + 1 + 5 + 1);
+  assert.match(text, /基准 \+\d/);
+  assert.match(text, /区间 [+-]?\d+\.\d+% – [+-]?\d+\.\d+%/);
+  assert.match(text, /┤/);
+  assert.match(text, /└/);
+  assert.match(text, /2019-01/);
+  assert.match(text, /2025-06/);
+  assert.match(text, /演示数据，非真实回测/);
+  assert.ok(lines.length >= 8);
 
   const insufficient = buildEquityCurveLines({ strategy: [100], simulated: true }, { width: 60 });
   const insufficientText = plainLines(insufficient);
@@ -139,14 +164,14 @@ test('experiment diff shows configuration and metric deltas without raw JSON', (
     simulated: true,
   });
   const text = plainLines(lines);
-  assert.match(text, /EXPERIMENT DIFF · SIMULATED/);
+  assert.match(text, /EXPERIMENT DIFF\s+SIMULATED/);
   assert.match(text, /exp-014 → exp-018/);
-  assert.match(text, /因子数/);
+  assert.match(text, /Factors/);
   assert.match(text, /\+1/);
   assert.match(text, /1d → 5d/);
   assert.match(text, /\+3\.6pp/);
   assert.match(text, /\+0\.22/);
-  assert.match(text, /因子变化/);
+  assert.match(text, /Factor changes/);
   assert.doesNotMatch(text, /\{.*"scope"/);
 
   const expanded = buildExperimentDiffLines(DEMO_EXPERIMENTS[0]!, DEMO_CURRENT_EXPERIMENT, {
@@ -154,12 +179,12 @@ test('experiment diff shows configuration and metric deltas without raw JSON', (
     expanded: true,
     simulated: true,
   });
-  assert.match(plainLines(expanded), /基线因子/);
+  assert.match(plainLines(expanded), /Base factors/);
   const narrow = buildExperimentDiffLines(DEMO_EXPERIMENTS[0]!, DEMO_CURRENT_EXPERIMENT, {
     width: 40,
     simulated: true,
   });
-  assert.match(plainLines(narrow), /基线/);
+  assert.match(plainLines(narrow), /Base/);
 });
 
 test('artifacts show type labels, selection and preview with simulated marker', () => {
@@ -169,7 +194,7 @@ test('artifacts show type labels, selection and preview with simulated marker', 
   assert.equal(artifactTypeLabel('json'), 'JSON');
   const list = buildArtifactListLines(DEMO_ARTIFACTS, { width: 80, selectedIndex: null });
   const listText = plainLines(list);
-  assert.match(listText, /ARTIFACTS · 4/);
+  assert.match(listText, /ARTIFACTS\s+4/);
   assert.match(listText, /  CSV\s+factors\.csv/);
   assert.match(listText, /  JSON\s+ic_report\.json/);
   const selected = buildArtifactListLines(DEMO_ARTIFACTS, { width: 80, selectedIndex: 1 });
@@ -177,7 +202,7 @@ test('artifacts show type labels, selection and preview with simulated marker', 
   assert.match(listText, /PY\s+backtest\.py/);
   const preview = buildArtifactPreviewLines(DEMO_ARTIFACTS[0]!, { width: 70, simulated: true });
   const previewText = plainLines(preview);
-  assert.match(previewText, /ARTIFACT PREVIEW · SIMULATED/);
+  assert.match(previewText, /ARTIFACT PREVIEW\s+SIMULATED/);
   assert.match(previewText, /CSV factors\.csv/);
   assert.match(previewText, /rank_ic,icir/);
   const empty = buildArtifactListLines([], { width: 60 });
@@ -192,7 +217,8 @@ test('prototype builders keep chrome and suggestions width-safe', () => {
     scope: 'CSI 300 · 2019–2025',
   });
   const headerText = plainLines(header);
-  assert.match(headerText, /αx AlphaX/);
+  assert.match(headerText, /◈ AlphaX/);
+  assert.match(headerText, /quantitative research/);
   assert.match(headerText, /● Research/);
   assert.match(headerText, /CSI 300/);
   const narrowHeader = plainLines(buildHeaderTextLines({
@@ -238,8 +264,8 @@ test('prototype builders keep chrome and suggestions width-safe', () => {
   }));
   assert.match(inspector, /INSPECTOR/);
   assert.match(inspector, /AGENTS/);
-  assert.match(inspector, /PLAN/);
-  assert.match(inspector, /EXPERIMENT/);
+  assert.match(inspector, /PROGRESS/);
+  assert.match(inspector, /AGENTS\s+3\/3/);
   assert.match(inspector, /CONTEXT/);
   assert.match(inspector, /ARTIFACTS/);
   assert.match(inspector, /RUN/);
@@ -259,4 +285,15 @@ test('prototype builders keep chrome and suggestions width-safe', () => {
 
 test('line helpers support styled spans', () => {
   assert.equal(plainLines([{ spans: [span('a', 'accent', true), span('b')] }]), 'ab');
+});
+
+test('markdown wrapping keeps English words intact while preserving styles', () => {
+  const lines = wrapStyledRuns([span('alpha beta gamma', 'foreground')], 10);
+  assert.deepEqual(lines.map((item) => plainLines([item])), ['alpha beta', 'gamma']);
+  const styled = wrapStyledRuns([
+    span('Validate ', 'foreground'),
+    span('expression', 'accent', true),
+  ], 12);
+  assert.deepEqual(styled.map((item) => plainLines([item])), ['Validate', 'expression']);
+  assert.ok(styled[1]?.spans[0]?.color === 'accent');
 });

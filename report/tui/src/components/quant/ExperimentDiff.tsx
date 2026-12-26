@@ -75,7 +75,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
   const paramsChanged = horizonChanged || neutralizeChanged;
   return [
     {
-      label: '因子数',
+      label: 'Factors',
       base: String(base.factors.length),
       current: String(current.factors.length),
       delta: factorDeltaText,
@@ -83,7 +83,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: 'muted',
     },
     {
-      label: '因子配置',
+      label: 'Factor set',
       base: base.factors.join(', '),
       current: current.factors.join(', '),
       delta: factorChangeText,
@@ -91,15 +91,15 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: 'muted',
     },
     {
-      label: '数据范围',
+      label: 'Data scope',
       base: base.scope,
       current: current.scope,
-      delta: scopeChanged ? '已变更' : '—',
+      delta: scopeChanged ? 'changed' : '—',
       changed: scopeChanged,
       tone: scopeChanged ? 'warning' : 'muted',
     },
     {
-      label: '预测周期',
+      label: 'Horizon',
       base: base.horizon,
       current: current.horizon,
       delta: horizonChanged ? `${base.horizon} → ${current.horizon}` : '—',
@@ -107,15 +107,15 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: 'muted',
     },
     {
-      label: '行业中性',
+      label: 'Neutralization',
       base: base.neutralize,
       current: current.neutralize,
-      delta: neutralizeChanged ? '已变更' : '—',
+      delta: neutralizeChanged ? 'changed' : '—',
       changed: neutralizeChanged,
       tone: 'muted',
     },
     {
-      label: '交易成本',
+      label: 'Cost',
       base: formatCost(base.costBps),
       current: formatCost(current.costBps),
       delta: costDiff === null ? '—' : `${costDiff > 0 ? '+' : ''}${costDiff.toFixed(1)} bps`,
@@ -123,7 +123,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: costDiff === null ? 'muted' : costDiff > 0 ? 'warning' : costDiff < 0 ? 'success' : 'muted',
     },
     {
-      label: '样本内年化',
+      label: 'IS annualized',
       base: formatSignedPercent(base.metrics.inSampleAnnualized),
       current: formatSignedPercent(current.metrics.inSampleAnnualized),
       delta: inSampleDelta.text,
@@ -131,7 +131,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: inSampleDelta.tone,
     },
     {
-      label: '样本外年化',
+      label: 'OOS annualized',
       base: formatSignedPercent(base.metrics.outOfSampleAnnualized),
       current: formatSignedPercent(current.metrics.outOfSampleAnnualized),
       delta: outSampleDelta.text,
@@ -139,7 +139,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: outSampleDelta.tone,
     },
     {
-      label: '样本外 Sharpe',
+      label: 'OOS Sharpe',
       base: formatSharpe(base.metrics.outOfSampleSharpe),
       current: formatSharpe(current.metrics.outOfSampleSharpe),
       delta: sharpeDelta.text,
@@ -147,7 +147,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: sharpeDelta.tone,
     },
     {
-      label: '样本外回撤',
+      label: 'OOS max DD',
       base: formatSignedPercent(base.metrics.outOfSampleMaxDrawdown),
       current: formatSignedPercent(current.metrics.outOfSampleMaxDrawdown),
       delta: drawdownDelta.text,
@@ -155,7 +155,7 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: drawdownDelta.tone,
     },
     {
-      label: '样本外换手',
+      label: 'OOS turnover',
       base: formatPercent(base.metrics.outOfSampleTurnover),
       current: formatPercent(current.metrics.outOfSampleTurnover),
       delta: percentDelta(base.metrics.outOfSampleTurnover ?? null, current.metrics.outOfSampleTurnover ?? null).text,
@@ -163,10 +163,10 @@ export function buildExperimentDiffRows(base: ExperimentRecord, current: Experim
       tone: 'muted',
     },
     {
-      label: '参数摘要',
+      label: 'Params',
       base: base.params,
       current: current.params,
-      delta: paramsChanged ? '已变更' : '—',
+      delta: paramsChanged ? 'changed' : '—',
       changed: paramsChanged,
       tone: 'muted',
     },
@@ -186,26 +186,26 @@ export function buildExperimentDiffLines(
 ): StyledLine[] {
   const { width, expanded = false, simulated = true } = options;
   const lines: StyledLine[] = [];
-  const title = line(span('EXPERIMENT DIFF', 'muted', true));
+  const title = line(span('EXPERIMENT DIFF', 'heading', true));
   if (simulated) {
-    title.spans.push(span(' · ', 'muted'), span('SIMULATED', 'warning'));
+    title.spans.push(span('  ', 'secondary'), span('SIMULATED', 'warning'));
   }
   lines.push(title);
   lines.push(line(
-    span(`${base.id}`, 'muted'),
+    span(`${base.id}`, 'secondary'),
     span(' → ', 'muted'),
     span(`${current.id}`, 'accent', true),
-    span(base.label ? ` · ${base.label}` : '', 'muted'),
+    span(base.label ? ` · ${base.label}` : '', 'secondary'),
   ));
 
   const rows = buildExperimentDiffRows(base, current);
   if (width < 62) {
     for (const row of rows) {
-      lines.push(line(span(row.label, row.changed ? 'accent' : 'muted', row.changed)));
+      lines.push(line(span(row.label, row.changed ? 'accent' : 'secondary', row.changed)));
       lines.push(line(
-        span('  基线 ', 'muted'),
+        span('  Base  ', 'secondary'),
         span(truncateDisplay(row.base, Math.max(8, width - 12)), 'muted'),
-        span('  当前 ', 'muted'),
+        span('  Now   ', 'secondary'),
         span(truncateDisplay(row.current, Math.max(8, width - 12)), 'foreground'),
       ));
       if (row.delta !== '—') {
@@ -219,27 +219,28 @@ export function buildExperimentDiffLines(
   const deltaW = 10;
   const columnW = Math.max(12, Math.floor((width - labelW - deltaW - 6) / 2));
   lines.push(line(
-    span(alignCell('字段', labelW, 'left'), 'muted'),
-    span(`  ${alignCell('基线', columnW, 'left')}`, 'muted'),
-    span(`  ${alignCell('当前', columnW, 'left')}`, 'muted'),
-    span(`  ${alignCell('Δ', deltaW, 'right')}`, 'muted'),
+    span(alignCell('Field', labelW, 'left'), 'secondary', true),
+    span(`  ${alignCell('Baseline', columnW, 'left')}`, 'secondary', true),
+    span(`  ${alignCell('Current', columnW, 'left')}`, 'secondary', true),
+    span(`  ${alignCell('Δ', deltaW, 'right')}`, 'secondary', true),
   ));
   for (const row of rows) {
+    const changedTone = row.changed ? 'accent' : 'secondary';
     lines.push(line(
-      span(alignCell(row.label, labelW, 'left'), row.changed ? 'accent' : 'muted', row.changed),
-      span(`  ${alignCell(truncateDisplay(row.base, columnW), columnW, 'left')}`, 'muted'),
-      span(`  ${alignCell(truncateDisplay(row.current, columnW), columnW, 'left')}`, 'foreground'),
-      span(`  ${alignCell(row.delta, deltaW, 'right')}`, row.tone),
+      span(alignCell(row.label, labelW, 'left'), changedTone, row.changed),
+      span(`  ${alignCell(truncateDisplay(row.base, columnW), columnW, 'left')}`, 'secondary'),
+      span(`  ${alignCell(truncateDisplay(row.current, columnW), columnW, 'left')}`, row.changed ? 'strong' : 'foreground', row.changed),
+      span(`  ${alignCell(row.delta, deltaW, 'right')}`, row.tone, row.changed),
     ));
   }
   if (expanded) {
     lines.push({ spans: [] });
     lines.push(line(
-      span('基线因子 ', 'muted'),
+      span('Base factors ', 'secondary'),
       span(truncateDisplay(base.factors.join(', '), Math.max(8, width - 10)), 'muted'),
     ));
     lines.push(line(
-      span('当前因子 ', 'muted'),
+      span('Current factors ', 'secondary'),
       span(truncateDisplay(current.factors.join(', '), Math.max(8, width - 10)), 'foreground'),
     ));
   } else {
@@ -249,12 +250,12 @@ export function buildExperimentDiffLines(
     if (added.length > 0) changes.push(`+ ${added.join(', ')}`);
     if (removed.length > 0) changes.push(`- ${removed.join(', ')}`);
     if (changes.length > 0) {
-      for (const wrapped of wrapDisplay(`因子变化：${changes.join(' · ')}`, width)) {
+      for (const wrapped of wrapDisplay(`Factor changes: ${changes.join(' · ')}`, width)) {
         lines.push(line(span(wrapped, 'muted')));
       }
     }
   }
-  lines.push(line(span('Ctrl+O 展开全部配置字段', 'muted')));
+  lines.push(line(span('Ctrl+O · Expand full configuration', 'secondary')));
   return lines;
 }
 

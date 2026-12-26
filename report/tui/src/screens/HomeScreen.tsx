@@ -34,27 +34,31 @@ export function HomeScreen({
     >
       <Header
         lines={[
-          `${SYMBOLS.brand} AlphaX  quant research`,
+          `${SYMBOLS.brand} AlphaX  quantitative research`,
           `workspace ${store}`,
         ]}
         theme={theme}
       />
       <Box flexDirection="column" paddingX={1} flexGrow={1}>
-        <Text color={theme.colors.muted}>
-          筛选：{query || '（输入即筛选）'}
-        </Text>
+        <Box flexDirection="row">
+          <Text color={theme.colors.secondary}>筛选 </Text>
+          <Text color={query ? theme.colors.strong : theme.colors.muted}>
+            {query || '（输入即筛选）'}
+          </Text>
+        </Box>
         <Text color={theme.colors.muted}> </Text>
-        <Text color={theme.colors.muted} bold>
-          SESSIONS {SYMBOLS.separator} {rows.length}
-        </Text>
+        <Box flexDirection="row">
+          <Text color={theme.colors.heading} bold>SESSIONS</Text>
+          <Text color={theme.colors.secondary}>  {rows.length}</Text>
+        </Box>
         {rows.length === 0 ? (
           <Box flexDirection="column">
-            <Text color={theme.colors.foreground}>暂无研究会话</Text>
-            <Text color={theme.colors.muted}>按 Enter 或 n 使用默认数据快速新建会话，创建后即可开始研究。</Text>
+            <Text color={theme.colors.foreground}>没有匹配的会话</Text>
+            <Text color={theme.colors.secondary}>修改筛选条件或按 Ctrl+N 新建会话。</Text>
           </Box>
         ) : (
           rows.map((row, index) => (
-            <Box key={row.sessionId} flexDirection="column">
+            <Box key={row.sessionId} flexDirection="column" marginBottom={1}>
               <Text color={index === safeSelected ? theme.colors.accent : theme.colors.foreground} bold={index === safeSelected}>
                 {index === safeSelected ? `${SYMBOLS.selected} ` : '  '}
                 {row.label}
@@ -63,7 +67,7 @@ export function HomeScreen({
             </Box>
           ))
         )}
-        {message ? <Text color={theme.colors.warning}>{message}</Text> : null}
+        {message ? <Text color={theme.colors.accent}>{message}</Text> : null}
       </Box>
       <StatusBar
         left={rows.length === 0

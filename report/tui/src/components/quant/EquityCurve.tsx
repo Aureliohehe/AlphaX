@@ -1,9 +1,17 @@
 import React from 'react';
 import { Box } from 'ink';
-import { buildBrailleChart, type ChartCell, type ChartRole } from '../../charts.js';
-import { displayWidth, truncateDisplay } from '../../layout.js';
+import { buildBrailleChart, type ChartCell } from '../../charts.js';
+import { alignCell, displayWidth, truncateDisplay } from '../../layout.js';
+import { SYMBOLS } from '../../symbols.js';
 import type { Theme } from '../../theme.js';
-import { LinesView, clipStyledLine, line, span, type StyledLine } from './lines.js';
+import {
+  LinesView,
+  clipStyledLine,
+  line,
+  span,
+  spansWidth,
+  type StyledLine,
+} from './lines.js';
 
 export interface EquityCurveData {
   strategy: number[];
@@ -15,21 +23,29 @@ export interface EquityCurveOptions {
   width: number;
   height?: number;
   simulated?: boolean;
+  xLabels?: [string, string];
 }
 
-function statsFor(values: number[]): { current: string; min: string; max: string } | null {
-  if (values.length < 2 || values.some((value) => !Number.isFinite(value))) {
-    return null;
-  }
-  const first = values[0]!;
-  const last = values[values.length - 1]!;
-  const change = first === 0 ? NaN : (last / first - 1) * 100;
-  const sign = change > 0 ? '+' : '';
-  return {
-    current: Number.isFinite(change) ? `${sign}${change.toFixed(1)}%` : '—',
-    min: Math.min(...values).toFixed(1),
-    max: Math.max(...values).toFixed(1),
-  };
+function returnSeries(values: number[]): number[] | null {
+  if (values.length < 2 || values.some((value) => !Number.isFinite(value))) return null;
+  const base = values[0]!;
+  if (base === 0) return null;
+  return values.map((value) => (value / base - 1) * 100);
+}
+
+function formatAxisReturn(value: number): string {
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(1)}%`;
+}
+
+function formatRangeReturn(value: number): string {
+  const sign = value > 0 ? '+' : '';
+  return `${sign}${value.toFixed(1)}%`;
+}
+
+function endReturn(values: number[]): number | null {
+  const normalized = returnSeries(values);
+  return normalized ? normalized[normalized.length - 1]! : null;
 }
 
 export function buildEquityCurveLines(
@@ -40,66 +56,82 @@ export function buildEquityCurveLines(
   const height = Math.max(3, options.height ?? 6);
   const simulated = options.simulated ?? data.simulated ?? false;
   const lines: StyledLine[] = [];
-  const title = line(span('EQUITY CURVE', 'muted', true));
+  const title = line(
+    span(SYMBOLS.result, 'accent', true),
+    span(' EQUITY CURVE', 'heading', true),
+  );
   if (simulated) {
-    title.spans.push(span(' · ', 'muted'), span('SIMULATED', 'warning'));
+    title.spans.push(span('  SIMULATED', 'warning'));
   }
-  lines.push(title);
+  lines.push(clipStyledLine(title, width));
 
-  const validStrategy = data.strategy.length >= 2
-    && data.strategy.every((value) => Number.isFinite(value));
-  const validBenchmark = data.benchmark !== undefined
-    && data.benchmark.length >= 2
-    && data.benchmark.every((value) => Number.isFinite(value));
-
-  if (!validStrategy) {
-    const count = data.strategy.length;
-    lines.push(line(span(`样本不足（${count} 点），暂不绘制收益曲线`, 'muted')));
+  const strategyReturns = returnSeries(data.strategy);
+  if (!strategyReturns) {
+    lines.push(line(span(`样本不足（${data.strategy.length} 点），暂不绘制收益曲线`, 'secondary')));
     return lines;
   }
-
+  const benchmarkReturns = data.benchmark ? returnSeries(data.benchmark) : null;
+  const allReturns = [...strategyReturns, ...(benchmarkReturns ?? [])];
+  const minReturn = Math.min(...allReturns);
+  const maxReturn = Math.max(...allReturns);
+  const gutterWidth = Math.min(8, Math.max(6, Math.max(
+    displayWidth(formatAxisReturn(maxReturn)),
+    displayWidth(formatAxisReturn(minReturn)),
+  ) + 1));
+  const chartWidth = Math.max(8, width - gutterWidth - 1);
   const chart = buildBrailleChart(
     [
-      { values: data.strategy, role: 'primary' },
-      ...(validBenchmark ? [{ values: data.benchmark!, role: 'secondary' as ChartRole }] : []),
+      { values: strategyReturns, role: 'primary' },
+      ...(benchmarkReturns ? [{ values: benchmarkReturns, role: 'secondary' as const }] : []),
     ],
-    width,
+    chartWidth,
     height,
   );
   if (!chart) {
-    lines.push(line(span('样本不足，暂不绘制收益曲线', 'muted')));
+    lines.push(line(span('样本不足，暂不绘制收益曲线', 'secondary')));
     return lines;
   }
 
-  const strategyStats = statsFor(data.strategy);
-  const benchmarkStats = validBenchmark ? statsFor(data.benchmark!) : null;
-  const legendSpans = [span('⣿ ', 'accent'), span('策略 ', 'accent')];
-  if (validBenchmark) {
-    legendSpans.push(span(' ⣿ ', 'muted'), span('基准', 'muted'));
+  const strategyEnd = strategyReturns[strategyReturns.length - 1]!;
+  const benchmarkEnd = benchmarkReturns ? benchmarkReturns[benchmarkReturns.length - 1]! : null;
+  const legendLeft = line(
+    span('⣿ ', 'accent'),
+    span('策略 ', 'accent', true),
+    span(formatAxisReturn(strategyEnd), 'strong', true),
+  );
+  if (benchmarkEnd !== null) {
+    legendLeft.spans.push(
+      span('   ⣿ ', 'muted'),
+      span('基准 ', 'secondary'),
+      span(formatAxisReturn(benchmarkEnd), 'foreground'),
+    );
   }
-  const legendPlainWidth = 2 + 5 + (validBenchmark ? 7 : 0);
-  const legend = line(...legendSpans);
-  const statParts: string[] = [];
-  if (strategyStats) statParts.push(`策略 ${strategyStats.current}`);
-  if (benchmarkStats) statParts.push(`基准 ${benchmarkStats.current}`);
-  const statText = statParts.join(' · ');
-  if (legendPlainWidth + displayWidth(statText) + 1 <= width) {
-    legend.spans.push(span(' '.repeat(width - legendPlainWidth - displayWidth(statText)), 'muted'));
-    legend.spans.push(span(statText, 'muted'));
-  } else if (legendPlainWidth <= width) {
-    legend.spans.push(span(' '.repeat(width - legendPlainWidth), 'muted'));
-  }
-  lines.push(legend);
+  lines.push(clipStyledLine(legendLeft, width));
 
-  const roleColor = (role: ChartCell['role']) => (role === 'primary' ? 'accent' : role === 'secondary' ? 'muted' : undefined);
-  for (const row of chart.rows) {
+  const cellColor = (role: ChartCell['role']) => (
+    role === 'primary' ? 'accent' : role === 'secondary' ? 'muted' : undefined
+  );
+  chart.rows.forEach((row, rowIndex) => {
     const rowLine: StyledLine = { spans: [] };
+    let label = '';
+    let axis = '│';
+    if (rowIndex === 0) {
+      label = formatAxisReturn(maxReturn);
+      axis = '┤';
+    } else if (rowIndex === chart.rows.length - 1) {
+      label = formatAxisReturn(minReturn);
+      axis = '└';
+    }
+    rowLine.spans.push(
+      span(alignCell(label, gutterWidth - 1, 'right'), 'secondary'),
+      span(axis, 'border'),
+    );
     let currentRole: ChartCell['role'] = row[0]?.role ?? 'blank';
     let buffer = '';
     const flush = () => {
-      if (buffer.length === 0) return;
-      const color = roleColor(currentRole);
-      rowLine.spans.push(color ? span(buffer, color) : span(buffer));
+      if (!buffer) return;
+      const color = cellColor(currentRole);
+      rowLine.spans.push(color ? span(buffer, color) : span(buffer, 'foreground'));
       buffer = '';
     };
     for (const cell of row) {
@@ -110,12 +142,25 @@ export function buildEquityCurveLines(
       buffer += cell.char;
     }
     flush();
-    lines.push(rowLine);
+    lines.push(clipStyledLine(rowLine, width));
+  });
+
+  if (options.xLabels) {
+    const [startLabel, endLabel] = options.xLabels;
+    const padding = Math.max(1, chartWidth - displayWidth(startLabel) - displayWidth(endLabel));
+    lines.push(clipStyledLine(line(
+      span(' '.repeat(gutterWidth), 'muted'),
+      span(startLabel, 'muted'),
+      span(' '.repeat(padding), 'muted'),
+      span(endLabel, 'muted'),
+    ), width));
   }
 
-  const rangeLine = line(span(`区间 ${strategyStats?.min ?? '—'} – ${strategyStats?.max ?? '—'}`, 'muted'));
+  const rangeLine = line(
+    span(`区间 ${formatRangeReturn(minReturn)} – ${formatRangeReturn(maxReturn)}`, 'secondary'),
+  );
   if (simulated) {
-    rangeLine.spans.push(span(' · ', 'muted'), span('演示数据，非真实回测', 'warning'));
+    rangeLine.spans.push(span('  ·  ', 'muted'), span('演示数据，非真实回测', 'warning'));
   }
   lines.push(clipStyledLine(rangeLine, width));
   return lines;
@@ -127,17 +172,32 @@ export function EquityCurve({
   width,
   height,
   simulated,
+  xLabels,
 }: {
   data: EquityCurveData;
   theme: Theme;
   width: number;
   height?: number;
   simulated?: boolean;
+  xLabels?: [string, string];
 }) {
-  const lines = buildEquityCurveLines(data, { width, height, ...(simulated !== undefined ? { simulated } : {}) });
+  const lines = buildEquityCurveLines(data, {
+    width,
+    height,
+    simulated,
+    xLabels,
+  });
   return (
     <Box flexDirection="column" width={width}>
       <LinesView lines={lines} theme={theme} />
     </Box>
   );
+}
+
+export function equityLineWidth(value: StyledLine): number {
+  return spansWidth(value.spans);
+}
+
+export function equityTruncate(value: string, width: number): string {
+  return truncateDisplay(value, width);
 }

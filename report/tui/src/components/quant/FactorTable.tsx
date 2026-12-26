@@ -3,7 +3,7 @@ import { Box } from 'ink';
 import { SYMBOLS } from '../../symbols.js';
 import { alignCell, truncateDisplay } from '../../layout.js';
 import type { Theme } from '../../theme.js';
-import { LinesView, line, span, type StyledLine } from './lines.js';
+import { LinesView, line, span, spansWidth, type StyledLine } from './lines.js';
 import type { FactorRow, FactorSortKey } from './types.js';
 
 export const FACTOR_SORTS: FactorSortKey[] = ['rankIc', 'icir', 'coverage', 'name'];
@@ -64,12 +64,12 @@ export function buildFactorTableLines(
   const { width, selectedIndex = 0, sortBy = 'rankIc', expandedId = null, title = 'FACTOR EVALUATION', hint } = options;
   const lines: StyledLine[] = [
     line(
-      span(title, 'muted', true),
-      span(` · ${FACTOR_SORT_LABELS[sortBy]}`, 'muted'),
+      span(title, 'heading', true),
+      span(`  ${FACTOR_SORT_LABELS[sortBy]}`, 'secondary'),
     ),
   ];
   if (rows.length === 0) {
-    lines.push(line(span('暂无因子评价结果', 'muted')));
+    lines.push(line(span('暂无因子评价结果', 'secondary')));
     return lines;
   }
   const showTurnover = width >= 74;
@@ -79,18 +79,18 @@ export function buildFactorTableLines(
   const nameFixed = 2 + 7 + (showIcir ? 2 + 5 : 0) + (showCoverage ? 2 + 8 : 0) + (showTurnover ? 2 + 8 : 0);
   const nameWidth = Math.max(8, Math.min(28, width - markerWidth - nameFixed));
   const header = line(
-    span(' '.repeat(markerWidth), 'muted'),
-    span(alignCell('Factor', nameWidth, 'left'), 'muted'),
-    span(`  ${alignCell('Rank IC', 7, 'right')}`, 'muted'),
+    span(' '.repeat(markerWidth), 'secondary'),
+    span(alignCell('Factor', nameWidth, 'left'), 'secondary', true),
+    span(`  ${alignCell('Rank IC', 7, 'right')}`, 'secondary', true),
   );
   if (showIcir) {
-    header.spans.push(span(`  ${alignCell('ICIR', 5, 'right')}`, 'muted'));
+    header.spans.push(span(`  ${alignCell('ICIR', 5, 'right')}`, 'secondary', true));
   }
   if (showCoverage) {
-    header.spans.push(span(`  ${alignCell('Coverage', 8, 'right')}`, 'muted'));
+    header.spans.push(span(`  ${alignCell('Coverage', 8, 'right')}`, 'secondary', true));
   }
   if (showTurnover) {
-    header.spans.push(span(`  ${alignCell('Turnover', 8, 'right')}`, 'muted'));
+    header.spans.push(span(`  ${alignCell('Turnover', 8, 'right')}`, 'secondary', true));
   }
   lines.push(header);
 
@@ -99,19 +99,24 @@ export function buildFactorTableLines(
   sorted.forEach((row, index) => {
     const selected = index === safeSelected;
     const missing = row.rankIc === null && row.icir === null;
+    const bg = selected ? 'surface' : undefined;
     const rowLine = line(
-      span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected),
-      span(alignCell(row.name, nameWidth, 'left'), selected ? 'accent' : missing ? 'muted' : 'foreground', selected),
-      span(`  ${alignCell(formatMetric(row.rankIc, 3), 7, 'right')}`, selected ? 'foreground' : 'foreground'),
+      span(selected ? `${SYMBOLS.selected} ` : '  ', selected ? 'accent' : 'muted', selected, bg),
+      span(alignCell(row.name, nameWidth, 'left'), selected ? 'accent' : missing ? 'muted' : 'foreground', selected, bg),
+      span(`  ${alignCell(formatMetric(row.rankIc, 3), 7, 'right')}`, selected ? 'strong' : 'foreground', selected, bg),
     );
     if (showIcir) {
-      rowLine.spans.push(span(`  ${alignCell(formatMetric(row.icir, 2), 5, 'right')}`, 'foreground'));
+      rowLine.spans.push(span(`  ${alignCell(formatMetric(row.icir, 2), 5, 'right')}`, selected ? 'strong' : 'foreground', false, bg));
     }
     if (showCoverage) {
-      rowLine.spans.push(span(`  ${alignCell(formatCoverage(row.coverage), 8, 'right')}`, 'foreground'));
+      rowLine.spans.push(span(`  ${alignCell(formatCoverage(row.coverage), 8, 'right')}`, selected ? 'strong' : 'foreground', false, bg));
     }
     if (showTurnover) {
-      rowLine.spans.push(span(`  ${alignCell(formatTurnover(row.turnover), 8, 'right')}`, 'muted'));
+      rowLine.spans.push(span(`  ${alignCell(formatTurnover(row.turnover), 8, 'right')}`, 'secondary', false, bg));
+    }
+    if (selected) {
+      const used = spansWidth(rowLine.spans);
+      rowLine.spans.push(span(' '.repeat(Math.max(0, width - used)), 'foreground', false, 'surface'));
     }
     lines.push(rowLine);
     if (expandedId === row.id) {

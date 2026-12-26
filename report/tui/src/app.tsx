@@ -4,6 +4,7 @@ import type { TuiController } from './controller.js';
 import { Header } from './components/Chrome.js';
 import { LinesView, line, span } from './components/quant/lines.js';
 import { HomeScreen } from './screens/HomeScreen.js';
+import { WelcomeScreen } from './screens/WelcomeScreen.js';
 import { SessionScreen } from './screens/SessionScreen.js';
 import { NEW_SESSION_FIELDS, NewSessionScreen, type NewSessionMode } from './screens/NewSessionScreen.js';
 import { HelpScreen } from './screens/HelpScreen.js';
@@ -22,6 +23,7 @@ import {
   type SessionRow,
 } from './view.js';
 import { detectDefaultPreset, type SessionPreset } from './session/presets.js';
+import { RESEARCH_SUGGESTIONS } from './welcome.js';
 import {
   applySessionArtifactMention,
   buildEvaluationDetailLines,
@@ -125,6 +127,8 @@ export function AlphaXTuiApp({
   const [newMode, setNewMode] = useState<NewSessionMode>('quick');
   const [newPreset, setNewPreset] = useState<SessionPreset>(() => detectDefaultPreset());
   const [newCreating, setNewCreating] = useState(false);
+  const [welcomeSelected, setWelcomeSelected] = useState(0);
+  const [homeCreating, setHomeCreating] = useState(false);
 
   const refreshSessions = async () => {
     try {
@@ -250,6 +254,55 @@ export function AlphaXTuiApp({
     setOverlay('new');
   };
 
+  const configFromValues = (values: Record<string, string>): Record<string, unknown> => {
+    const config: Record<string, unknown> = {
+      market: values.market,
+      universe: values.universe,
+      panel: values.panel,
+      calendar: values.calendar,
+      as_of: values.as_of,
+      train_start: values.train_start,
+      train_end: values.train_end,
+    };
+    if (values.memory_db) config.memory_db = values.memory_db;
+    return config;
+  };
+
+  const startWelcomeResearch = async (prompt: string) => {
+    if (homeCreating) return;
+    const preset = newPreset;
+    if (!preset.available) {
+      openNewSession();
+      setMessage(preset.reason ?? '未检测到内置研究数据');
+      return;
+    }
+    setHomeCreating(true);
+    setMessage(null);
+    try {
+      await controller.createSession(configFromValues(preset.config), process.cwd(), {
+        name: preset.config.model,
+        baseUrl: preset.config.base_url,
+      });
+      setHomeCreating(false);
+      setQuery('');
+      setScreen('session');
+      setOverlay(null);
+      setMessage(null);
+      setVisibleTurns(tailTurns);
+      setFocus('composer');
+      setSelectedEval(0);
+      resetScroll();
+      const text = prompt.trim();
+      if (text) {
+        setDraftHistory((current) => (current[current.length - 1] === text ? current : [...current, text]));
+        void controller.send(text).catch((error) => setMessage(errorMessage(error)));
+      }
+    } catch (error) {
+      setHomeCreating(false);
+      setMessage(errorMessage(error));
+    }
+  };
+
   const submitNewSession = async () => {
     if (newCreating) return;
     if (newMode === 'quick' && !newPreset.available) {
@@ -262,16 +315,7 @@ export function AlphaXTuiApp({
     const values = Object.fromEntries(
       Object.entries(source).map(([key, value]) => [key, String(value).trim()]),
     );
-    const config: Record<string, unknown> = {
-      market: values.market,
-      universe: values.universe,
-      panel: values.panel,
-      calendar: values.calendar,
-      as_of: values.as_of,
-      train_start: values.train_start,
-      train_end: values.train_end,
-    };
-    if (values.memory_db) config.memory_db = values.memory_db;
+    const config = configFromValues(values);
     setNewCreating(true);
     setNewError('');
     try {
@@ -588,6 +632,46 @@ export function AlphaXTuiApp({
   };
 
   const handleHomeInput = (input: string, key: Parameters<Parameters<typeof useInput>[0]>[1]) => {
+    const welcomeMode = sessions.length === 0;
+    if (welcomeMode) {
+      if (homeCreating) return;
+      if ((key.ctrl && input === 'c') || input === '\u0003' || (key.ctrl && input === 'd')) {
+        app.exit();
+        return;
+      }
+      if (key.ctrl && (input === 'n' || input === 'N')) {
+        openNewSession();
+        return;
+      }
+      if (key.upArrow || key.downArrow) {
+        setWelcomeSelected((index) => (
+          index + (key.downArrow ? 1 : -1) + RESEARCH_SUGGESTIONS.length
+        ) % RESEARCH_SUGGESTIONS.length);
+        return;
+      }
+      if (key.return) {
+        const selectedItem = RESEARCH_SUGGESTIONS[Math.min(welcomeSelected, RESEARCH_SUGGESTIONS.length - 1)]!;
+        const prompt = query.trim() || selectedItem.prompt;
+        void startWelcomeResearch(prompt);
+        return;
+      }
+      if (key.backspace) {
+        setQuery((value) => value.slice(0, -1));
+        return;
+      }
+      if (key.escape) {
+        if (query) setQuery('');
+        return;
+      }
+      if (input === '?' && query === '') {
+        setOverlay('help');
+        return;
+      }
+      if (!key.ctrl && !key.meta && input && input !== '\r' && input !== '\n') {
+        setQuery((value) => value + input);
+      }
+      return;
+    }
     if (key.upArrow || key.downArrow) {
       if (filteredRows.length === 0) return;
       const delta = key.upArrow ? -1 : 1;
@@ -595,10 +679,6 @@ export function AlphaXTuiApp({
       return;
     }
     if (key.return) {
-      if (filteredRows.length === 0 && !query.trim()) {
-        openNewSession();
-        return;
-      }
       void openSelected();
       return;
     }
@@ -608,6 +688,10 @@ export function AlphaXTuiApp({
     }
     if (key.ctrl && input === 'r') {
       void refreshSessions();
+      return;
+    }
+    if (key.ctrl && (input === 'n' || input === 'N')) {
+      openNewSession();
       return;
     }
     if (input === '?') {
@@ -987,7 +1071,7 @@ export function AlphaXTuiApp({
       <Box flexDirection="column" width={columns}>
         <Header
           lines={[
-            truncateDisplay('αx AlphaX  quant research', Math.max(8, columns - 4)),
+            truncateDisplay(`${SYMBOLS.brand} AlphaX  quantitative research`, Math.max(8, columns - 4)),
             truncateMiddle(`workspace ${store}`, Math.max(8, columns - 4)),
           ]}
           theme={theme}
@@ -1129,6 +1213,21 @@ export function AlphaXTuiApp({
   }
 
   if (screen === 'home' || !controller.currentSessionId) {
+    if (sessions.length === 0) {
+      return (
+        <WelcomeScreen
+          store={store}
+          query={query}
+          selected={welcomeSelected}
+          creating={homeCreating}
+          message={message}
+          columns={width}
+          heightRows={rows}
+          theme={theme}
+          preset={newPreset}
+        />
+      );
+    }
     return (
       <HomeScreen
         store={store}

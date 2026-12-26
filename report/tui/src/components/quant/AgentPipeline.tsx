@@ -40,13 +40,13 @@ export function buildAgentPipelineLines(
 ): StyledLine[] {
   const { width, expanded = false } = options;
   if (agents.length === 0) {
-    return [line(span('RESEARCH PIPELINE', 'muted', true)), line(span('暂无 Agent 任务', 'muted'))];
+    return [line(span('RESEARCH PIPELINE', 'heading', true)), line(span('暂无 Agent 任务', 'secondary'))];
   }
   const done = agents.filter((agent) => agent.status === 'completed').length;
   const lines: StyledLine[] = [
     line(
-      span('RESEARCH PIPELINE', 'muted', true),
-      span(` · ${done}/${agents.length} completed`, 'muted'),
+      span('RESEARCH PIPELINE', 'heading', true),
+      span(`  ${done}/${agents.length} completed`, 'secondary'),
     ),
   ];
   const nameWidth = Math.max(...agents.map((agent) => displayWidth(agent.name)), 8);
@@ -59,8 +59,8 @@ export function buildAgentPipelineLines(
     const meta = metaParts.join(` ${SYMBOLS.separator} `);
     const row = line(
       span(`${agentStatusGlyph(agent.status)} `, statusRole, agent.status === 'running'),
-      span(alignCell(agent.name, nameWidth, 'left'), agent.status === 'pending' ? 'muted' : 'foreground', agent.status === 'running'),
-      span(`  ${meta}`, 'muted'),
+      span(alignCell(agent.name, nameWidth, 'left'), agent.status === 'pending' ? 'muted' : 'strong', agent.status === 'running'),
+      span(`  ${meta}`, 'secondary'),
     );
     lines.push(clipStyledLine(row, width));
     if (agent.reason && (agent.status === 'failed' || agent.status === 'cancelled')) {
@@ -72,7 +72,7 @@ export function buildAgentPipelineLines(
     if (expanded && agent.detail) {
       const detailLines = wrapDisplay(`↳ ${agent.detail}`, Math.max(8, width - 4));
       for (const detailLine of detailLines) {
-        lines.push(clipStyledLine(line(span(`    ${detailLine}`, 'muted')), width));
+        lines.push(clipStyledLine(line(span(`    ${detailLine}`, 'secondary')), width));
       }
     }
   }

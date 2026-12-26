@@ -128,10 +128,13 @@ test('wrapDisplay preserves newlines, words and breaks CJK cleanly', () => {
   assert.deepEqual(wrapDisplay('short /longword', 6), ['short', '/longw', 'ord']);
 });
 
-test('symbol vocabulary stays single-cell (brand is two glyphs) and free of emoji', () => {
+test('symbol vocabulary stays single-cell and free of emoji', () => {
   for (const [name, glyph] of Object.entries(SYMBOLS)) {
-    const expected = name === 'brand' ? 2 : name === 'sparkline' ? 8 : 1;
+    const expected = name === 'sparkline' ? 8 : 1;
     assert.equal(displayWidth(glyph), expected, `${name} width`);
     assert.ok(!/\p{Extended_Pictographic}/u.test(glyph), `${name} must not be emoji`);
   }
+  assert.equal(SYMBOLS.brand, '◈');
+  assert.equal(SYMBOLS.agent, 'α');
+  assert.equal(SYMBOLS.result, '◇');
 });

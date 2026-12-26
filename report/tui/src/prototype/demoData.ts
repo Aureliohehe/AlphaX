@@ -91,6 +91,8 @@ export const DEMO_FACTORS: FactorRow[] = [
 
 export const DEMO_BACKTEST: BacktestSummaryData = {
   simulated: true,
+  experimentId: 'exp-018',
+  subtitle: 'Out-of-sample evaluation',
   periods: {
     inSample: '2019-01 – 2022-12',
     outOfSample: '2023-01 – 2025-06',

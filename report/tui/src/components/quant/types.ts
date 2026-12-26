@@ -42,6 +42,8 @@ export interface BacktestBenchmark {
 
 export interface BacktestSummaryData {
   simulated?: boolean;
+  experimentId?: string;
+  subtitle?: string;
   periods: { inSample: string; outOfSample: string };
   inSample: BacktestBlock;
   outOfSample: BacktestBlock;

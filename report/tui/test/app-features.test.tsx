@@ -229,19 +229,19 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await tick();
   let frame = app.lastFrame() ?? '';
   let flat = plain(frame);
-  assert.match(flat, /EXPERIMENTS · 3/);
+  assert.match(flat, /EXPERIMENTS\s+3/);
   assert.match(flat, /EVALUATION e1/);
   assert.match(flat, /结果不可用：Published evaluation artifact is missing/);
-  assert.match(flat, /对照/);
-  assert.match(flat, /变体/);
+  assert.match(flat, /Control/);
+  assert.match(flat, /Variant/);
 
   // Ctrl+B toggles wide Inspector closed and open again (with focus).
   await key(app, '\u0002');
-  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS · 3/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+3/);
   await key(app, '\u0002');
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /EXPERIMENTS · 3/);
-  assert.match(frame, /↑↓ 选择 · Enter 启动\/重试或查看详情/);
+  assert.match(frame, /EXPERIMENTS\s+3/);
+  assert.match(frame, /↑↓ Select · Enter Run \/ Retry \/ Details/);
 
   // Move to failed e2 and retry.
   await key(app, '\u001b[B');
@@ -264,7 +264,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   flat = plain(frame);
   assert.match(flat, /completed/);
   assert.match(flat, /e1 unavailable/);
-  assert.match(flat, /样本 12 行 · 4 个交易日/);
+  assert.match(flat, /Sample 12 rows · 4 sessions/);
   assert.match(flat, /No common session/);
 
   // Move to completed e3, open detail and close back to Inspector focus.
@@ -272,13 +272,13 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await key(app, '\r', 30);
   frame = app.lastFrame() ?? '';
   assert.match(frame, /EVALUATION DETAIL/);
-  assert.match(frame, /样本 12 行 · 4 个交易日/);
+  assert.match(frame, /Sample 12 rows · 4 sessions/);
   assert.match(frame, /No common session/);
   assert.match(frame, /evaluations\/e3\/result\.json/);
   await key(app, '\u001b', 80);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /EXPERIMENTS · 3/);
-  assert.match(frame, /INSPECTOR · 焦点/);
+  assert.match(frame, /EXPERIMENTS\s+3/);
+  assert.match(frame, /INSPECTOR\s+Focus/);
 
   // Narrow columns 80 opens full Inspector overlay; Esc closes.
   app.rerender(
@@ -294,10 +294,10 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await tick();
   await key(app, '\u0002');
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /INSPECTOR · 独立视图/);
-  assert.match(frame, /EXPERIMENTS · 3/);
+  assert.match(frame, /INSPECTOR\s+Standalone/);
+  assert.match(frame, /EXPERIMENTS\s+3/);
   await key(app, '\u001b', 80);
-  assert.doesNotMatch(app.lastFrame() ?? '', /INSPECTOR · 独立视图/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /INSPECTOR\s+Standalone/);
 });
 
 test('responsive resize preserves draft, handles CJK and too-small placeholder', async () => {
@@ -320,7 +320,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
     />,
   );
   await tick();
-  assert.match(app.lastFrame() ?? '', /EXPERIMENTS · 0/);
+  assert.match(app.lastFrame() ?? '', /EXPERIMENTS\s+0/);
   await type(app, '保留草稿');
   const rerender = (columns: number) => app.rerender(
     <AlphaXTuiApp
@@ -334,7 +334,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
   );
   rerender(80);
   await tick();
-  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS · 0/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+0/);
   assert.match(app.lastFrame() ?? '', /保留草稿/);
   rerender(40);
   await tick();
@@ -384,7 +384,7 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
   for (const [command, openPattern, closePattern] of [
     ['/branch', /↑\/↓ 选择分支/ , /↑\/↓ 选择分支/],
     ['/new', /新建研究会话/, /新建研究会话/],
-    ['/evals', /INSPECTOR · 独立视图/, /INSPECTOR · 独立视图/],
+    ['/evals', /INSPECTOR\s+Standalone/, /INSPECTOR\s+Standalone/],
     ['/help', /AlphaX 研究终端帮助/, /AlphaX 研究终端帮助/],
   ] as const) {
     await type(app, command);
@@ -405,7 +405,7 @@ test('overlays, slash commands, help and theme persistence keep keys exclusive',
   await key(app, '\r');
   await tick(30);
   assert.match(app.lastFrame() ?? '', /AlphaX/);
-  assert.match(app.lastFrame() ?? '', /暂无研究会话/);
+  assert.match(app.lastFrame() ?? '', /START RESEARCH/);
 });
 
 test('long session tail window, tool details, recovery and ctrl+r refresh', async () => {

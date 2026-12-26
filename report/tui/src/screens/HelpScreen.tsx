@@ -64,8 +64,9 @@ const HELP_SECTIONS: HelpSection[] = [
   {
     title: 'HOME',
     rows: [
-      { key: '↑/↓ · Enter', description: '选择并打开会话；空列表时 Enter 打开快速开始' },
-      { key: 'n · 输入', description: '新建会话（默认快速开始，a 高级设置）/ 即时筛选' },
+      { key: '↑/↓ · Enter', description: '选择研究建议或会话并打开' },
+      { key: '输入 · Enter', description: '输入研究问题并启动会话 / 列表即时筛选' },
+      { key: 'Ctrl+N', description: '打开快速开始（a 进入高级设置）' },
       { key: 'q', description: '筛选为空时退出' },
     ],
   },

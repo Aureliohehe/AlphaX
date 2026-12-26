@@ -28,12 +28,12 @@ export function buildArtifactListLines(
   const { width, selectedIndex = 0, active = false, compact = false, title = 'ARTIFACTS' } = options;
   const lines: StyledLine[] = [
     line(
-      span(title, 'muted', true),
-      span(` · ${artifacts.length}${active ? ' · ↑↓ Enter' : ''}`, 'muted'),
+      span(title, 'heading', true),
+      span(`  ${artifacts.length}${active ? ' · ↑↓ Enter' : ''}`, 'secondary'),
     ),
   ];
   if (artifacts.length === 0) {
-    lines.push(line(span('暂无研究产物', 'muted')));
+    lines.push(line(span('暂无研究产物', 'secondary')));
     return lines;
   }
   const safeSelected = selectedIndex === null || selectedIndex === undefined
@@ -48,15 +48,15 @@ export function buildArtifactListLines(
     const selected = index === safeSelected;
     const row = line(
       span(selected ? '› ' : '  ', selected ? 'accent' : 'muted', selected),
-      span(alignCell(artifactTypeLabel(artifact.type), 4, 'left'), 'muted'),
-      span(' ', 'muted'),
+      span(alignCell(artifactTypeLabel(artifact.type), 4, 'left'), 'secondary'),
+      span(' ', 'secondary'),
       span(alignCell(truncateDisplay(artifact.name, nameW), nameW, 'left'), selected ? 'accent' : 'foreground', selected),
     );
     if (showSummary && artifact.summary) {
       const used = prefixWidth + nameW;
       const remaining = width - used - 2;
       if (remaining >= 8) {
-        row.spans.push(span(`  ${truncateDisplay(artifact.summary, remaining)}`, 'muted'));
+        row.spans.push(span(`  ${truncateDisplay(artifact.summary, remaining)}`, 'secondary'));
       }
     }
     lines.push(row);
@@ -70,14 +70,14 @@ export function buildArtifactPreviewLines(
 ): StyledLine[] {
   const { width, simulated = true } = options;
   const lines: StyledLine[] = [];
-  const title = line(span('ARTIFACT PREVIEW', 'muted', true));
+  const title = line(span('ARTIFACT PREVIEW', 'heading', true));
   if (simulated) {
-    title.spans.push(span(' · ', 'muted'), span('SIMULATED', 'warning'));
+    title.spans.push(span('  ', 'secondary'), span('SIMULATED', 'warning'));
   }
   lines.push(title);
   lines.push(line(
-    span(`${artifactTypeLabel(artifact.type)} `, 'muted'),
-    span(artifact.name, 'foreground', true),
+    span(`${artifactTypeLabel(artifact.type)} `, 'secondary'),
+    span(artifact.name, 'strong', true),
     artifact.size ? span(` · ${artifact.size}`, 'muted') : span('', 'muted'),
   ));
   if (artifact.path) {

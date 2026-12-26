@@ -10,12 +10,15 @@ AlphaX 是面向量化研究者的 **Agent 研究工作台**：围绕因子挖�
 回测、多 Agent 协作、量化实验管理和研究结果审查。它不是行情终端，也不是通用
 Agent CLI 换一套金融配色。
 
-**品牌标识（原创）**
+**品牌标识（原创，v2 视觉升级）**
 
-- 字标：`αx`（小写希腊字母 alpha 与 x，呼应 AlphaX），使用 `accent` 色并加粗。
-- 产品名：`AlphaX`，使用 `foreground` 并加粗。
-- 品类说明：`quant research`，使用 `muted`，窄屏时省略。
-- 顶栏不再使用旧版 `像素鲸`、`aster` 或其他外部产品标识。
+- 品牌标记：`◈ AlphaX`（几何菱形标记 + 字标），`◈` 使用 `accent`，`AlphaX` 使用
+  `strong`/bold；品类说明 `quantitative research` 使用 `secondary`，窄屏时省略。
+- Agent 标识：`α Agent`（连接 AlphaX 的希腊字母 alpha），状态仍使用统一语义符号。
+- 结果标识：`◇ RESEARCH RESULT` / `◇ EQUITY CURVE`，`◇` 使用 `accent`。
+- 欢迎页视觉中心：居中的 `◈ / AlphaX / Your quantitative research partner.`、
+  `START RESEARCH` 与三项可交互研究任务建议。
+- 顶栏不再使用旧版 `像素鲸`、`aster`、`αx` 或其他外部产品标识。
 
 **设计原则**
 
@@ -44,12 +47,15 @@ Agent CLI 换一套金融配色。
 
 所有组件颜色必须通过 `ThemeColors` 语义角色取得，禁止在组件中写死颜色字面量。
 
-### 2.2 派生语义角色
+### 2.2 派生语义角色（v2 强化文字层级）
 
 `ThemeColors` 额外提供兼容与语义别名，均从以上九个基础 token 派生：
 
-| Role | 映射 | 用途 |
+| Role | Value | 用途 |
 | --- | --- | --- |
+| `strong` | `#EFF4EE` | 关键数值、主标题、当前输入、选中主标签 |
+| `heading` | `#E4ECE4` | 组件/区域标题（`AGENTS`、`RESEARCH RESULT`、`INSPECTOR` 等，配合 bold） |
+| `secondary` | `#ADBCB1` | 次要正文、表头、描述、控件提示（不滥用 `muted`） |
 | `onAccent` | `background` | accent 底色上的文字 |
 | `selected` | `surface` | 选中行底色，配合 `accent` 前缀 `›` |
 | `prompt` | `surface` | Composer 表面 |
@@ -57,6 +63,10 @@ Agent CLI 换一套金融配色。
 | `user` | `foreground` | 用户消息正文；人物标签用 `muted` |
 | `info` | `accent` | 中性提示 |
 | `subtle` | `muted` | 兼容别名 |
+
+降级映射：ANSI 256 中 `strong=#FFFFFF`、`heading=#EEEEEE`、`secondary=#B2BEB5`；
+ANSI 16 中 `strong/heading=whiteBright`、`secondary=white`。Muted (`#84958B`) 只用于
+真正的 tertiary 元信息（路径、时间戳、非活跃状态），不再承担标题与正文职责。
 
 ### 2.3 颜色降级
 
@@ -162,6 +172,9 @@ Agent CLI 换一套金融配色。
 | 符号 | 含义 | 规则 |
 | --- | --- | --- |
 | `❯` | Composer 输入提示 | 仅在输入区行首 |
+| `◈` | AlphaX 品牌标记 | 仅用于品牌字标与欢迎页视觉中心 |
+| `α` | Agent 标识 | 仅用于 Agent 消息/状态行 |
+| `◇` | 研究结果标识 | 用于 `RESEARCH RESULT` / `EQUITY CURVE` / 工作区标题 |
 | `›` | 选中/焦点 | 后跟空格；必须是 accent |
 | `·` | 元信息分隔 | 正文中不连续使用 |
 | `✓` | 完成/通过 | success 色，或 muted 表示非活跃 |
@@ -251,8 +264,11 @@ Stage 3 直接接入 `ShowData` / AgentEvent，不把业务逻辑放进组件。
   全局展开参数/输出（限长、清洗 ANSI/控制字符）；长输出折叠并提示。
 - **空/加载/失败/取消/重试**：空状态不伪造内容；运行中显示 `◉` 与稳定耗时；
   失败显示原因与可执行提示；取消保留已完成部分并标注 `⊘ 已取消`；可重试操作明确提示。
-- **Composer**：多行输入；`/` 命令面板（最多 5 项，Tab 补全，↑/↓ 选择）；
-  `@` 产物引用；↑/↓ 历史；运行中提示取消键。输入区固定高度，补全浮层不挤压正文。
+- **Composer**：多行输入（最多显示最近 6 行，动态高度）；顶部 1 行规则线（Composer
+  聚焦时使用 `accent`，否则 `border`）；输入行使用全宽 `surface` 背景带 + 行首 `❯`
+  accent 提示，占位文字使用 `secondary`；`/` 命令面板（最多 5 项，选中项高亮并保持
+  在可视窗口内，Tab 补全，↑/↓ 选择）；`@` 产物引用；↑/↓ 历史；运行中提示取消键。
+  补全浮层不挤压正文。
 
 ## 6. Keyboard Interaction Rules
 
@@ -387,3 +403,47 @@ S&P 500 面板/交易日历并预填研究区间与模型；`Enter` 一次创建
 3. **第三轮**：用本地 SSE 假模型实际驱动 TUI 发送/流式/取消/错误路径并截图审计；
    修复命令面板选中项超过 5 行时滚出可视区域的缺陷；验证帮助浮层 PgUp/PgDn 滚动、
    ANSI 16 色降级配色和流式输出布局稳定性；补充自动化回归测试。
+
+
+## 10. Stage 4 Visual Refinement v2（用户评审后）
+
+针对用户反馈的 6.5/10 视觉评分与具体问题，进行第二轮视觉体系升级：
+
+1. **文字层级**：新增 `strong` / `heading` / `secondary` 派生 token；关键数值、标题、
+   表头与提示建立明显对比；`muted` 收敛为真正的 tertiary 信息。
+2. **Welcome 启动页**：新增 `WelcomeScreen`——`◈ AlphaX` 品牌标识 + 定位语 + 三项可
+   交互研究任务（Discover new alpha factors / Evaluate factor robustness /
+   Compare historical experiments）；支持键盘选择、直接输入研究问题启动真实会话，
+   `Ctrl+N` 打开快速开始（自动检测内置 S&P 500 数据），`a` 才进入高级设置。
+3. **Inspector**：`padSurfacePanel` 为每一行每个 span 统一铺满 `surface` 背景，
+   消除“跟随文字长短的破碎色块”；标题右对齐 `Ctrl+B`；合并 Prototype 的
+   Plan/Experiment 为 `PROGRESS`（统一 10 格进度条 + Stage）；默认减少重复信息，
+   Context 仅在存在压缩时显示 compactions；窄屏独立视图保持统一背景与返回提示。
+4. **Composer**：重做输入区域为聚焦感更强的 surface 输入带 + accent 规则线，
+   占位文字与提示层级明确；多行输入动态高度；命令面板选中项始终在可视窗口内。
+5. **Research Result 报告化**：Prototype `BacktestSummary` 改为 `◇ RESEARCH RESULT`
+   报告块（OOS 年化/Sharpe/最大回撤三项大字指标 + 中文风险提示 + In/Out-of-sample
+   明细表 + 渐进披露）；真实配对诊断增加 `1d/5d Δ Rank IC`、Paired rows 关键指标
+   tiles 与结构化明细；`EquityCurve` 增加百分比坐标轴、图例收益、X 轴区间与统一
+   10 格图例；`ExperimentDiff` / History diff 字段与表头统一英文结构标签、中文仅
+   保留正文解释与风险说明；数字严格列对齐。
+6. **品牌**：统一 `◈ AlphaX` 字标、`α` Agent 标识、`◇` 结果标识；不复制任何外部
+   产品资产。
+7. **流式与输入**：Markdown 流式换行改为词感知（英文单词不再从中间断开）；实时
+   流式测试、帮助滚动、窄屏 80×24、ANSI 16 色降级均通过真实终端截图验证。
+
+**最终截图（v2）**：
+
+- [final/01-welcome.png](docs/screenshots/final/01-welcome.png)：Welcome 启动页
+- [final/02-quick-start.png](docs/screenshots/final/02-quick-start.png)：快速开始
+- [final/03-real-session-wide.png](docs/screenshots/final/03-real-session-wide.png)：真实研究会话报告
+- [final/04-real-history-diff.png](docs/screenshots/final/04-real-history-diff.png)：真实实验历史/差异
+- [final/05-real-narrow-inspector.png](docs/screenshots/final/05-real-narrow-inspector.png)：80 列独立 Inspector
+- [final/06-prototype-complete.png](docs/screenshots/final/06-prototype-complete.png)：Prototype 完整研究结果报告
+- [final/07-prototype-running.png](docs/screenshots/final/07-prototype-running.png)：Prototype 运行中
+- [final/08-prototype-history.png](docs/screenshots/final/08-prototype-history.png)：Experiment History / Diff
+- [final/09-welcome-narrow-80x24.png](docs/screenshots/final/09-welcome-narrow-80x24.png)：80×24 Welcome
+- [final/10-prototype-ansi.png](docs/screenshots/final/10-prototype-ansi.png)：16 色 ANSI 降级
+- [final/11-real-streaming.png](docs/screenshots/final/11-real-streaming.png)：真实 SSE 流式状态
+
+修改前截图保留在 `docs/screenshots/`（01–14），用于前后对比。

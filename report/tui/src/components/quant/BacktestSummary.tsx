@@ -2,7 +2,8 @@ import React from 'react';
 import { Box } from 'ink';
 import { alignCell, truncateDisplay, wrapDisplay } from '../../layout.js';
 import type { Theme } from '../../theme.js';
-import { LinesView, line, span, type ColorRole, type StyledLine } from './lines.js';
+import { SYMBOLS } from '../../symbols.js';
+import { LinesView, clipStyledLine, line, span, type ColorRole, type StyledLine } from './lines.js';
 import type { BacktestBlock, BacktestSummaryData } from './types.js';
 
 export type BacktestField = 'cumulative' | 'annualized' | 'sharpe' | 'maxDrawdown' | 'turnover' | 'costBps';
@@ -71,96 +72,141 @@ const FIELD_DEFINITIONS: FieldDefinition[] = [
 export function buildBacktestSummaryLines(
   data: BacktestSummaryData,
   width: number,
+  options: { expanded?: boolean } = {},
 ): StyledLine[] {
+  const { expanded = false } = options;
   const lines: StyledLine[] = [];
-  const titleSpans = [span('BACKTEST', 'muted', true)];
+  const titleSpans = [
+    span(SYMBOLS.result, 'accent', true),
+    span(' RESEARCH RESULT', 'heading', true),
+  ];
   if (data.simulated) {
-    titleSpans.push(span(' · ', 'muted'), span('SIMULATED 演示数据', 'warning'));
+    titleSpans.push(span('  SIMULATED 演示数据', 'warning'));
   }
-  lines.push(line(...titleSpans));
+  lines.push(clipStyledLine(line(...titleSpans), width));
+  const subtitleParts = [data.experimentId, data.subtitle].filter(Boolean);
+  if (subtitleParts.length > 0) {
+    lines.push(line(span(truncateDisplay(subtitleParts.join(' · '), width), 'secondary')));
+  }
+  lines.push({ spans: [] });
 
-  const twoColumn = width >= 44;
-  const shortPeriod = (value: string): string => {
-    const years = value.match(/\d{4}/g);
-    if (years && years.length >= 2) {
-      return `${years[0]!.slice(2)}–${years[1]!.slice(2)}`;
-    }
-    return value;
-  };
-
-  if (twoColumn) {
-    const labelW = 10;
-    const valueW = Math.max(10, Math.floor((width - labelW - 4) / 2));
-    const header = line(
-      span(alignCell('指标', labelW, 'left'), 'muted'),
-      span(`  ${alignCell(`样本内 ${shortPeriod(data.periods.inSample)}`, valueW, 'right')}`, 'muted'),
-      span(`  ${alignCell(`样本外 ${shortPeriod(data.periods.outOfSample)}`, valueW, 'right')}`, 'muted'),
-    );
-    lines.push(header);
-    for (const field of FIELD_DEFINITIONS) {
-      const inValue = data.inSample[field.key];
-      const outValue = data.outOfSample[field.key];
-      const row = line(
-        span(alignCell(field.label, labelW, 'left'), 'muted'),
-        span(`  ${alignCell(field.format(inValue), valueW, 'right')}`, metricRole(field.key, inValue)),
-        span(`  ${alignCell(field.format(outValue), valueW, 'right')}`, metricRole(field.key, outValue)),
-      );
-      lines.push(row);
-    }
+  const oos = data.outOfSample;
+  const tiles: Array<{ label: string; value: string; color: ColorRole }> = [
+    { label: 'OOS annualized', value: formatSignedPercent(oos.annualized), color: oos.annualized !== null && oos.annualized < 0 ? 'error' : 'strong' },
+    { label: 'Sharpe', value: formatSharpe(oos.sharpe), color: metricRole('sharpe', oos.sharpe) === 'foreground' ? 'strong' : metricRole('sharpe', oos.sharpe) },
+    { label: 'Max drawdown', value: formatSignedPercent(oos.maxDrawdown), color: metricRole('maxDrawdown', oos.maxDrawdown) },
+  ];
+  if (width >= 46) {
+    const gap = 2;
+    const colWidth = Math.max(10, Math.floor((width - gap * 2) / 3));
+    lines.push(clipStyledLine(line(
+      ...tiles.flatMap((tile, index) => [
+        ...(index > 0 ? [span(' '.repeat(gap), 'muted')] : []),
+        span(alignCell(tile.label, colWidth, 'left'), 'secondary'),
+      ]),
+    ), width));
+    lines.push(clipStyledLine(line(
+      ...tiles.flatMap((tile, index) => [
+        ...(index > 0 ? [span(' '.repeat(gap), 'muted')] : []),
+        span(alignCell(tile.value, colWidth, 'left'), tile.color, true),
+      ]),
+    ), width));
   } else {
-    lines.push(line(span('指标', 'muted')));
-    const blocks: Array<{ label: string; block: BacktestBlock }> = [
-      { label: `样本内 ${data.periods.inSample}`, block: data.inSample },
-      { label: `样本外 ${data.periods.outOfSample}`, block: data.outOfSample },
-    ];
-    const labelW = 10;
-    const valueW = Math.max(8, Math.min(14, width - labelW - 1));
-    blocks.forEach(({ label, block }, blockIndex) => {
-      if (blockIndex > 0) lines.push({ spans: [] });
-      lines.push(line(span(truncateDisplay(label, width), 'foreground', true)));
-      for (const field of FIELD_DEFINITIONS) {
-        const value = block[field.key];
-        lines.push(line(
-          span(alignCell(field.label, labelW, 'left'), 'muted'),
-          span(` ${alignCell(field.format(value), valueW, 'right')}`, metricRole(field.key, value)),
-        ));
-      }
-    });
+    const labelWidth = Math.min(
+      Math.max(width - 10, 8),
+      Math.max(...tiles.map((tile) => tile.label.length), 10),
+    );
+    for (const tile of tiles) {
+      lines.push(clipStyledLine(line(
+        span(alignCell(tile.label, labelWidth, 'left'), 'secondary'),
+        span(' ', 'muted'),
+        span(tile.value, tile.color, true),
+      ), width));
+    }
   }
 
-  if (data.benchmark) {
+  const riskNotes = data.notes ?? [];
+  if (riskNotes.length > 0) {
+    lines.push({ spans: [] });
+    for (const note of riskNotes) {
+      for (const text of wrapDisplay(note, width)) {
+        lines.push(line(span(text, 'warning')));
+      }
+    }
+  }
+  lines.push({ spans: [] });
+
+  const coreFields: FieldDefinition[] = [FIELD_DEFINITIONS[1]!, FIELD_DEFINITIONS[2]!, FIELD_DEFINITIONS[3]!];
+  const detailFields: FieldDefinition[] = [...coreFields, FIELD_DEFINITIONS[0]!, FIELD_DEFINITIONS[4]!, FIELD_DEFINITIONS[5]!];
+  const fields = expanded ? detailFields : coreFields;
+  const label = (field: FieldDefinition): string => {
+    if (field.key === 'maxDrawdown') return 'Max DD';
+    return field.label;
+  };
+  const metricLabel = (field: FieldDefinition): string => {
+    const english: Record<BacktestField, string> = {
+      cumulative: 'Cumulative',
+      annualized: 'Annualized',
+      sharpe: 'Sharpe',
+      maxDrawdown: 'Max DD',
+      turnover: 'Turnover',
+      costBps: 'Cost',
+    };
+    return english[field.key];
+  };
+  const metricW = Math.min(13, Math.max(9, Math.floor(width * 0.28)));
+  const colW = Math.max(9, Math.floor((width - metricW - 4) / 2));
+  lines.push(clipStyledLine(line(
+    span(alignCell('Metric', metricW, 'left'), 'secondary', true),
+    span(`  ${alignCell('In-sample', colW, 'right')}`, 'secondary', true),
+    span(`  ${alignCell('Out-of-sample', colW, 'right')}`, 'secondary', true),
+  ), width));
+  for (const field of fields) {
+    const inValue = data.inSample[field.key];
+    const outValue = data.outOfSample[field.key];
+    lines.push(clipStyledLine(line(
+      span(alignCell(metricLabel(field), metricW, 'left'), 'secondary'),
+      span(`  ${alignCell(field.format(inValue), colW, 'right')}`, 'foreground'),
+      span(`  ${alignCell(field.format(outValue), colW, 'right')}`, metricRole(field.key, outValue), metricRole(field.key, outValue) !== 'foreground'),
+    ), width));
+  }
+  if (expanded) {
+    lines.push({ spans: [] });
     const parts: string[] = [];
-    if (data.benchmark.inSample?.annualized !== undefined) {
+    if (data.benchmark?.inSample?.annualized !== undefined) {
       parts.push(`样本内 ${formatSignedPercent(data.benchmark.inSample.annualized)}`);
     }
-    if (data.benchmark.outOfSample?.annualized !== undefined) {
+    if (data.benchmark?.outOfSample?.annualized !== undefined) {
       parts.push(`样本外 ${formatSignedPercent(data.benchmark.outOfSample.annualized)}`);
     }
     if (parts.length > 0) {
-      lines.push(line(span(truncateDisplay(`基准年化 · ${parts.join(' / ')}`, width), 'muted')));
+      lines.push(line(span(truncateDisplay(`基准年化 · ${parts.join(' / ')}`, width), 'secondary')));
     }
+    lines.push(line(span(truncateDisplay(`区间：${data.periods.inSample} / ${data.periods.outOfSample}`, width), 'muted')));
   }
-  for (const note of data.notes ?? []) {
-    for (const wrapped of wrapDisplay(note, width)) {
-      lines.push(line(span(wrapped, data.simulated ? 'warning' : 'muted')));
-    }
-  }
-  for (const wrapped of wrapDisplay(`区间：${data.periods.inSample} / ${data.periods.outOfSample}`, width)) {
-    lines.push(line(span(wrapped, 'muted')));
-  }
-  return lines;
+  lines.push({ spans: [] });
+  lines.push(line(span(
+    expanded
+      ? 'Ctrl+O · Collapse details   Ctrl+R · Compare experiments'
+      : 'Ctrl+O · Details   Ctrl+R · Compare experiments',
+    'secondary',
+  )));
+  void label;
+  return lines.map((value) => clipStyledLine(value, width));
 }
 
 export function BacktestSummary({
   data,
   theme,
   width,
+  expanded = false,
 }: {
   data: BacktestSummaryData;
   theme: Theme;
   width: number;
+  expanded?: boolean;
 }) {
-  const lines = buildBacktestSummaryLines(data, width);
+  const lines = buildBacktestSummaryLines(data, width, { expanded });
   return (
     <Box flexDirection="column" width={width}>
       <LinesView lines={lines} theme={theme} />
