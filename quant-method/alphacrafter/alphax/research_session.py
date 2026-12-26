@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -291,24 +292,61 @@ class ResearchSessions:
         return self._revision_record(row) if row is not None else None
 
     @staticmethod
+    def _current_evidence(active_revision, evidence):
+        if active_revision is None:
+            return []
+        return [
+            item for item in evidence
+            if item.get("plan_revision") == active_revision["revision"]
+            and item.get("plan_fingerprint") == active_revision["plan_fingerprint"]
+            and item.get("config_fingerprint") == active_revision["config_fingerprint"]
+        ]
+
+    @staticmethod
     def _primary_metric(protocol, active_revision, evidence):
-        if not isinstance(protocol, dict):
+        if not isinstance(protocol, dict) or active_revision is None:
             return None
         completed = [
-            item for item in evidence
-            if item.get("plan_revision") == active_revision
-            and item.get("status") == "completed"
+            item for item in ResearchSessions._current_evidence(active_revision, evidence)
+            if item.get("status") == "completed"
             and isinstance(item.get("result"), dict)
         ]
         completed.sort(key=lambda item: item.get("created_at") or "", reverse=True)
         return primary_metric_projection(protocol, completed)
+
+    @classmethod
+    def _derive_run_status(cls, active_revision, evidence):
+        current = cls._current_evidence(active_revision, evidence)
+        statuses = [item.get("status") for item in current]
+        if "running" in statuses:
+            return "running"
+        if "queued" in statuses:
+            return "queued"
+        if not current:
+            return "idle"
+        latest = current[0].get("status")
+        return {
+            "completed": "completed",
+            "failed": "failed",
+            "cancelled": "cancelled",
+            "interrupted": "cancelled",
+            "unavailable": "failed",
+        }.get(latest, "idle")
+
+    @staticmethod
+    def _file_sha256(path):
+        digest = hashlib.sha256()
+        with path.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
 
     def _experiment_summary(self, db, row):
         active = self._active_revision(db, row)
         evidence = self._experiment_evidence(db, row["id"])
         duplicate_of = self._duplicate_of(db, row["id"], row["config_fingerprint"])
         primary_metric = (
-            self._primary_metric(active["protocol"], row["active_revision"], evidence)
+            self._primary_metric(active["protocol"], active, evidence)
             if active is not None else None
         )
         return {
@@ -337,7 +375,7 @@ class ResearchSessions:
         artifacts = self._experiment_artifacts(db, row["id"])
         duplicate_of = self._duplicate_of(db, row["id"], row["config_fingerprint"])
         primary_metric = (
-            self._primary_metric(active["protocol"], row["active_revision"], evidence)
+            self._primary_metric(active["protocol"], active, evidence)
             if active is not None else None
         )
         checks = build_experiment_checks(
@@ -749,6 +787,305 @@ class ResearchSessions:
             detail = self._experiment_detail(db, row)
         return detail
 
+    def experiment_evidence_for_evaluation(self, session_id: str, evaluation_id: str) -> list[dict]:
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("Session ID must be non-empty text")
+        if not isinstance(evaluation_id, str) or not evaluation_id:
+            raise ValueError("Evaluation ID must be non-empty text")
+        with self._db() as db:
+            rows = db.execute(
+                """SELECT * FROM experiment_evidence
+                   WHERE session_id=? AND evaluation_id=?
+                   ORDER BY created_at ASC, rowid ASC""",
+                (session_id, evaluation_id),
+            ).fetchall()
+        return [
+            {
+                "experiment_id": row["experiment_id"],
+                "plan_revision": row["plan_revision"],
+                "plan_fingerprint": row["plan_fingerprint"],
+                "config_fingerprint": row["config_fingerprint"],
+                "session_id": row["session_id"],
+                "evaluation_id": row["evaluation_id"],
+                "evidence_kind": row["evidence_kind"],
+                "created_at": row["created_at"],
+            }
+            for row in rows
+        ]
+
+    def record_experiment_evidence(
+        self, experiment_id: str, revision: int, session_id: str, evaluation_id: str,
+        *, kind: str = "paired_training_diagnostic",
+    ) -> dict:
+        if type(revision) is not int or revision <= 0:
+            raise ValueError("Revision must be a positive integer")
+        if not isinstance(kind, str) or not kind.strip():
+            raise ValueError("Evidence kind must be non-empty text")
+        if not isinstance(session_id, str) or not session_id:
+            raise ValueError("Session ID must be non-empty text")
+        if not isinstance(evaluation_id, str) or not evaluation_id:
+            raise ValueError("Evaluation ID must be non-empty text")
+        now = utc_now()
+        with self._db() as db:
+            experiment = self._experiment_row(db, experiment_id)
+            revision_row = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (experiment_id, revision),
+            ).fetchone()
+            if revision_row is None:
+                raise ValueError(f"Unknown plan revision {revision} for {experiment_id}")
+            session_row = db.execute(
+                "SELECT 1 FROM sessions WHERE id=?", (session_id,),
+            ).fetchone()
+            if session_row is None:
+                raise ValueError("Unknown research session")
+            evaluation_row = db.execute(
+                "SELECT 1 FROM evaluations WHERE session_id=? AND id=?",
+                (session_id, evaluation_id),
+            ).fetchone()
+            if evaluation_row is None:
+                raise ValueError("Unknown evaluation in this session")
+            if (revision_row["state"] not in ("approved", "superseded")
+                    or not revision_row["approved_at"]):
+                raise ValueError(
+                    f"Research plan revision {revision} is not approved for {experiment_id}"
+                )
+            shared = db.execute(
+                """SELECT config_fingerprint FROM experiment_evidence
+                   WHERE session_id=? AND evaluation_id=?""",
+                (session_id, evaluation_id),
+            ).fetchall()
+            for existing in shared:
+                if existing["config_fingerprint"] != revision_row["config_fingerprint"]:
+                    raise ValueError(
+                        "Evaluation is already linked to an experiment with a different "
+                        "config fingerprint"
+                    )
+            db.execute(
+                """INSERT OR IGNORE INTO experiment_evidence(
+                       experiment_id,plan_revision,plan_fingerprint,config_fingerprint,
+                       session_id,evaluation_id,evidence_kind,created_at
+                   ) VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    experiment["id"], revision, revision_row["plan_fingerprint"],
+                    revision_row["config_fingerprint"], session_id, evaluation_id,
+                    kind.strip(), now,
+                ),
+            )
+            result_path = self._evaluation_directory(session_id, evaluation_id) / "result.json"
+            if result_path.is_file():
+                db.execute(
+                    """INSERT OR IGNORE INTO experiment_artifacts(
+                           experiment_id,artifact_id,kind,path,sha256,created_at
+                       ) VALUES(?,?,?,?,?,?)""",
+                    (
+                        experiment["id"], f"{evaluation_id}-result", "evaluation_result",
+                        str(result_path), self._file_sha256(result_path), now,
+                    ),
+                )
+            evidence = self._experiment_evidence(db, experiment["id"])
+            active = self._active_revision(db, experiment)
+            status = self._derive_run_status(active, evidence)
+            db.execute(
+                "UPDATE experiments SET run_status=?, updated_at=? WHERE id=?",
+                (status, now, experiment["id"]),
+            )
+        return self.get_experiment(experiment_id)
+
+    def reproduce_experiment(
+        self, experiment_id: str, *, target_session_id: str | None = None,
+    ) -> dict:
+        now = utc_now()
+        with self._db() as db:
+            source = self._experiment_row(db, experiment_id)
+            if source["plan_status"] != "approved":
+                raise ValueError(
+                    f"Only approved experiments can be reproduced "
+                    f"(current plan status: {source['plan_status']})"
+                )
+            source_revision = db.execute(
+                "SELECT * FROM experiment_plan_revisions WHERE experiment_id=? AND revision=?",
+                (source["id"], source["active_revision"]),
+            ).fetchone()
+            if source_revision is None:
+                raise ValueError("Source experiment has no active plan revision")
+            if (source_revision["state"] != "approved"
+                    or not source_revision["approved_at"]):
+                raise ValueError("Source plan revision is not approved")
+            source_session_id = source["source_session_id"]
+            if not isinstance(source_session_id, str) or not source_session_id:
+                raise ValueError("Source experiment has no source session")
+            source_session = db.execute(
+                "SELECT * FROM sessions WHERE id=?", (source_session_id,),
+            ).fetchone()
+            if source_session is None:
+                raise ValueError("Source experiment has no source session")
+            target_id = source_session_id if target_session_id is None else target_session_id
+            if not isinstance(target_id, str) or not target_id:
+                raise ValueError("Target session ID must be non-empty text")
+            target_session = db.execute(
+                "SELECT * FROM sessions WHERE id=?", (target_id,),
+            ).fetchone()
+            if target_session is None:
+                raise ValueError("Unknown target research session")
+            branch(db, target_id, MAIN_BRANCH)
+            try:
+                source_snapshot = json.loads(source_revision["scope_snapshot_json"])
+                source_protocol = json.loads(source_revision["protocol_json"])
+                target_scope = json.loads(target_session["scope"])
+            except (TypeError, ValueError) as error:
+                raise ValueError("Stored scope snapshot or protocol is unreadable") from error
+            if not isinstance(source_snapshot, dict) or not isinstance(source_protocol, dict):
+                raise ValueError("Stored scope snapshot or protocol is unreadable")
+            try:
+                target_snapshot = build_scope_snapshot(target_scope)
+            except ValueError as error:
+                raise ValueError(f"Target session scope is invalid: {error}") from error
+            if target_snapshot != source_snapshot:
+                raise ValueError(
+                    "Target session scope snapshot does not match the source plan snapshot"
+                )
+            verify_scope_snapshot(target_snapshot)
+            target_dataset = dataset_fingerprint(target_scope)
+            if target_dataset != source_revision["dataset_fingerprint"]:
+                raise ValueError(
+                    "Target session dataset fingerprint does not match the source plan snapshot"
+                )
+            hypothesis = source_revision["hypothesis"]
+            protocol = source_protocol
+            plan_fingerprint = research_plan_fingerprint(hypothesis, protocol)
+            code_version = code_version_snapshot()
+            config_fingerprint = research_config_fingerprint(
+                protocol, target_snapshot, target_dataset, code_version,
+            )
+            plan_id = uuid4().hex
+            child_id = None
+            for _ in range(100):
+                candidate = f"exp-{uuid4().hex[:8]}"
+                exists = db.execute(
+                    "SELECT 1 FROM experiments WHERE id=?", (candidate,),
+                ).fetchone()
+                if exists is None:
+                    child_id = candidate
+                    break
+            if child_id is None:
+                raise ValueError("Could not allocate a unique experiment ID")
+            evaluation_config = {
+                "protocol": protocol,
+                "dataset_fingerprint": target_dataset,
+                "code_version": code_version,
+                "config_fingerprint": config_fingerprint,
+            }
+            db.execute(
+                """INSERT INTO experiments(
+                       id,created_at,updated_at,parent_experiment_id,source_session_id,source_branch_id,
+                       source_turn_id,title,plan_status,run_status,active_revision,active_plan_id,
+                       config_fingerprint,dataset_fingerprint,code_version,evaluation_config_json,created_by
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    child_id, now, now, source["id"], target_id, MAIN_BRANCH, None,
+                    source["title"], "awaiting_confirmation", "idle", 1, plan_id,
+                    config_fingerprint, target_dataset, code_version,
+                    encode(evaluation_config), "local_user",
+                ),
+            )
+            db.execute(
+                """INSERT INTO experiment_plan_revisions(
+                       experiment_id,revision,plan_id,created_at,state,plan_fingerprint,
+                       hypothesis,protocol_json,scope_snapshot_json,dataset_fingerprint,
+                       code_version,config_fingerprint,created_from,approved_at,notes
+                   ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    child_id, 1, plan_id, now, "awaiting_confirmation", plan_fingerprint,
+                    hypothesis, encode(protocol), encode(target_snapshot), target_dataset,
+                    code_version, config_fingerprint, "reproduce", None, protocol.get("notes"),
+                ),
+            )
+        return self.get_experiment(child_id)
+
+    def _compare_projection(self, db, row):
+        active = self._active_revision(db, row)
+        evidence = self._experiment_evidence(db, row["id"])
+        summary = self._experiment_summary(db, row)
+        checks = build_experiment_checks(
+            dict(row), active, evidence, duplicate_of=summary["duplicate_of"],
+        )
+        current_evidence = self._current_evidence(active, evidence)
+        protocol = active["protocol"] if active is not None else None
+        sanitized_protocol = deepcopy(protocol) if isinstance(protocol, dict) else None
+        if sanitized_protocol is not None:
+            sanitized_protocol.pop("control", None)
+            sanitized_protocol.pop("variant", None)
+        windows = None
+        primary_metric_spec = None
+        if isinstance(protocol, dict):
+            windows = {
+                "train": [protocol.get("train_start"), protocol.get("train_end")],
+                "validation": protocol.get("validation"),
+            }
+            primary_metric_spec = protocol.get("primary_metric")
+        return summary | {
+            "hypothesis": active["hypothesis"] if active is not None else None,
+            "protocol": sanitized_protocol,
+            "windows": windows,
+            "primary_metric_spec": primary_metric_spec,
+            "plan_fingerprint": active["plan_fingerprint"] if active is not None else None,
+            "evidence_count": len(current_evidence),
+            "checks": checks,
+        }
+
+    @staticmethod
+    def _diff_row(field, label, base_value, current_value):
+        return {
+            "field": field,
+            "label": label,
+            "base": base_value,
+            "current": current_value,
+            "changed": base_value != current_value,
+        }
+
+    def compare_experiments(self, experiment_ids: list[str]) -> dict:
+        if (not isinstance(experiment_ids, (list, tuple))
+                or isinstance(experiment_ids, (str, bytes))
+                or len(experiment_ids) != 2):
+            raise ValueError("compare_experiments requires exactly two experiment IDs")
+        with self._db() as db:
+            base_row = self._experiment_row(db, experiment_ids[0])
+            current_row = self._experiment_row(db, experiment_ids[1])
+            base = self._compare_projection(db, base_row)
+            current = self._compare_projection(db, current_row)
+        rows = [
+            self._diff_row("hypothesis", "Hypothesis", base["hypothesis"], current["hypothesis"]),
+            self._diff_row("protocol", "Protocol", base["protocol"], current["protocol"]),
+            self._diff_row("windows", "Windows", base["windows"], current["windows"]),
+            self._diff_row(
+                "primary_metric", "Primary metric",
+                base["primary_metric_spec"], current["primary_metric_spec"],
+            ),
+            self._diff_row(
+                "plan_fingerprint", "Plan fingerprint",
+                base["plan_fingerprint"], current["plan_fingerprint"],
+            ),
+            self._diff_row(
+                "config_fingerprint", "Config fingerprint",
+                base["config_fingerprint"], current["config_fingerprint"],
+            ),
+            self._diff_row(
+                "dataset_fingerprint", "Dataset fingerprint",
+                base["dataset_fingerprint"], current["dataset_fingerprint"],
+            ),
+            self._diff_row(
+                "code_version", "Code version", base["code_version"], current["code_version"],
+            ),
+            self._diff_row("duplicate_of", "Duplicate of", base["duplicate_of"], current["duplicate_of"]),
+            self._diff_row("evidence_count", "Evidence count", base["evidence_count"], current["evidence_count"]),
+            self._diff_row(
+                "primary_metric_value", "Primary metric value",
+                base["primary_metric"], current["primary_metric"],
+            ),
+        ]
+        return {"base": base, "current": current, "diff": rows}
+
     def create(self, scope: dict, model: dict) -> str:
         if (set(model) != {"name", "base_url"} or not isinstance(model["name"], str)
                 or not model["name"].strip() or not isinstance(model["base_url"], str)):
@@ -1115,6 +1452,11 @@ class ResearchSessions:
             evaluation_ids = [row["id"] for row in db.execute(
                 "SELECT id FROM evaluations WHERE session_id=? ORDER BY rowid", (session_id,),
             )]
-        return session | {"branch": selected, "branches": paths, "compaction": saved, "turns": turns, "evaluations": [
-            self._show_evaluation(session_id, evaluation_id) for evaluation_id in evaluation_ids
-        ]}
+        shown = session | {
+            "branch": selected, "branches": paths, "compaction": saved, "turns": turns,
+            "evaluations": [
+                self._show_evaluation(session_id, evaluation_id) for evaluation_id in evaluation_ids
+            ],
+        }
+        shown["experiments"] = self.list_experiments(session_id=session_id)
+        return shown

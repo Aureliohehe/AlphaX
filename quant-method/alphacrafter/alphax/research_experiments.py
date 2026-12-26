@@ -726,9 +726,21 @@ def _date_split_errors(protocol: dict | None) -> list[str]:
     return []
 
 
+def _evidence_revision(item: dict) -> object:
+    return item.get("plan_revision", item.get("revision"))
+
+
 def _evidence_matches_revision(item: dict, active_revision: object) -> bool:
-    revision_value = item.get("plan_revision", item.get("revision"))
+    revision_value = _evidence_revision(item)
     return revision_value is None or revision_value == active_revision
+
+
+def _evidence_matches_fingerprints(item: dict, revision: dict) -> bool:
+    for key in ("plan_fingerprint", "config_fingerprint"):
+        expected = revision.get(key)
+        if expected is not None and item.get(key) != expected:
+            return False
+    return True
 
 
 def _evidence_completed(item: dict) -> bool:
@@ -891,7 +903,11 @@ def build_experiment_checks(
         item for item in evidence_rows
         if _evidence_matches_revision(item, active_revision)
     ]
-    completed_evidence = [item for item in current_evidence if _evidence_completed(item)]
+    matching_evidence = (
+        [item for item in current_evidence if _evidence_matches_fingerprints(item, revision_mapping)]
+        if revision_mapping is not None else current_evidence
+    )
+    completed_evidence = [item for item in matching_evidence if _evidence_completed(item)]
 
     def evaluation_ids(rows: list[dict]) -> list[str]:
         return sorted({
@@ -906,16 +922,16 @@ def build_experiment_checks(
             f"{len(completed_evidence)} completed evaluation evidence row(s) linked to the active revision",
             {"evaluation_ids": evaluation_ids(completed_evidence)},
         ))
-    elif current_evidence:
+    elif matching_evidence:
         checks.append(_check(
             "evaluation_evidence", "pending",
             "Evaluation evidence exists but none is completed",
-            {"evaluation_ids": evaluation_ids(current_evidence)},
+            {"evaluation_ids": evaluation_ids(matching_evidence)},
         ))
     else:
         checks.append(_check(
             "evaluation_evidence", "pending",
-            "No evaluation evidence is linked to the active plan revision",
+            "No completed evaluation evidence matches the active plan revision fingerprints",
             {"evaluation_ids": []},
         ))
 

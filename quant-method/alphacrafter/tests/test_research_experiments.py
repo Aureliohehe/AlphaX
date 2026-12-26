@@ -1055,6 +1055,510 @@ class ResearchExperimentsTests(unittest.TestCase):
         self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
         self.assertEqual(checks["revision_consistency"]["state"], "checked")
 
+    def _insert_evaluation(self, sessions, session_id, evaluation_id, *, status="queued", delta=None):
+        pair = {"control": CONTROL, "variant": VARIANT}
+        with sessions._db() as db:
+            db.execute(
+                "INSERT INTO evaluations(session_id,id,pair,status,attempts,reason) VALUES(?,?,?,?,?,?)",
+                (session_id, evaluation_id, json.dumps(pair), status, 0, None),
+            )
+        if delta is None:
+            return None
+        directory = sessions.root / "sessions" / session_id / "evaluations" / evaluation_id
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / "result.json"
+        result = {
+            "schema_version": 1,
+            "evaluation_id": evaluation_id,
+            "pair": pair,
+            "horizons": {"5d": {"variant_minus_control": {"rank_ic": delta}}},
+        }
+        path.write_text(json.dumps(result), encoding="utf-8")
+        return path
+
+    def _record_with_time(self, sessions, timestamp, experiment_id, revision, session_id, evaluation_id):
+        with patch("alphax.research_session.utc_now", return_value=timestamp):
+            return sessions.record_experiment_evidence(
+                experiment_id, revision, session_id, evaluation_id,
+            )
+
+    def test_record_experiment_evidence_binds_artifacts_and_derives_active_projections(self):
+        sessions, session_id = self._sessions("record-evidence-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+
+        self._insert_evaluation(sessions, session_id, "eval-queued")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00", created["id"], 1, session_id, "eval-queued",
+        )
+        self.assertEqual(detail["run_status"], "queued")
+        self.assertIsNone(detail["primary_metric"])
+        self.assertEqual(len(detail["evidence"]), 1)
+        self.assertEqual(detail["evidence"][0]["evaluation_id"], "eval-queued")
+        self.assertEqual(detail["evidence"][0]["status"], "queued")
+        self.assertEqual(detail["artifacts"], [])
+        checks = {check["name"]: check for check in detail["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
+        self.assertEqual(checks["revision_consistency"]["state"], "checked")
+
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='running' WHERE session_id=? AND id=?",
+                (session_id, "eval-queued"),
+            )
+        running = self._record_with_time(
+            sessions, "2026-01-02T00:01:00+00:00", created["id"], 1, session_id, "eval-queued",
+        )
+        self.assertEqual(len(running["evidence"]), 1)
+        self.assertEqual(running["run_status"], "running")
+        self.assertEqual(running["evidence"][0]["status"], "running")
+
+        path = sessions.root / "sessions" / session_id / "evaluations" / "eval-queued" / "result.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        pair = {"control": CONTROL, "variant": VARIANT}
+        path.write_text(json.dumps({
+            "schema_version": 1,
+            "evaluation_id": "eval-queued",
+            "pair": pair,
+            "horizons": {"5d": {"variant_minus_control": {"rank_ic": 0.02}}},
+        }), encoding="utf-8")
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='completed' WHERE session_id=? AND id=?",
+                (session_id, "eval-queued"),
+            )
+        completed = self._record_with_time(
+            sessions, "2026-01-02T00:02:00+00:00", created["id"], 1, session_id, "eval-queued",
+        )
+        self.assertEqual(completed["run_status"], "completed")
+        self.assertEqual(completed["primary_metric"], {
+            "label": "5d Δ Rank IC", "value": 0.02, "text": "+0.0200",
+        })
+        self.assertEqual(len(completed["evidence"]), 1)
+        self.assertEqual(completed["evidence"][0]["status"], "completed")
+        self.assertEqual(len(completed["artifacts"]), 1)
+        artifact = completed["artifacts"][0]
+        self.assertEqual(artifact["artifact_id"], "eval-queued-result")
+        self.assertEqual(artifact["kind"], "evaluation_result")
+        self.assertEqual(artifact["path"], str(path))
+        self.assertEqual(artifact["sha256"], _sha256(path))
+        checks = {check["name"]: check for check in completed["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "checked")
+        self.assertEqual(
+            checks["evaluation_evidence"]["evidence"]["evaluation_ids"], ["eval-queued"],
+        )
+
+        self._insert_evaluation(sessions, session_id, "eval-newer", status="completed", delta=0.01)
+        latest = self._record_with_time(
+            sessions, "2026-01-03T00:00:00+00:00", created["id"], 1, session_id, "eval-newer",
+        )
+        self.assertEqual([item["evaluation_id"] for item in latest["evidence"]], [
+            "eval-newer", "eval-queued",
+        ])
+        self.assertEqual(latest["primary_metric"], {
+            "label": "5d Δ Rank IC", "value": 0.01, "text": "+0.0100",
+        })
+        self.assertEqual({item["artifact_id"] for item in latest["artifacts"]}, {
+            "eval-queued-result", "eval-newer-result",
+        })
+
+    def test_record_experiment_evidence_run_status_priority_and_latest_terminal(self):
+        sessions, session_id = self._sessions("record-status-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+
+        self._insert_evaluation(sessions, session_id, "eval-completed", status="completed", delta=0.01)
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00",
+            created["id"], 1, session_id, "eval-completed",
+        )
+        self.assertEqual(detail["run_status"], "completed")
+
+        self._insert_evaluation(sessions, session_id, "eval-failed", status="failed")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:01:00+00:00",
+            created["id"], 1, session_id, "eval-failed",
+        )
+        self.assertEqual(detail["run_status"], "failed")
+
+        self._insert_evaluation(sessions, session_id, "eval-queued")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:02:00+00:00",
+            created["id"], 1, session_id, "eval-queued",
+        )
+        self.assertEqual(detail["run_status"], "queued")
+
+        self._insert_evaluation(sessions, session_id, "eval-running", status="running")
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:03:00+00:00",
+            created["id"], 1, session_id, "eval-running",
+        )
+        self.assertEqual(detail["run_status"], "running")
+
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='failed' WHERE session_id=? AND id=?",
+                (session_id, "eval-running"),
+            )
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:04:00+00:00",
+            created["id"], 1, session_id, "eval-running",
+        )
+        self.assertEqual(detail["run_status"], "queued")
+
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE evaluations SET status='cancelled' WHERE session_id=? AND id=?",
+                (session_id, "eval-queued"),
+            )
+        detail = self._record_with_time(
+            sessions, "2026-01-02T00:05:00+00:00",
+            created["id"], 1, session_id, "eval-queued",
+        )
+        self.assertEqual(detail["run_status"], "failed")
+
+    def test_revision_two_excludes_revision_one_evidence_from_active_projections(self):
+        sessions, session_id = self._sessions("revision-filter-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(created["id"], 1)
+        self._insert_evaluation(sessions, session_id, "eval-v1", status="completed", delta=0.02)
+        first = self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00", created["id"], 1, session_id, "eval-v1",
+        )
+        self.assertEqual(first["run_status"], "completed")
+        self.assertEqual(first["primary_metric"]["value"], 0.02)
+
+        changed_variant = {
+            "op": "negate", "input": {"op": "ts_std", "feature": "return_5d", "window": 7},
+        }
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            edited = sessions.edit_plan(created["id"], 1, {"variant": changed_variant})
+            approved_two = sessions.approve_plan(edited["id"], 2)
+        self.assertEqual(approved_two["active_revision"], 2)
+
+        self._insert_evaluation(sessions, session_id, "eval-v1-late", status="completed", delta=0.03)
+        late = self._record_with_time(
+            sessions, "2026-01-03T00:00:00+00:00", created["id"], 1, session_id, "eval-v1-late",
+        )
+        self.assertEqual({item["evaluation_id"] for item in late["evidence"]}, {"eval-v1", "eval-v1-late"})
+        self.assertIsNone(late["primary_metric"])
+        self.assertEqual(late["run_status"], "idle")
+        checks = {check["name"]: check for check in late["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
+        self.assertEqual(checks["evaluation_evidence"]["evidence"]["evaluation_ids"], [])
+        self.assertEqual(checks["revision_consistency"]["state"], "warning")
+        self.assertTrue(
+            checks["revision_consistency"]["evidence"]["revision_history_has_evidence"],
+        )
+
+        self._insert_evaluation(sessions, session_id, "eval-v2", status="completed", delta=0.04)
+        active = self._record_with_time(
+            sessions, "2026-01-04T00:00:00+00:00", created["id"], 2, session_id, "eval-v2",
+        )
+        self.assertEqual(active["primary_metric"]["value"], 0.04)
+        self.assertEqual(active["run_status"], "completed")
+        checks = {check["name"]: check for check in active["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "checked")
+        self.assertEqual(
+            checks["evaluation_evidence"]["evidence"]["evaluation_ids"], ["eval-v2"],
+        )
+        self.assertEqual(checks["revision_consistency"]["state"], "warning")
+        self.assertIn("older plan revisions", checks["revision_consistency"]["detail"])
+        self.assertEqual({item["evaluation_id"] for item in active["evidence"]}, {
+            "eval-v1", "eval-v1-late", "eval-v2",
+        })
+
+    def test_mismatched_fingerprint_evidence_is_audited_but_not_projected(self):
+        sessions, session_id = self._sessions("fingerprint-filter-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            approved = sessions.approve_plan(created["id"], 1)
+        self._insert_evaluation(sessions, session_id, "eval-mismatch", status="completed", delta=0.02)
+        with sessions._db() as db:
+            db.execute(
+                """INSERT INTO experiment_evidence(
+                       experiment_id,plan_revision,plan_fingerprint,config_fingerprint,
+                       session_id,evaluation_id,evidence_kind,created_at
+                   ) VALUES(?,?,?,?,?,?,?,?)""",
+                (
+                    created["id"], 1, approved["active_plan"]["plan_fingerprint"],
+                    "f" * 64, session_id, "eval-mismatch",
+                    "paired_training_diagnostic", "2026-01-02T00:00:00+00:00",
+                ),
+            )
+        detail = sessions.get_experiment(created["id"])
+        self.assertEqual(len(detail["evidence"]), 1)
+        self.assertEqual(detail["evidence"][0]["status"], "completed")
+        self.assertIsNone(detail["primary_metric"])
+        self.assertEqual(detail["run_status"], "idle")
+        checks = {check["name"]: check for check in detail["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
+        self.assertEqual(checks["evaluation_evidence"]["evidence"]["evaluation_ids"], [])
+        self.assertEqual(checks["revision_consistency"]["state"], "warning")
+        self.assertEqual(
+            checks["revision_consistency"]["evidence"]["mismatched_evaluation_ids"],
+            ["eval-mismatch"],
+        )
+
+    def test_record_experiment_evidence_validates_refs_and_shared_evaluation_config(self):
+        sessions, session_id = self._sessions("record-validation-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            base = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.approve_plan(base["id"], 1)
+            same_config = sessions.create_research_plan(
+                session_id,
+                deepcopy(self.plan) | {
+                    "title": "Same config",
+                    "hypothesis": "Another hypothesis with an identical configuration.",
+                },
+            )
+            sessions.approve_plan(same_config["id"], 1)
+            different = sessions.create_research_plan(
+                session_id,
+                deepcopy(self.plan) | {
+                    "variant": {
+                        "op": "negate",
+                        "input": {"op": "ts_std", "feature": "return_5d", "window": 7},
+                    },
+                },
+            )
+            sessions.approve_plan(different["id"], 1)
+            unapproved = sessions.create_research_plan(session_id, deepcopy(self.plan) | {
+                "variant": {
+                    "op": "negate",
+                    "input": {"op": "ts_std", "feature": "return_5d", "window": 9},
+                },
+            })
+        self._insert_evaluation(sessions, session_id, "eval-shared", status="completed", delta=0.02)
+
+        with self.assertRaisesRegex(ValueError, "Unknown experiment"):
+            sessions.record_experiment_evidence(
+                "exp-missing", 1, session_id, "eval-shared",
+            )
+        with self.assertRaisesRegex(ValueError, "Unknown plan revision"):
+            sessions.record_experiment_evidence(
+                base["id"], 9, session_id, "eval-shared",
+            )
+        with self.assertRaisesRegex(ValueError, "Unknown research session"):
+            sessions.record_experiment_evidence(
+                base["id"], 1, "missing-session", "eval-shared",
+            )
+        with self.assertRaisesRegex(ValueError, "Unknown evaluation"):
+            sessions.record_experiment_evidence(
+                base["id"], 1, session_id, "eval-missing",
+            )
+        with self.assertRaisesRegex(ValueError, "approved"):
+            sessions.record_experiment_evidence(
+                unapproved["id"], 1, session_id, "eval-shared",
+            )
+
+        sessions.record_experiment_evidence(base["id"], 1, session_id, "eval-shared")
+        sessions.record_experiment_evidence(same_config["id"], 1, session_id, "eval-shared")
+        sessions.record_experiment_evidence(base["id"], 1, session_id, "eval-shared")
+        rows = sessions.experiment_evidence_for_evaluation(session_id, "eval-shared")
+        self.assertEqual({row["experiment_id"] for row in rows}, {base["id"], same_config["id"]})
+        self.assertEqual(len(rows), 2)
+        with self.assertRaisesRegex(ValueError, "config fingerprint"):
+            sessions.record_experiment_evidence(
+                different["id"], 1, session_id, "eval-shared",
+            )
+        self.assertEqual(
+            {row["experiment_id"] for row in
+             sessions.experiment_evidence_for_evaluation(session_id, "eval-shared")},
+            {base["id"], same_config["id"]},
+        )
+
+    def test_reproduce_experiment_creates_awaiting_child_without_copying_evidence(self):
+        sessions, session_id = self._sessions("reproduce-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            approved = sessions.approve_plan(created["id"], 1)
+        self._insert_evaluation(sessions, session_id, "eval-source", status="completed", delta=0.02)
+        source_detail = self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00",
+            created["id"], 1, session_id, "eval-source",
+        )
+        self.assertEqual(source_detail["run_status"], "completed")
+        self.assertEqual(len(source_detail["evidence"]), 1)
+
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            child = sessions.reproduce_experiment(created["id"])
+        self.assertNotEqual(child["id"], created["id"])
+        self.assertRegex(child["id"], r"^exp-[0-9a-f]{8}$")
+        self.assertEqual(child["parent_experiment_id"], created["id"])
+        self.assertEqual(child["source_session_id"], session_id)
+        self.assertEqual(child["plan_status"], "awaiting_confirmation")
+        self.assertEqual(child["run_status"], "idle")
+        self.assertEqual(child["stage"], "Awaiting confirmation")
+        self.assertEqual(child["active_revision"], 1)
+        self.assertEqual(child["title"], created["title"])
+        self.assertEqual(child["active_plan"]["hypothesis"], approved["active_plan"]["hypothesis"])
+        self.assertEqual(child["active_plan"]["protocol"], approved["active_plan"]["protocol"])
+        self.assertEqual(child["active_plan"]["scope_snapshot"], approved["active_plan"]["scope_snapshot"])
+        self.assertEqual(child["active_plan"]["state"], "awaiting_confirmation")
+        self.assertIsNone(child["active_plan"]["approved_at"])
+        self.assertEqual(child["revisions"][0]["created_from"], "reproduce")
+        self.assertEqual(child["revisions"][0]["state"], "awaiting_confirmation")
+        self.assertIsNone(child["revisions"][0]["approved_at"])
+        self.assertNotEqual(child["active_plan_id"], created["active_plan_id"])
+        self.assertEqual(child["evidence"], [])
+        self.assertEqual(child["artifacts"], [])
+        self.assertIsNone(child["primary_metric"])
+        self.assertEqual(child["duplicate_of"], created["id"])
+        source_after = sessions.get_experiment(created["id"])
+        self.assertEqual(len(source_after["evidence"]), 1)
+        self.assertEqual(source_after["run_status"], "completed")
+
+        matching_session = sessions.create(
+            deepcopy(self.scope), {"name": "test-model", "base_url": ""},
+        )
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            other_child = sessions.reproduce_experiment(
+                created["id"], target_session_id=matching_session,
+            )
+        self.assertEqual(other_child["parent_experiment_id"], created["id"])
+        self.assertEqual(other_child["source_session_id"], matching_session)
+        self.assertEqual(other_child["plan_status"], "awaiting_confirmation")
+        self.assertEqual(other_child["evidence"], [])
+        self.assertEqual(other_child["artifacts"], [])
+
+    def test_reproduce_experiment_rejects_missing_or_mismatched_targets_without_children(self):
+        sessions, session_id = self._sessions("reproduce-reject-store")
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            created = sessions.create_research_plan(session_id, deepcopy(self.plan))
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            with self.assertRaisesRegex(ValueError, "approved"):
+                sessions.reproduce_experiment(created["id"])
+            sessions.approve_plan(created["id"], 1)
+
+        before = len(sessions.list_experiments())
+        with self.assertRaisesRegex(ValueError, "Unknown experiment"):
+            sessions.reproduce_experiment("exp-missing")
+        with self.assertRaisesRegex(ValueError, "Unknown target research session"):
+            sessions.reproduce_experiment(created["id"], target_session_id="missing-session")
+
+        mismatch_session = sessions.create(
+            deepcopy(self.scope) | {"universe": "NASDAQ 100"},
+            {"name": "test-model", "base_url": ""},
+        )
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            with self.assertRaisesRegex(ValueError, "scope snapshot"):
+                sessions.reproduce_experiment(
+                    created["id"], target_session_id=mismatch_session,
+                )
+        self.assertEqual(len(sessions.list_experiments()), before)
+
+        with sessions._db() as db:
+            db.execute(
+                "UPDATE experiments SET source_session_id=NULL WHERE id=?",
+                (created["id"],),
+            )
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            with self.assertRaisesRegex(ValueError, "source session"):
+                sessions.reproduce_experiment(created["id"])
+        self.assertEqual(len(sessions.list_experiments()), before)
+
+    def test_compare_experiments_projects_summaries_and_ordered_diff(self):
+        sessions, session_id = self._sessions("compare-store")
+        base_plan = deepcopy(self.plan)
+        current_plan = deepcopy(self.plan) | {
+            "hypothesis": "A different smoothing hypothesis.",
+            "validation": {"start": "2020-01-01", "end": "2021-06-30"},
+            "variant": {
+                "op": "negate",
+                "input": {"op": "ts_std", "feature": "return_5d", "window": 7},
+            },
+        }
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            base = sessions.create_research_plan(session_id, base_plan)
+            sessions.approve_plan(base["id"], 1)
+            current = sessions.create_research_plan(session_id, current_plan)
+            sessions.approve_plan(current["id"], 1)
+        self._insert_evaluation(sessions, session_id, "eval-base", status="completed", delta=0.02)
+        self._insert_evaluation(sessions, session_id, "eval-current", status="completed", delta=0.01)
+        self._record_with_time(
+            sessions, "2026-01-02T00:00:00+00:00", base["id"], 1, session_id, "eval-base",
+        )
+        self._record_with_time(
+            sessions, "2026-01-02T00:01:00+00:00", current["id"], 1, session_id, "eval-current",
+        )
+
+        compared = sessions.compare_experiments([base["id"], current["id"]])
+        self.assertEqual(set(compared), {"base", "current", "diff"})
+        for key, created in (("base", base), ("current", current)):
+            projection = compared[key]
+            self.assertEqual(projection["id"], created["id"])
+            self.assertIsNone(projection["duplicate_of"])
+            self.assertEqual(projection["evidence_count"], 1)
+            self.assertEqual([check["name"] for check in projection["checks"]], list(CHECKS))
+            self.assertIsNotNone(projection["primary_metric"])
+            self.assertIn("text", projection["primary_metric"])
+            self.assertIn("value", projection["primary_metric"])
+            self.assertNotIn("control", projection["protocol"])
+            self.assertNotIn("variant", projection["protocol"])
+        self.assertEqual(compared["base"]["primary_metric"]["value"], 0.02)
+        self.assertEqual(compared["current"]["primary_metric"]["value"], 0.01)
+
+        diff = compared["diff"]
+        self.assertEqual([row["field"] for row in diff], [
+            "hypothesis", "protocol", "windows", "primary_metric",
+            "plan_fingerprint", "config_fingerprint", "dataset_fingerprint",
+            "code_version", "duplicate_of", "evidence_count", "primary_metric_value",
+        ])
+        rows = {row["field"]: row for row in diff}
+        self.assertTrue(rows["hypothesis"]["changed"])
+        self.assertEqual(rows["hypothesis"]["base"], base_plan["hypothesis"])
+        self.assertEqual(rows["hypothesis"]["current"], current_plan["hypothesis"])
+        self.assertTrue(rows["protocol"]["changed"])
+        self.assertTrue(rows["windows"]["changed"])
+        self.assertFalse(rows["primary_metric"]["changed"])
+        self.assertTrue(rows["plan_fingerprint"]["changed"])
+        self.assertTrue(rows["config_fingerprint"]["changed"])
+        self.assertFalse(rows["dataset_fingerprint"]["changed"])
+        self.assertFalse(rows["code_version"]["changed"])
+        self.assertFalse(rows["duplicate_of"]["changed"])
+        self.assertFalse(rows["evidence_count"]["changed"])
+        self.assertTrue(rows["primary_metric_value"]["changed"])
+        self.assertAlmostEqual(rows["primary_metric_value"]["base"]["value"], 0.02)
+        self.assertEqual(rows["primary_metric_value"]["base"]["text"], "+0.0200")
+        self.assertAlmostEqual(rows["primary_metric_value"]["current"]["value"], 0.01)
+        self.assertEqual(rows["primary_metric_value"]["current"]["text"], "+0.0100")
+        serialized = json.dumps(compared)
+        self.assertNotIn('"op"', serialized)
+        self.assertNotIn("protocol_json", serialized)
+        self.assertNotIn("scope_snapshot_json", serialized)
+
+        for invalid in ([], [base["id"]], [base["id"], current["id"], base["id"]], "ab"):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "two"):
+                sessions.compare_experiments(invalid)
+        with self.assertRaisesRegex(ValueError, "Unknown experiment"):
+            sessions.compare_experiments([base["id"], "exp-missing"])
+
+    def test_show_includes_session_experiment_summaries_and_keeps_existing_fields(self):
+        sessions, session_id = self._sessions("show-experiments-store")
+        other_session = sessions.create(
+            deepcopy(self.scope), {"name": "test-model", "base_url": ""},
+        )
+        with patch("alphax.research_session.code_version_snapshot", return_value="a" * 40):
+            mine = sessions.create_research_plan(session_id, deepcopy(self.plan))
+            sessions.create_research_plan(other_session, deepcopy(self.plan) | {
+                "variant": {
+                    "op": "negate",
+                    "input": {"op": "ts_std", "feature": "return_5d", "window": 7},
+                },
+            })
+        shown = sessions.show(session_id)
+        for key in ("turns", "evaluations", "experiments", "branch", "branches", "compaction"):
+            self.assertIn(key, shown)
+        self.assertEqual([item["id"] for item in shown["experiments"]], [mine["id"]])
+        summary = shown["experiments"][0]
+        self.assertEqual(summary["source_session_id"], session_id)
+        self.assertEqual(summary["plan_status"], "awaiting_confirmation")
+        self.assertIn("duplicate_of", summary)
+
 
 if __name__ == "__main__":
     unittest.main()
