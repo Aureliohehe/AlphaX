@@ -8,16 +8,19 @@ import signal
 import sys
 import threading
 
+from rich.style import Style
+from rich.text import Text
 from textual import events
 from textual.app import App, ComposeResult
 from textual.binding import Binding
 from textual.containers import Horizontal, Vertical, VerticalScroll
+from textual.geometry import Region
 from textual.message import Message
 from textual.screen import ModalScreen, Screen
 from textual.widgets import Button, Input, Static, TextArea
 
 from . import controller as controller_module
-from . import layout, prefs, theme, view
+from . import branding, layout, prefs, theme, view
 
 
 HELP_TEXT = """AlphaX 研究会话 TUI 帮助
@@ -57,11 +60,29 @@ HELP_TEXT = """AlphaX 研究会话 TUI 帮助
 """
 
 THEME_OPTIONS = (
-    ("alpha-night", "alpha-night · 夜间"),
-    ("alpha-day", "alpha-day · 日间"),
+    ("alpha-night", "alpha-night · 雾蓝夜间"),
+    ("alpha-day", "alpha-day · 雾蓝日间"),
     ("ansi", "ansi · 16 色回退"),
     ("auto", "auto · 自动探测背景（失败回落夜间）"),
 )
+
+
+def _style(palette: theme.Theme, role: str, *, background: str | None = None, bold: bool = False) -> Style:
+    return Style(
+        color=palette.colors.get(role),
+        bgcolor=palette.colors.get(background) if background else None,
+        bold=bold,
+    )
+
+
+def _status_role(status: str) -> str:
+    return {
+        "completed": "success",
+        "failed": "error",
+        "cancelled": "warning",
+        "interrupted": "warning",
+        "running": "accent",
+    }.get(status, "muted")
 
 
 class PromptInput(TextArea):
@@ -144,17 +165,18 @@ class HomeScreen(Screen):
 
     def compose(self) -> ComposeResult:
         yield Static(id="home-header", markup=False)
-        yield FilterInput(placeholder="筛选会话（输入即筛选；Enter 打开，n 新建，q 退出，? 帮助）", id="session-filter")
+        yield FilterInput(placeholder="筛选研究会话", id="session-filter")
         yield VerticalScroll(Static(id="session-list", markup=False), id="home-scroll", can_focus=False)
         yield Static(id="home-status", markup=False)
 
     def on_mount(self) -> None:
-        self.query_one("#home-header", Static).update(
-            f"α AlphaX 研究会话\n存储：{self.app.store_display}"
-        )
+        self._render_header()
         self.reload_rows()
         self.query_one("#session-filter", FilterInput).focus()
-        self._update_status()
+
+    def on_resize(self, event: events.Resize) -> None:
+        if self.is_mounted:
+            self._render_header()
 
     def on_screen_resume(self) -> None:
         try:
@@ -167,24 +189,50 @@ class HomeScreen(Screen):
         self.rows = view.session_rows(self.app.controller.list_sessions(query))
         if self.selected >= len(self.rows):
             self.selected = max(0, len(self.rows) - 1)
-        list_widget = self.query_one("#session-list", Static)
-        if not self.rows:
-            list_widget.update("暂无研究会话\n按 n 新建会话；输入文字筛选")
-        else:
-            lines = []
-            for index, row in enumerate(self.rows):
-                marker = "› " if index == self.selected else "  "
-                lines.append(f"{marker}{row['label']}\n    {row['detail']}")
-            list_widget.update("\n".join(lines))
+        self._render_rows()
         self._update_status()
 
+    def _render_header(self) -> None:
+        palette = self.app.ui_theme
+        columns = self.size.width - 5
+        text = Text()
+        if columns >= branding.WORDMARK_COLUMNS and self.size.height >= 24:
+            text.append_text(branding.wordmark(palette, columns))
+            text.append("\n\n")
+        text.append("α  AlphaX  /  ", _style(palette, "accent", bold=True))
+        text.append("研究会话", _style(palette, "ink", bold=True))
+        text.append(f"\n{self.app.store_display}", _style(palette, "subtle"))
+        self.query_one("#home-header", Static).update(text)
+
+    def _render_rows(self) -> None:
+        palette = self.app.ui_theme
+        text = Text(no_wrap=True, overflow="ellipsis")
+        if not self.rows:
+            filtering = bool(self.query_one("#session-filter", FilterInput).value)
+            empty = "没有匹配的会话" if filtering else "暂无研究会话\n按 n 新建会话"
+            text.append(empty, _style(palette, "muted"))
+        else:
+            for index, row in enumerate(self.rows):
+                if index:
+                    text.append("\n\n")
+                selected = index == self.selected
+                marker = "› " if selected else "  "
+                label = row["universe"] or row["session_id"][:8]
+                text.append(marker + label, _style(
+                    palette, "accent" if selected else "ink",
+                    background="selected" if selected else None, bold=True,
+                ))
+                text.append(f"\n  {row['as_of']} · {row['detail']}", _style(palette, "muted"))
+                if row["created_at"]:
+                    text.append(f" · {row['created_at']}", _style(palette, "subtle"))
+        self.query_one("#session-list", Static).update(text)
+
     def _update_status(self) -> None:
-        detail = f"{len(self.rows)} 个会话"
+        text = Text(f"{len(self.rows)} 个会话", style=_style(self.app.ui_theme, "accent"))
         if self.message:
-            detail = f"{detail} · {self.message}"
-        self.query_one("#home-status", Static).update(
-            detail + "\nEnter 打开 · n 新建 · 输入筛选 · ? 帮助 · q 退出"
-        )
+            text.append(f" · {self.message}", _style(self.app.ui_theme, "warning"))
+        text.append("\n↑/↓ 选择   Enter 打开   n 新建   ? 帮助   q 退出", _style(self.app.ui_theme, "muted"))
+        self.query_one("#home-status", Static).update(text)
 
     def on_input_changed(self, event: Input.Changed) -> None:
         if event.input.id == "session-filter":
@@ -211,7 +259,9 @@ class HomeScreen(Screen):
         if not self.rows:
             return
         self.selected = (self.selected + delta) % len(self.rows)
-        self.reload_rows()
+        self._render_rows()
+        scroll = self.query_one("#home-scroll", VerticalScroll)
+        scroll.scroll_to_region(Region(0, 1 + self.selected * 3, 1, 2), animate=False, x_axis=False)
 
     def action_open_selected(self) -> None:
         if not self.rows:
@@ -321,12 +371,24 @@ class ThemeScreen(ModalScreen[str | None]):
         self._render_list()
 
     def _render_list(self) -> None:
-        lines = []
+        palette = self.app.ui_theme
+        text = Text()
         for index, (name, label) in enumerate(THEME_OPTIONS):
-            marker = "› " if index == self.selected else "  "
+            selected = index == self.selected
+            marker = "› " if selected else "  "
             current = " · 当前" if name == getattr(self.app, "theme_choice", None) else ""
-            lines.append(f"{marker}{label}{current}")
-        self.query_one("#theme-list", Static).update("\n".join(lines))
+            if index:
+                text.append("\n")
+            text.append(f"{marker}{label}{current}", _style(
+                palette, "accent" if selected else "ink",
+                background="selected" if selected else None, bold=selected,
+            ))
+            if name != "auto":
+                sample = theme.get_theme(name)
+                text.append("  ")
+                for role in ("paper", "tool", "accent", "user"):
+                    text.append("  ", Style(bgcolor=sample.colors[role]))
+        self.query_one("#theme-list", Static).update(text)
 
     def action_move(self, delta: int) -> None:
         self.selected = (self.selected + delta) % len(THEME_OPTIONS)
@@ -398,13 +460,19 @@ class BranchScreen(ModalScreen[str | None]):
             self.query_one("#branch-list", Static).update("暂无分支")
             return
         current_id = (self.show_data.get("branch") or {}).get("id")
-        lines = []
+        palette = self.app.ui_theme
+        text = Text()
         for index, branch in enumerate(self.branches):
-            marker = "› " if index == self.selected else "  "
+            selected = index == self.selected
+            marker = "› " if selected else "  "
             label = view.branch_label(branch)
             current = " · 当前" if branch.get("id") == current_id else ""
-            lines.append(f"{marker}{label} ({branch.get('id', '')[:8]}) · head {branch.get('head_turn_id')}{current}")
-        self.query_one("#branch-list", Static).update("\n".join(lines))
+            if index:
+                text.append("\n")
+            text.append(marker + label, _style(palette, "accent" if selected else "ink", bold=selected))
+            text.append(f"  {branch.get('id', '')[:8]} · head {branch.get('head_turn_id')}{current}",
+                        _style(palette, "muted"))
+        self.query_one("#branch-list", Static).update(text)
 
     def action_move(self, delta: int) -> None:
         if not self.branches:
@@ -471,7 +539,7 @@ def _metric(value) -> str:
 
 def format_evaluation_card(card: view.EvaluationCard, *, selected: bool = False) -> str:
     marker = "› " if selected else "  "
-    lines = [f"{marker}{card.evaluation_id[:12]} · {card.status} · 尝试 {card.attempts}"]
+    lines = [f"{marker}{card.evaluation_id[:8]} · {card.status}", f"   尝试 {card.attempts}"]
     if card.unavailable:
         lines.append(f"   结果不可用：{card.reason or '评估产物缺失'}")
     elif card.reason:
@@ -488,9 +556,9 @@ def format_evaluation_card(card: view.EvaluationCard, *, selected: bool = False)
         variant = item["variant"] or {}
         delta = item["delta"] or {}
         lines.append(
-            f"   {horizon}：对照 IC {_metric(control.get('rank_ic'))} · "
-            f"变体 IC {_metric(variant.get('rank_ic'))} · 差 {_metric(delta.get('rank_ic'))} · "
-            f"配对 {item['paired_rows']}"
+            f"   {horizon}  对照 IC {_metric(control.get('rank_ic'))}\n"
+            f"       变体 IC {_metric(variant.get('rank_ic'))}\n"
+            f"       差 {_metric(delta.get('rank_ic'))} · 配对 {item['paired_rows']}"
         )
         if item["reason"]:
             lines.append(f"      {item['reason']}")
@@ -523,6 +591,7 @@ class EvaluationPanel(Static):
         super().__init__("", markup=False, id=id)
         self.cards: tuple[view.EvaluationCard, ...] = ()
         self.selected = 0
+        self._selected_line = 0
         self.empty_text = empty_text or "暂无配对评估\n会话模型提交配对评估后在此显示状态、指标与不可用原因"
 
     def set_cards(self, cards) -> None:
@@ -543,20 +612,43 @@ class EvaluationPanel(Static):
             return None
         return self.cards[self.selected]
 
-    def render_text(self) -> str:
+    def render_text(self) -> Text:
+        palette = self.app.ui_theme
+        text = Text()
         if not self.cards:
-            return self.empty_text
-        lines = [f"配对评估 ({len(self.cards)})"]
+            title, _, detail = self.empty_text.partition("\n")
+            text.append(title, _style(palette, "accent", bold=True))
+            if detail:
+                text.append("\n\n" + detail, _style(palette, "subtle"))
+            return text
+        text.append(f"配对评估 ({len(self.cards)})", _style(palette, "accent", bold=True))
         for index, card in enumerate(self.cards):
-            lines.append(format_evaluation_card(card, selected=index == self.selected))
-        lines.append("↑/↓ 选择 · Enter 启动/重试或查看详情 · Esc 返回")
-        return "\n".join(lines)
+            selected = index == self.selected
+            title, _, detail = format_evaluation_card(card, selected=selected).partition("\n")
+            text.append("\n\n")
+            if selected:
+                self._selected_line = len(text)
+            text.append(title, _style(
+                palette, _status_role(card.status), background="selected" if selected else None, bold=True,
+            ))
+            text.append("\n" + detail, _style(palette, "muted"))
+        text.append("\n\n↑/↓ 选择 · Enter 启动或查看 · Esc 返回", _style(palette, "subtle"))
+        return text
 
     def action_move(self, delta: int) -> None:
         if not self.cards:
             return
         self.selected = (self.selected + delta) % len(self.cards)
-        self.update(self.render_text())
+        text = self.render_text()
+        self.update(text)
+        self.call_after_refresh(self._show_selection, text[:self._selected_line])
+
+    def _show_selection(self, preceding: Text) -> None:
+        if isinstance(self.parent, VerticalScroll) and self.content_size.width:
+            line = len(preceding.wrap(self.app.console, self.content_size.width)) - 1
+            self.parent.scroll_to_region(
+                Region(0, self.styles.padding.top + line, 1, 1), animate=False, x_axis=False,
+            )
 
     def action_activate(self) -> None:
         card = self.selected_card
@@ -628,10 +720,9 @@ class EvaluationScreen(ModalScreen[str | None]):
 
     def compose(self) -> ComposeResult:
         with Vertical(id="eval-overlay-dialog"):
-            yield Static("配对评估", id="eval-overlay-title")
-            yield EvaluationPanel(id="eval-overlay-panel", empty_text="暂无配对评估")
+            with VerticalScroll(id="eval-overlay-scroll", can_focus=False):
+                yield EvaluationPanel(id="eval-overlay-panel", empty_text="暂无配对评估")
             yield Static("", id="eval-overlay-message")
-            yield Static("↑/↓ 选择 · Enter 启动/重试或查看详情 · Esc / Ctrl+B 关闭", classes="hint")
 
     def on_mount(self) -> None:
         panel = self.query_one("#eval-overlay-panel", EvaluationPanel)
@@ -704,6 +795,7 @@ class SessionScreen(Screen):
         self.expanded_tools = False
         self._was_too_small = False
         self._focus_before_small: str | None = None
+        self._chat_width = 0
 
     def compose(self) -> ComposeResult:
         yield Static("终端窗口过小，请放大窗口（至少 32 列）", id="too-small", markup=False)
@@ -711,17 +803,19 @@ class SessionScreen(Screen):
         with Horizontal(id="session-body"):
             with Vertical(id="chat-column"):
                 with VerticalScroll(id="transcript-scroll", can_focus=False):
+                    yield Static(id="session-banner", markup=False)
                     yield Static(id="transcript", markup=False)
                     yield Static(id="live-turn", markup=False)
                 yield Static(id="message-line", markup=False)
-                yield PromptInput(
-                    id="prompt-input",
-                    placeholder="输入研究问题；Enter 发送，Shift+Enter / Ctrl+J 换行；/help 查看命令",
-                )
-                yield Static("? 帮助 · Enter 发送 · Tab 分支 · Ctrl+B 评估 · Ctrl+C 取消/清空", classes="hint")
+                with Horizontal(id="composer"):
+                    yield Static("›", id="composer-marker")
+                    yield PromptInput(id="prompt-input", placeholder="输入研究问题，或键入 /help")
+                yield Static(id="status-line", markup=False)
             yield Static("", id="column-divider")
-            yield EvaluationPanel(id="eval-sidebar")
-        yield Static(id="status-line", markup=False)
+            with Vertical(id="eval-rail"):
+                with VerticalScroll(id="eval-sidebar-scroll", can_focus=False):
+                    yield EvaluationPanel(id="eval-sidebar")
+                yield Static("Ctrl+B 收起评估", id="eval-rail-hint")
 
     def on_mount(self) -> None:
         self.tail_turns = max(1, int(getattr(self.app, "tail_turns", 20)))
@@ -731,8 +825,8 @@ class SessionScreen(Screen):
             self.sidebar_open = bool(saved.get("sidebar_open", True))
         except Exception:  # pragma: no cover - default remains enabled
             self.sidebar_open = True
-        self._reload_session_view()
         self._apply_layout()
+        self._reload_session_view()
         self.query_one("#prompt-input", PromptInput).focus()
 
     def on_screen_resume(self) -> None:
@@ -758,6 +852,7 @@ class SessionScreen(Screen):
             pass
         else:
             self.call_after_refresh(self._restore_scroll, anchor, at_end)
+            self.call_after_refresh(self._size_composer)
 
     def _restore_focus_by_id(self, identifier: str) -> None:
         try:
@@ -795,86 +890,111 @@ class SessionScreen(Screen):
         except Exception:  # pragma: no cover
             columns = 80
         info = layout.layout_info(columns)
+        palette = self.app.ui_theme
+        title = "α  AlphaX  /  "
+        context = f"{scope.get('universe', '')}  ·  {scope.get('as_of', '')}"
+        metadata = f"分支 {branch}"
         if info.show_secondary:
-            text = (
-                f"α AlphaX · {scope.get('universe', '')} · as_of {scope.get('as_of', '')}\n"
-                f"分支 {branch} · 模型 {model.get('name', '')} · 会话 {session_id[:12]}"
-            )
-        else:
-            text = f"{scope.get('universe', '')} · {scope.get('as_of', '')}\n分支 {branch}"
+            metadata += f"  ·  {session_id[:12]}"
         content_width = max(1, columns - 4)
-        text = "\n".join(layout.truncate_display(line, content_width) for line in text.splitlines())
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(title, _style(palette, "accent", bold=True))
+        text.append(layout.truncate_display(context, content_width - layout.display_width(title)),
+                    _style(palette, "ink", bold=True))
+        gap = content_width - layout.display_width(text.plain) - layout.display_width(metadata)
+        separator = " " * gap if gap >= 3 else "\n"
+        text.append(separator + layout.truncate_display(metadata, content_width), _style(palette, "subtle"))
         self.query_one("#session-header", Static).update(text)
+        banner = self.query_one("#session-banner", Static)
+        artwork_width = self._chat_width - 6
+        banner.display = artwork_width >= branding.WORDMARK_COLUMNS and self.size.height >= 24
+        if banner.display:
+            artwork = branding.wordmark(palette, artwork_width)
+            creation_context = "  ·  ".join(filter(None, (
+                view.sanitize_terminal_text(model.get("name")),
+                view.sanitize_terminal_text(scope.get("market")).upper(),
+            )))
+            if creation_context:
+                artwork.append("\n" + layout.truncate_display(creation_context, artwork_width),
+                               _style(palette, "muted"))
+            banner.update(artwork)
 
     @staticmethod
     def _detail_text(value: str, limit: int = 1200) -> str:
-        clipped = value if len(value) <= limit else value[:limit] + "…（已折叠）"
-        return clipped.replace("\n", "\n      ")
+        return value if len(value) <= limit else value[:limit] + "…（已折叠）"
 
-    def _format_turn(self, turn: view.TurnView) -> str:
-        lines = [f"# 轮次 {turn.turn_id} · {turn.status}"]
+    def _tool_block(self, tool: view.ToolCard) -> Text:
+        palette = self.app.ui_theme
+        header = Text(f"[工具] {tool.name}", style=_style(palette, "info", bold=True))
+        header.append(f" · {tool.status}", _style(palette, _status_role(tool.status)))
+        card = Text()
+        card.append_text(header)
+        if self.expanded_tools and tool.arguments:
+            card.append("\n  参数：" + self._detail_text(tool.arguments), _style(palette, "muted"))
+        if self.expanded_tools and tool.output:
+            card.append("\n  输出：" + self._detail_text(tool.output), _style(palette, "ink"))
+        # Leave room for the scroll bar and the two columns of card padding.
+        width = max(1, self._chat_width - 7)
+        block = Text(end="")
+        for index, row in enumerate(card.wrap(self.app.console, width, overflow="fold")):
+            if index:
+                block.append("\n")
+            line = Text(" ", style=_style(palette, "ink", background="tool"))
+            line.append_text(row)
+            line.pad_right(max(1, width + 2 - line.cell_len))
+            block.append_text(line)
+        return block
+
+    def _format_turn(self, turn: view.TurnView | view.LiveTurn) -> Text:
+        palette = self.app.ui_theme
+        live = isinstance(turn, view.LiveTurn)
+        label = "当前轮次" if live else f"轮次 {turn.turn_id}"
+        cancelling = live and turn.status == "running" and self.app.controller.cancelling
+        state = "正在取消…" if cancelling else turn.status
+        text = Text()
+        text.append(f"› 用户：{view.sanitize_terminal_text(turn.prompt)}\n", _style(palette, "user", bold=True))
+        text.append(f"\n↳ {label}  ·  ", _style(palette, "subtle"))
+        text.append(state, _style(palette, "warning" if cancelling else _status_role(state)))
         if turn.reason:
-            lines.append(f"  原因：{turn.reason}")
-        lines.append(f"用户：{turn.prompt}")
-        if turn.answer is not None:
-            lines.append(f"助手：{turn.answer}")
-        elif turn.status != "completed":
-            lines.append("助手：（无完整回复）")
+            text.append(f"\n原因：{turn.reason}", _style(palette, "warning"))
         for tool in turn.tools:
-            lines.append(f"  [工具] {tool.name} · {tool.status}")
-            if self.expanded_tools:
-                if tool.arguments:
-                    lines.append("    参数：" + self._detail_text(tool.arguments))
-                if tool.output:
-                    lines.append("    输出：" + self._detail_text(tool.output))
+            text.append("\n\n")
+            text.append_text(self._tool_block(tool))
         for compaction in turn.compactions:
-            lines.append(
-                f"  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}"
-            )
-        return "\n".join(lines)
+            text.append(f"\n  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}\n",
+                        _style(palette, "subtle"))
+        answer = turn.text if live else turn.answer
+        if live and len(answer) > 20000:
+            answer = "…（较早流式文本已折叠）\n" + answer[-20000:]
+        if not live and answer is None and turn.status != "completed":
+            answer = "（无完整回复）"
+        if answer:
+            text.append("\n\n● 助手：", _style(palette, "accent", bold=True))
+            text.append(answer, _style(palette, "ink"))
+        return text
 
     def _render_transcript(self) -> None:
         turns = view.project_turns(self.app.controller.show or {})
+        palette = self.app.ui_theme
+        text = Text()
         if not turns:
-            text = "还没有研究轮次。输入问题后按 Enter 发送。"
+            if self.live is None:
+                text.append("还没有研究轮次", _style(palette, "accent", bold=True))
+                text.append("\n输入问题后按 Enter 发送。", _style(palette, "subtle"))
         else:
             hidden = max(0, len(turns) - self.visible_turns)
-            visible = turns[hidden:]
-            parts = []
             if hidden:
-                parts.append(f"… 已折叠 {hidden} 个更早轮次，按 Ctrl+E 加载更早轮次 …")
-            parts.extend(self._format_turn(turn) for turn in visible)
-            text = "\n\n".join(parts)
+                text.append(f"… 已折叠 {hidden} 个更早轮次  ·  Ctrl+E 加载\n\n", _style(palette, "subtle"))
+            for index, turn in enumerate(turns[hidden:]):
+                if index:
+                    text.append("\n\n")
+                text.append_text(self._format_turn(turn))
         self.query_one("#transcript", Static).update(text)
 
     def _render_live(self) -> None:
         widget = self.query_one("#live-turn", Static)
-        live = self.live
-        if live is None:
-            widget.update("")
-            return
-        state = "正在取消…" if (live.status == "running" and self.app.controller.cancelling) else live.status
-        lines = [f"# 当前轮次 · {state}"]
-        if live.reason:
-            lines.append(f"原因：{live.reason}")
-        lines.append(f"用户：{live.prompt}")
-        live_text = live.text
-        if len(live_text) > 20000:
-            live_text = "…（较早流式文本已折叠）\n" + live_text[-20000:]
-        if live_text:
-            lines.append(f"助手：{live_text}")
-        for tool in live.tools:
-            lines.append(f"  [工具] {tool.name} · {tool.status}")
-            if self.expanded_tools:
-                if tool.arguments:
-                    lines.append("    参数：" + self._detail_text(tool.arguments))
-                if tool.output:
-                    lines.append("    输出：" + self._detail_text(tool.output))
-        for compaction in live.compactions:
-            lines.append(
-                f"  [上下文压缩] 覆盖 {compaction.get('covered_turns')} 轮 · {compaction.get('mode')}"
-            )
-        widget.update("\n".join(lines))
+        widget.display = self.live is not None
+        widget.update(self._format_turn(self.live) if self.live is not None else "")
 
     def _render_evaluations(self) -> None:
         try:
@@ -885,22 +1005,28 @@ class SessionScreen(Screen):
 
     def _update_status(self) -> None:
         controller = self.app.controller
-        columns = None
-        try:
-            columns = self.app.size.width
-        except Exception:  # pragma: no cover
-            pass
         message = self.message or controller.last_error
-        self.query_one("#message-line", Static).update(message or "")
-        self.query_one("#status-line", Static).update(view.status_line(
-            controller.show,
-            running=controller.running,
-            cancelling=controller.cancelling,
-            live=self.live,
-            message=None,
-            sidebar_open=self.sidebar_open and layout.can_split(columns or 0),
-            columns=columns,
-        ))
+        message_line = self.query_one("#message-line", Static)
+        message_line.display = bool(message)
+        message_line.update(view.sanitize_terminal_text(message))
+        palette = self.app.ui_theme
+        state = "正在取消" if controller.cancelling else "运行中" if controller.running else "空闲"
+        role = "warning" if controller.cancelling else "accent" if controller.running else "subtle"
+        text = Text(no_wrap=True, overflow="ellipsis")
+        text.append(f"● {state}", _style(palette, role, bold=True))
+        width = max(1, self._chat_width - 4)
+        shortcuts = "Tab 分支   Ctrl+B 评估   ? 帮助" if width >= 58 else "? 帮助"
+        used = layout.display_width(text.plain)
+        free = max(0, width - used - layout.display_width(shortcuts) - 2)
+        model = view.sanitize_terminal_text(((controller.show or {}).get("model") or {}).get("name"))
+        detail = f"  {model}" if model else ""
+        if self.live and controller.running:
+            detail += f"  ·  模型 {self.live.model_calls}  工具 {self.live.tool_calls}"
+        text.append(layout.truncate_display(detail, free), _style(palette, "muted"))
+        gap = width - layout.display_width(text.plain) - layout.display_width(shortcuts)
+        if gap > 0:
+            text.append(" " * gap + shortcuts, _style(palette, "subtle"))
+        self.query_one("#status-line", Static).update(text)
 
     def _apply_layout(self, columns: int | None = None) -> None:
         if columns is None:
@@ -929,15 +1055,25 @@ class SessionScreen(Screen):
         chat = self.query_one("#chat-column", Vertical)
         divider = self.query_one("#column-divider", Static)
         panel = self.query_one("#eval-sidebar", EvaluationPanel)
+        rail = self.query_one("#eval-rail", Vertical)
+        previous_width = self._chat_width
+        self._chat_width = info.split.chat if info.split else columns
         if info.split is not None:
             chat.styles.width = info.split.chat
-            panel.styles.width = info.split.panel
+            rail.styles.width = info.split.panel
             panel.display = True
+            rail.display = True
             divider.display = True
         else:
             chat.styles.width = "100%"
             panel.display = False
+            rail.display = False
             divider.display = False
+        if previous_width and previous_width != self._chat_width:
+            self._render_header()
+            self._render_transcript()
+            self._render_live()
+            self.call_after_refresh(self._size_composer)
 
     def _scroll_to_end(self) -> None:
         try:
@@ -1029,6 +1165,8 @@ class SessionScreen(Screen):
         self.message = None
         self._exit_armed = False
         self.query_one("#prompt-input", PromptInput).load_text("")
+        if not (controller.show or {}).get("turns"):
+            self._render_transcript()
         self._render_live()
         self._update_status()
         self._scroll_to_end()
@@ -1088,6 +1226,7 @@ class SessionScreen(Screen):
                             for turn in turns[-1:]) if self.live else False
             if keep_failed_live and not committed:
                 self._render_transcript()
+                self._render_live()
             else:
                 self.live = None
                 self._render_transcript()
@@ -1249,62 +1388,91 @@ class SessionScreen(Screen):
         self.query_one("#prompt-input", PromptInput).focus()
 
     def on_text_area_changed(self, event: TextArea.Changed) -> None:
-        if event.text_area.id == "prompt-input" and event.text_area.text.strip():
-            self._exit_armed = False
+        if event.text_area.id == "prompt-input":
+            if event.text_area.text.strip():
+                self._exit_armed = False
+            self._size_composer()
+
+    def _size_composer(self) -> None:
+        prompt = self.query_one("#prompt-input", PromptInput)
+        composer = self.query_one("#composer", Horizontal)
+        max_lines = 4 if self.size.height >= 24 else 2
+        composer.styles.height = 2 + max(1, min(max_lines, prompt.wrapped_document.height))
 
 
 class AlphaXTuiApp(App):
     CSS = """
     Screen { background: $alpha-paper; color: $alpha-ink; }
-    #home-header, #session-header {
-        height: auto; padding: 1 2; background: $alpha-surface;
-        color: $alpha-ink; border-bottom: solid $alpha-line;
+    VerticalScroll, TextArea {
+        scrollbar-color: $alpha-line; scrollbar-color-hover: $alpha-accent;
+        scrollbar-background: $alpha-paper; scrollbar-size-vertical: 1;
+        scrollbar-color-active: $alpha-accent;
+        scrollbar-background-hover: $alpha-paper; scrollbar-background-active: $alpha-paper;
     }
-    #session-filter { margin: 0 2; }
-    #home-scroll { height: 1fr; margin: 1 2; border: solid $alpha-line; background: $alpha-surface; }
-    #session-list { padding: 1 2; color: $alpha-ink; }
-    #home-status, #status-line {
-        height: auto; padding: 0 2; background: $alpha-surface; color: $alpha-muted;
-        border-top: solid $alpha-line;
-    }
+    #home-header { height: auto; padding: 1 2; }
+    #session-filter { width: 1fr; max-width: 64; margin: 0 2; }
+    #home-scroll { height: 1fr; }
+    #session-list { padding: 1 2; }
+    #home-status { height: auto; padding: 1 2 0 2; border-top: solid $alpha-line; }
+    #session-header { height: auto; padding: 0 2; border-bottom: solid $alpha-line; }
+    #status-line { height: 1; padding: 0 2; margin-bottom: 1; }
     #too-small { display: none; padding: 2; color: $alpha-warning; }
     #session-body { height: 1fr; }
     #chat-column { width: 100%; height: 100%; }
-    #column-divider { width: 1; height: 100%; background: $alpha-line; }
-    #eval-sidebar {
-        width: 36; height: 100%; padding: 1 1; border-left: solid $alpha-accent;
-        background: $alpha-surface; color: $alpha-ink;
+    #column-divider { width: 1; height: 100%; color: $alpha-line; border-left: solid $alpha-line; }
+    #eval-rail { width: 36; height: 100%; background: $alpha-surface; }
+    #eval-sidebar-scroll { height: 1fr; }
+    #eval-sidebar { padding: 1 2; }
+    #eval-rail-hint {
+        height: 3; padding: 0 1; border-top: solid $alpha-line; color: $alpha-subtle;
     }
-    #eval-sidebar:focus { border-left: thick $alpha-accent; }
-    #transcript-scroll { height: 1fr; margin: 1 2; border: solid $alpha-line; background: $alpha-surface; }
-    #transcript, #live-turn { padding: 1 2; color: $alpha-ink; }
-    #live-turn { color: $alpha-accent; }
+    #eval-rail:focus-within #eval-rail-hint { color: $alpha-accent; border-top: solid $alpha-accent; }
+    #transcript-scroll { height: 1fr; }
+    #session-banner { padding: 1 2 0 2; }
+    #transcript { padding: 1 2 0 2; }
+    #live-turn { padding: 1 2; }
     #message-line { height: auto; padding: 0 2; color: $alpha-warning; }
-    #prompt-input {
-        height: 5; margin: 0 2; border: solid $alpha-line; background: $alpha-surface; color: $alpha-ink;
+    #composer {
+        height: 3; margin: 0 2; border: round $alpha-line; background: $alpha-prompt;
     }
-    #prompt-input:focus { border: solid $alpha-accent; }
-    .hint { height: auto; padding: 0 2; color: $alpha-muted; }
-    NewSessionScreen { align: center middle; background: $alpha-paper; }
+    #composer:focus-within { border: round $alpha-accent; }
+    #composer-marker { width: 2; content-align: right top; color: $alpha-accent; text-style: bold; }
+    #prompt-input { border: none; background: $alpha-prompt; color: $alpha-ink; }
+    #prompt-input .text-area--cursor-line { background: transparent; }
+    #prompt-input .text-area--cursor { background: $alpha-accent; color: $alpha-on_accent; text-style: none; }
+    #prompt-input .text-area--placeholder { color: $alpha-subtle; }
+    #prompt-input .text-area--selection { background: $alpha-selected; color: $alpha-ink; }
+    Input {
+        height: 3; border: round $alpha-line; background: $alpha-prompt; color: $alpha-ink;
+    }
+    Input:focus { border: round $alpha-accent; }
+    Input .input--placeholder { color: $alpha-subtle; }
+    Input .input--cursor { background: $alpha-accent; color: $alpha-on_accent; text-style: none; }
+    Input .input--selection { background: $alpha-selected; color: $alpha-ink; }
+    .hint { height: auto; color: $alpha-subtle; }
+    ModalScreen { align: center middle; background: $alpha-paper 72%; }
     #new-dialog, #branch-dialog, #theme-dialog, #help-dialog, #eval-detail-dialog {
         width: 78; max-width: 96%; height: auto; max-height: 92%;
-        border: solid $alpha-accent; background: $alpha-surface; padding: 1 2;
+        border: round $alpha-line; background: $alpha-surface; padding: 1 2;
     }
-    #new-title, #branch-title, #theme-title, #eval-detail-title, #eval-overlay-title {
-        text-style: bold; color: $alpha-accent;
+    #theme-dialog { width: 57; }
+    #new-title, #branch-title, #theme-title, #eval-detail-title {
+        text-style: bold; color: $alpha-accent; margin-bottom: 1;
     }
     .field-label { color: $alpha-muted; margin-top: 1; }
-    #new-error, #branch-error { color: $alpha-error; height: auto; margin-top: 1; }
+    #new-error, #branch-error { color: $alpha-error; height: auto; }
     #new-actions, #branch-actions { height: auto; margin-top: 1; }
-    #new-actions Button, #branch-actions Button { margin-right: 1; }
+    Button { margin-right: 1; background: $alpha-tool; color: $alpha-ink; border: none; }
+    Button.-primary { background: $alpha-selected; color: $alpha-ink; border: none; }
+    Button:focus, Button.-primary:focus { background: $alpha-accent; color: $alpha-on_accent; }
+    ModalScreen .hint { margin-top: 1; }
     #branch-list, #theme-list, #help-text, #eval-detail-text { color: $alpha-ink; }
-    #help-hint { dock: bottom; }
-    EvaluationScreen { background: $alpha-paper; }
-    #eval-overlay-dialog { width: 100%; height: 100%; padding: 1 2; }
-    #eval-overlay-panel {
-        height: 1fr; border: solid $alpha-line; background: $alpha-surface;
-        color: $alpha-ink; padding: 1;
+    #help-hint { dock: bottom; padding: 0 2; }
+    #eval-overlay-dialog {
+        width: 78; max-width: 96%; height: 92%;
+        border: round $alpha-line; background: $alpha-surface; padding: 1 2;
     }
+    #eval-overlay-scroll { height: 1fr; }
     #eval-overlay-message { height: auto; color: $alpha-warning; }
     """
 

@@ -2,8 +2,8 @@
 
 Role names and the ``auto`` background rule are adapted from dsh-TUI
 (https://github.com/ccch1mneyyy/dsh-TUI, MIT License,
-Copyright (c) 2026 chimney (ccch1mneyyy)). Palette values follow the AlphaX
-workbench CSS semantic variables. See THIRD_PARTY_NOTICES.md.
+Copyright (c) 2026 chimney (ccch1mneyyy)). The day and night palettes
+are inspired by its Mist Blue family. See docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md.
 """
 
 from __future__ import annotations
@@ -25,40 +25,44 @@ class Theme:
 
 
 _NIGHT = {
-    "paper": "#151614",
-    "surface": "#20211e",
-    "line": "#363832",
-    "ink": "#f1f2ec",
-    "muted": "#c0c3b8",
-    "subtle": "#a2a59d",
-    "accent": "#ffa394",
-    "on_accent": "#251411",
-    "success": "#8fcdb6",
-    "warning": "#e7bb76",
-    "error": "#ffa394",
-    "info": "#a5c8e0",
-    "tool": "#2b2c28",
-    "selected": "#392b28",
+    "paper": "#151a23",
+    "surface": "#1b2230",
+    "line": "#516078",
+    "ink": "#e8e6e0",
+    "muted": "#aab5c9",
+    "subtle": "#8d9ab0",
+    "accent": "#9bbbf2",
+    "on_accent": "#162133",
+    "success": "#92c6aa",
+    "warning": "#e0ba7d",
+    "error": "#ec9da8",
+    "info": "#96cbd9",
+    "tool": "#242e40",
+    "selected": "#304260",
+    "prompt": "#171e29",
+    "user": "#e9a58e",
     "console": "#111310",
     "console_muted": "#b9c2b5",
     "console_line": "#343a32",
 }
 
 _DAY = {
-    "paper": "#f6f5f1",
-    "surface": "#fdfcf9",
-    "line": "#cccac2",
-    "ink": "#181916",
-    "muted": "#50514b",
-    "subtle": "#5b5c55",
-    "accent": "#a52c24",
-    "on_accent": "#fffdfa",
-    "success": "#235f48",
-    "warning": "#714916",
-    "error": "#a52c24",
-    "info": "#2c566e",
-    "tool": "#ecebe5",
-    "selected": "#eee0da",
+    "paper": "#f5f7fb",
+    "surface": "#ffffff",
+    "line": "#a0b0ca",
+    "ink": "#2f3849",
+    "muted": "#495871",
+    "subtle": "#596882",
+    "accent": "#2e56a1",
+    "on_accent": "#ffffff",
+    "success": "#28614b",
+    "warning": "#78531a",
+    "error": "#a23e52",
+    "info": "#216278",
+    "tool": "#e9eff9",
+    "selected": "#dce7fa",
+    "prompt": "#f6f3ed",
+    "user": "#a14930",
     "console": "#111310",
     "console_muted": "#b9c2b5",
     "console_line": "#343a32",
@@ -80,6 +84,8 @@ _ANSI = {
     "info": "#3b8eea",
     "tool": "#1c1c1c",
     "selected": "#3b3b3b",
+    "prompt": "#000000",
+    "user": "#e7a16b",
     "console": "#000000",
     "console_muted": "#b2b2b2",
     "console_line": "#666666",

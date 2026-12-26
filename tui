@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+repo_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+python=python3
+if [ -n "${VIRTUAL_ENV:-}" ] && [ -x "$VIRTUAL_ENV/bin/python" ]; then
+    python="$VIRTUAL_ENV/bin/python"
+elif [ -x "$repo_dir/.venv/bin/python" ]; then
+    python="$repo_dir/.venv/bin/python"
+fi
+
+store="${ALPHAX_TUI_STORE:-$repo_dir/research-local}"
+# This launcher explicitly starts the color interface. Keep the caller's environment intact.
+unset NO_COLOR
+exec "$python" "$repo_dir/quant-method/alphacrafter/run_research_session.py" --store "$store" tui "$@"
