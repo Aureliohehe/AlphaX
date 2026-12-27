@@ -3,6 +3,7 @@ import json
 import math
 from pathlib import Path
 
+from alphax.holdout_firewall import assert_development_evidence, check_shared_window
 from temporal import session_date
 from trader_lite import file_fingerprint
 
@@ -35,16 +36,19 @@ def describe_trade(trial, baseline, thresholds):
             "paired_execution": trial.get("paired_execution")}
 
 
-def load_xgboost_feedback(path: Path, as_of, control_ids):
+def load_xgboost_feedback(path: Path, as_of, control_ids, *, market="", universe=""):
     """Read per-factor augmentation evidence from a completed paired replay."""
     from admission import assess_weekly_substitution
 
     fingerprint = file_fingerprint(path)
     replay = json.loads(path.read_text())
+    assert_development_evidence(replay, path)
     window = replay["window"]
     cutoff = session_date(as_of)
     if len(window) != 2 or not session_date(window[0]) < session_date(window[1]) <= cutoff:
         raise ValueError("XGBoost evaluation must end on or before the next Miner cutoff")
+    check_shared_window(*window, market=market, universe=universe,
+                        panel_sha256=replay.get("input_sha256", {}).get("panel", ""))
     by_control = {control: [] for control in control_ids} if control_ids is not None else {}
     standalone = []
     for research in replay["rounds"].values():
@@ -103,13 +107,14 @@ def load_xgboost_feedback(path: Path, as_of, control_ids):
             "prior_expressions": sorted(expressions), "input_fingerprint": fingerprint}
 
 
-def load_weekly_feedback(directory: Path, as_of, control_ids):
+def load_weekly_feedback(directory: Path, as_of, control_ids, *, market="", universe=""):
     names = ("status.json", "strategy_selection.json", "summary.json",
              "combination_assessments.json", "definitions_frozen.json")
     paths = {name: directory / name for name in names}
     fingerprints = {name: file_fingerprint(path) for name, path in paths.items()}
     data = {name: json.loads(path.read_text()) for name, path in paths.items()}
     selection = data["strategy_selection.json"]
+    assert_development_evidence(data["summary.json"], paths["summary.json"])
     if (data["status.json"].get("status") != "completed_research"
             or selection.get("status") not in {"selected_in_iteration_proxy", "no_feasible_strategy"}
             or selection.get("holdout_evaluated") is not False
@@ -120,6 +125,7 @@ def load_weekly_feedback(directory: Path, as_of, control_ids):
     if (len(window) != 2 or session_date(window[0]) >= session_date(window[1])
             or session_date(window[1]) > cutoff or session_date(selection["frozen_as_of"]) > cutoff):
         raise ValueError("Prior validation must end on or before the next Miner cutoff")
+    check_shared_window(*window, market=market, universe=universe)
     trials = {row.get("strategy_id"): row for row in data["summary.json"]["strategies"] if row["horizon"] == 5}
     baseline = trials.get("core4", {})
     thresholds = selection["risk_thresholds"]["weekly_combination_both_costs"]

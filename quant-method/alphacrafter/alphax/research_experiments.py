@@ -15,9 +15,10 @@ import sqlite3
 import subprocess
 
 from .factor_dsl import canonical_expression, render_expression
+from .holdout_firewall import SCHEMA as HOLDOUT_SCHEMA
 
 
-EXPERIMENT_SCHEMA_VERSION = 3
+EXPERIMENT_SCHEMA_VERSION = 4
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -148,6 +149,19 @@ _EXPERIMENT_TABLES = (
     """,
     """CREATE UNIQUE INDEX IF NOT EXISTS promoted_candidate_identity
        ON candidate_validations(market, universe, candidate_hash) WHERE promoted_at IS NOT NULL""",
+    """
+    CREATE TABLE IF NOT EXISTS validation_families(
+        id TEXT PRIMARY KEY,
+        protocol_json TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS validation_family_members(
+        validation_id TEXT PRIMARY KEY REFERENCES candidate_validations(id),
+        family_id TEXT NOT NULL REFERENCES validation_families(id)
+    )
+    """,
+    HOLDOUT_SCHEMA,
     "CREATE INDEX IF NOT EXISTS experiment_evidence_revision "
     "ON experiment_evidence(experiment_id, plan_revision)",
 )

@@ -111,7 +111,7 @@ class ResearchExperimentsTests(unittest.TestCase):
         revision.update(overrides)
         return revision
 
-    def test_schema_migration_creates_tables_and_user_version_three(self):
+    def test_schema_migration_creates_tables_and_user_version_four(self):
         store = self.root / "store"
         sessions = ResearchSessions(store)
         db = sqlite3.connect(store / "sessions.sqlite3")
@@ -123,16 +123,16 @@ class ResearchExperimentsTests(unittest.TestCase):
                 "sessions", "turns", "events", "evaluations", "branches",
                 "turn_lineage", "context_checkpoints",
                 "experiments", "experiment_plan_revisions", "experiment_evidence", "experiment_artifacts",
-                "candidate_validations",
+                "candidate_validations", "validation_families", "validation_family_members", "final_holdouts",
             } <= tables)
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
         finally:
             db.close()
         # Opening again is idempotent.
         again = ResearchSessions(store)
         db = sqlite3.connect(store / "sessions.sqlite3")
         try:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
         finally:
             db.close()
         self.assertIsInstance(again, ResearchSessions)
@@ -144,7 +144,7 @@ class ResearchExperimentsTests(unittest.TestCase):
             db.executescript(
                 "CREATE TABLE sessions(id TEXT PRIMARY KEY); CREATE TABLE evaluations(session_id TEXT, id TEXT);"
             )
-            db.execute("PRAGMA user_version = 4")
+            db.execute("PRAGMA user_version = 5")
             with self.assertRaisesRegex(ValueError, "newer version"):
                 migrate_experiments(db)
         finally:
@@ -216,7 +216,7 @@ class ResearchExperimentsTests(unittest.TestCase):
         self.assertEqual(shown["evaluations"][0]["evaluation_id"], "eval-1")
         db = sqlite3.connect(store / "sessions.sqlite3")
         try:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 3)
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone()[0], 4)
             self.assertEqual(
                 db.execute("SELECT COUNT(*) FROM experiment_plan_revisions").fetchone()[0], 0,
             )

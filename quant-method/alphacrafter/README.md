@@ -265,7 +265,7 @@ python run_research_session.py --store ./research-local send "$SESSION_ID" --bra
 
 ### 独立因子验证与晋升
 
-研究者可把 Agent 提出的计划送入独立验证。先在 TUI 确认计划，或运行 `approve-plan <实验 ID> <修订号>`。然后冻结一个验证协议。第一版每个计划修订只冻结一个候选和一个预测周期，在会话已固定的面板和交易日历上运行。面板须覆盖独立窗口。窗口起点必须晚于会话的 `as_of` 和研究者申报的 `seen_through`，后者是此前已用于观察、比较或调参的数据截止日。
+研究者可把 Agent 提出的计划送入独立验证。先在 TUI 确认计划，或运行 `approve-plan <实验 ID> <修订号>`。然后冻结一个验证协议。每个计划修订冻结一个候选和一个预测周期，同窗的全部确认检验在查看结果前登记，在同一固定面板和交易日历上运行。面板须覆盖独立窗口。窗口起点必须晚于会话的 `as_of` 和研究者申报的 `seen_through`，后者是此前已用于观察、比较或调参的数据截止日。
 
 例如将以下内容保存到会话存储目录下的 `validation.json`。日期和门槛按研究计划提前确定。
 
@@ -291,11 +291,27 @@ python run_research_session.py --store "$STORE" promote-candidate "$VALIDATION_I
 python run_research_session.py --store "$STORE" export-candidate "$VALIDATION_ID" --output "$STORE/promoted.json"
 ```
 
-冻结后，控制组、变体、日期、门槛、代码以及数据指纹都随原实验修订保存。验证使用共同样本，剔除验证窗结束后才兑现的标签。通过条件包括共同评估天数、双方覆盖率、变体 Rank IC 为正和相对控制组的最小增量。通过、拒绝及证据不足的报告都在 `candidate-validations/<ID>/report.json`，可由实验详情追溯。同一市场和股票池中的同一候选或复现实验谱系不能重复预约重叠的验证窗口。源码或输入发生变化时，按现有实验规则重新确认修订，并为新验证预留窗口。
+多个候选使用 `freeze-validation-family --config "$STORE/family.json"`。配置的 `policy` 是上面的验证参数，`members` 是含 `experiment_id`、`revision` 的列表。可把已有的开发尝试台账放在 `development_attempts`，每项保存 `id` 和 `outcome`，后者可取 `advanced`、`rejected`、`duplicate`、`failed`、`interrupted` 或 `unfilled`。单候选可继续使用 `freeze-validation`。一次执行会评估整个确认族，可用 `show-validation-family <ID>` 查看名单、台账和结果。
 
-通过后由研究者单独记录晋升，导出的候选可交给 `run_pipeline.py --candidate-file "$STORE/promoted.json" --research-store "$STORE"`，再提供正常的面板、日历和运行窗口参数。批量入口核对实验修订、发布记录、证据指纹和候选内容，初始因子截止日须至少到达验证窗末日。进入批量流程后，候选还需通过 Miner 自身的准入规则。已晋升记录留存在原研究存储，Agent 的工具只允许提议计划和登记训练期配对诊断。
+验证剔除窗末之后才兑现的标签，用共同股票样本计算逐日配对 Rank IC 差值，以预先登记的最小增量为单侧检验阈值。Newey–West/Bartlett HAC 估计不确定性，保留交易日间隔。默认滞后为 1 日标签的 1 个交易日、5 日标签的 4 个交易日，可在冻结前提高 `hac_lags`。确认族用 5% 水平的 Holm 校正，没有可估计 p 值的成员仍计入校正。通过还要求变体 Rank IC 为正，并满足样本量和覆盖率门槛。HAC 是依赖样本条件的近似，短序列和零方差序列归为证据不足。
 
-这一阶段交付的是受控因子候选及其独立证据。跨候选族的统计校正、预测模型和组合增量验证属于后续阶段。窗口独立性还取决于研究者如实申报已观察数据。
+通过、拒绝及证据不足都留在 `candidate-validations/<ID>/report.json` 并关联原修订。同窗不可补开确认族，已执行的重叠训练诊断也会阻止确认。候选在确认族的每份报告都可校验后才可晋升。此前已晋升的记录仍可复用，旧版单项报告须在新窗口重新验证才可取得新晋升。
+
+研究者记录晋升后，可用 `run_pipeline.py --candidate-file "$STORE/promoted.json" --research-store "$STORE"` 把导出候选送入批量流程。流水线核对发布记录和证据指纹，初始因子截止日须至少到达验证窗末日，候选还需过 Miner 自身的准入规则。这一版的校正范围是已登记的确认族。开发期台账与系统外数据曝光仍须由研究者如实记录。DSR、PBO 和组合增量门禁留在策略层。
+
+### 最终留出期防火墙
+
+为研究服务与 CLI 配置同一权威存储 `ALPHAX_RESEARCH_STORE="$STORE"`。研究阶段使用截断到开发期的数据副本，完整评估面板和最终产物由评估操作者保管。若研究和评估进程共用一台机器，使用独立系统账户或数据挂载限制原始文件读取，并保护 SQLite 的写权限。
+
+```bash
+python run_research_session.py --store "$STORE" seal-holdout "$SESSION_ID" \
+  --panel "$PRIVATE_PANEL" --start "$HOLDOUT_START" --end "$HOLDOUT_END" \
+  --seen-through "$DEVELOPMENT_END"
+```
+
+评估者运行 `run_pipeline.py --research-store "$STORE" --final-holdout-id "$SEAL_ID"`，同时传入对应面板、日历、窗口与新的私有输出目录。正式运行先提交策略配置和因子快照，再绑定封存编号并只执行一次最终评估。中断可沿原检查点续跑，新的策略或运行需要新的窗口。命令行只显示完成状态和封存编号，收益与持仓写入权限为 `0700` 的目录。
+
+启用权威存储后，研究会话、Miner 和验证协议会拦截已封存的数据窗口，已标记的最终留出报告无法通过候选文件、研究简报、研究记忆或周频反馈入口回流。普通批量流程的历史留出结果仍可回看。人工复制结果到自由文本、外部脚本直接读原始文件属于部署和研究流程的权限边界。
 
 ### 研究会话终端界面（TUI，可选）
 

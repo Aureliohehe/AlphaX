@@ -71,6 +71,9 @@ class WeeklyFeedbackTests(unittest.TestCase):
                              "variant")
             with self.assertRaisesRegex(ValueError, "proposal mode"):
                 load_xgboost_feedback(path, "2025-12-31", ["x"])
+            path.write_text(json.dumps(replay | {"evidence_purpose": "final_holdout"}))
+            with self.assertRaisesRegex(ValueError, "cannot enter research feedback"):
+                load_xgboost_feedback(path, "2025-12-31", None)
 
     def test_imports_failed_checks_and_cost_deltas_with_a_temporal_cutoff(self):
         prior = {"cumulative_return": .06, "annualized_return": .03,

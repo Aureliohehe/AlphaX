@@ -10,6 +10,7 @@ import sqlite3
 from pathlib import Path
 
 from .factor_dsl import expression_features, parse_expression, render_expression
+from .holdout_firewall import FINAL_HOLDOUT, SealedHoldoutError, assert_development_evidence, check_shared_window
 
 
 DSL_VERSION = "factor-dsl-v1"
@@ -109,6 +110,7 @@ class MinerMemory:
 
     def record(self, metadata, source, evaluations):
         """Publish a complete evidence batch and keep IDs and availability stable on retry."""
+        assert_development_evidence(metadata, Path(source) if source else None)
         items = list(evaluations)
         run_id = digest([metadata, items])
         as_of = date.fromisoformat(metadata["as_of"])
@@ -133,6 +135,8 @@ class MinerMemory:
                 start, window_end = map(date.fromisoformat, metadata["windows"][window])
                 if not start <= end <= min(as_of, window_end):
                     raise ValueError("Evidence ends outside its research window or after the source cutoff")
+                check_shared_window(start.isoformat(), end.isoformat(), market=metadata["market"],
+                                    universe=metadata["universe"], panel_sha256=metadata.get("data_version", ""))
                 connection.execute(
                     "INSERT INTO evaluations VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
                     (digest([run_id, row]), run_id, hypothesis_id, row["candidate_id"], row["horizon"],
@@ -141,7 +145,7 @@ class MinerMemory:
                 )
         return run_id
 
-    def recall(self, metadata, available, controls, limit, *, training_only=False):
+    def recall(self, metadata, available, controls, limit, *, training_only=False, window_guard=None):
         """Use only compatible evidence available before this session and inside its training cutoff."""
         as_of = metadata["as_of"]
         train_end = min(as_of, metadata["windows"]["train"][1])
@@ -167,8 +171,17 @@ class MinerMemory:
             if metadata["target_sources"].get(horizon + "d") != row["target"]:
                 continue
             previous = json.loads(row["metadata"])
-            if (previous["as_of"] > as_of
+            if (previous.get("evidence_purpose") == FINAL_HOLDOUT or previous["as_of"] > as_of
                     or previous.get("evaluation_policy_version") != metadata["evaluation_policy_version"]):
+                continue
+            try:
+                window = previous["windows"]["train" if row["kind"] == "search_fold" else row["kind"]]
+                identity = {"market": metadata["market"], "universe": metadata["universe"],
+                            "panel_sha256": previous.get("data_version", "")}
+                if window_guard is not None:
+                    window_guard(window[0], row["evaluation_end"], **identity)
+                check_shared_window(window[0], row["evaluation_end"], **identity)
+            except SealedHoldoutError:
                 continue
             if previous["label_end_source"].get(horizon) != metadata["label_end_source"].get(horizon):
                 continue
@@ -236,6 +249,7 @@ def main():
     source = args.search_feedback.resolve()
     try:
         report = json.loads(source.read_text(encoding="utf-8"))
+        assert_development_evidence(report, source)
         definitions = {row["candidate_id"]: row for row in
                        json.loads(source.with_name("candidates.json").read_text(encoding="utf-8"))}
         audit = json.loads(source.with_name("temporal_audit.json").read_text(encoding="utf-8"))

@@ -23,7 +23,10 @@ import pandas as pd
 
 from alphax.checkpoint import lock_run, publish_json
 from alphax.experiment import MINER_SOURCE_FILES, artifact_inventory, build_manifest
+from alphax.holdout_firewall import FINAL_HOLDOUT
+from alphax.miner_memory import digest
 from comparison_protocol import read_json_file, validate_generation, validate_window
+from holdout_runner import check_pipeline_window, claim_holdout
 from research_protocol import verify_candidate_import
 from temporal import (
     LABEL_END_COLUMNS, calendar_audit, label_end_source, read_calendar, session_date, snapshot_date,
@@ -150,6 +153,8 @@ def normalized_config(args: argparse.Namespace) -> dict:
                     "comparison_protocol", "output_dir", "research_store"}
     config = {key: value for key, value in vars(args).items()
               if key not in path_options | {"dry_run", "resume"}}
+    if config.get("final_holdout_id") is None:
+        config.pop("final_holdout_id", None)
     for key in ("initial_as_of", "train_start", "selection_start", "selection_end", "holdout_start", "holdout_end"):
         config[key] = iso(config[key])
     config["configs"] = [asdict(trader_config) for trader_config in parse_configs(args.configs)]
@@ -296,17 +301,20 @@ class Pipeline:
         if not initial.is_file():
             raise ValueError("No initialized Miner checkpoints in this run")
         manifest_path, plan_path = self.root / "manifest.json", self.root / "plan.json"
+        root_records = [manifest_path, plan_path]
+        if "final_holdout_id" in self.plan:
+            root_records.append(self.root / "evidence_policy.json")
         original = json.loads(manifest_path.read_text())
         if json.loads(initial.read_text()) != {
             "version": CHECKPOINT_VERSION, "run_id": original["run_id"],
-            "files": self.relative_fingerprints([manifest_path, plan_path]),
+            "files": self.relative_fingerprints(root_records),
         }:
             raise ValueError("Resume manifest or plan no longer matches its initialization checkpoint")
         if (original["experiment_fingerprint"] != manifest["experiment_fingerprint"]
                 or original["fingerprints"] != manifest["fingerprints"]
                 or json.loads(plan_path.read_text()) != self.plan):
             raise ValueError("Resume inputs, configuration, code, runtime, or plan changed")
-        self.completed_artifacts.update(fingerprint_set([manifest_path, plan_path, initial]))
+        self.completed_artifacts.update(fingerprint_set([*root_records, initial]))
 
         selection_marker = self.checkpoints / "selection_closed.json"
         holdout_marker = self.holdout_boundary
@@ -649,6 +657,9 @@ class Pipeline:
                 "Holdout factors adapt using already-revealed data under a precommitted policy; Trader parameters stay frozen",
             ],
         }
+        if "final_holdout_id" in self.plan:
+            summary["evidence_purpose"] = FINAL_HOLDOUT
+            summary["final_holdout_id"] = self.plan["final_holdout_id"]
         pd.DataFrame(self.round_results).to_csv(output / "rounds.csv", index=False)
         write_json_new(output / "summary.json", summary)
         verify_fingerprints(self.completed_artifacts)
@@ -685,11 +696,14 @@ class Pipeline:
 
     def run(self, pinned_inputs: dict | None = None) -> Dict[str, object]:
         resume = getattr(self.args, "resume", False)
+        sealed = "final_holdout_id" in self.plan
         if resume:
             if not self.root.is_dir():
                 raise ValueError("Resume requires an existing output directory")
         else:
-            self.root.mkdir(parents=True, exist_ok=True)
+            self.root.mkdir(parents=True, exist_ok=True, mode=0o700 if sealed else 0o777)
+        if sealed and self.root.stat().st_mode & 0o077:
+            raise ValueError("Final holdout output requires a private directory (mode 0700)")
         with lock_run(self.root) as fd:
             self.lock_fd = fd
             try:
@@ -713,8 +727,10 @@ class Pipeline:
         if "research_promotion" in self.plan:
             code.extend(HERE / name for name in (
                 "research_protocol.py", "research_pair.py", "alphax/research_session.py",
-                "alphax/research_experiments.py",
+                "alphax/research_experiments.py", "alphax/statistical_validation.py",
             ))
+        if "final_holdout_id" in self.plan:
+            code.append(HERE / "holdout_runner.py")
         pinned = {**pinned_inputs, **fingerprint_set(code)}
         parameters = {key: str(value) if isinstance(value, Path) else value for key, value in vars(self.args).items()}
         manifest = build_manifest(
@@ -726,6 +742,9 @@ class Pipeline:
         if "research_promotion" in self.plan:
             manifest["research_promotion"] = self.plan["research_promotion"]
             manifest["candidate_provenance"] = "Promoted through a registered independent factor validation"
+        final_id = self.plan.get("final_holdout_id")
+        if final_id is not None:
+            manifest.update({"evidence_purpose": FINAL_HOLDOUT, "final_holdout_id": final_id})
         selection_rounds = [row for row in self.plan["rounds"] if row["phase"] == "selection"]
         selection_predictions = selection = holdout_predictions = summary = None
         if resume:
@@ -733,12 +752,19 @@ class Pipeline:
             selection_predictions, selection, holdout_predictions, summary = self.restore(manifest, selection_rounds)
         else:
             manifest_path, plan_path = self.root / "manifest.json", self.root / "plan.json"
+            root_records = [manifest_path, plan_path]
+            if final_id is not None:
+                policy_path = self.root / "evidence_policy.json"
+                publish_json(policy_path, {
+                    "evidence_purpose": FINAL_HOLDOUT, "final_holdout_id": final_id,
+                })
+                root_records.append(policy_path)
             publish_json(manifest_path, manifest)
             publish_json(plan_path, self.plan)
             initial = self.checkpoints / "run.json"
             publish_json(initial, {"version": CHECKPOINT_VERSION, "run_id": manifest["run_id"],
-                                   "files": self.relative_fingerprints([manifest_path, plan_path])})
-            self.completed_artifacts.update(fingerprint_set([manifest_path, plan_path, initial]))
+                                   "files": self.relative_fingerprints(root_records)})
+            self.completed_artifacts.update(fingerprint_set([*root_records, initial]))
         try:
             if not self.holdout_boundary.exists():
                 for round_plan in selection_rounds[len(self.round_results):]:
@@ -757,6 +783,12 @@ class Pipeline:
                 verify_fingerprints(self.completed_artifacts)
                 publish_json(self.holdout_boundary, self.holdout_started_record(selection))
                 self.completed_artifacts.update(fingerprint_set([self.holdout_boundary]))
+            if final_id is not None:
+                committed = json.loads((self.root / "manifest.json").read_text())
+                claim_holdout(self.args.research_store, final_id, committed["run_id"], digest([
+                    committed["experiment_fingerprint"], self.plan,
+                    self.holdout_started_record(selection),
+                ]))
             for round_plan in self.plan["rounds"][len(self.round_results):]:
                 self.mine(round_plan)
             if holdout_predictions is None:
@@ -802,6 +834,7 @@ def main() -> None:
     files_args.add_argument("--comparison-protocol", type=Path,
                            help="Pin a preregistered paired comparison protocol for a formal candidate run")
     files_args.add_argument("--research-store", type=Path, help="Original research store for a promoted candidate bundle")
+    files_args.add_argument("--final-holdout-id", help="Run the operator-only final evaluation using a sealed window")
 
     windows_args = parser.add_argument_group("Research windows and data coverage")
     windows_args.add_argument("--initial-as-of", default="2022-12-30",
@@ -845,6 +878,12 @@ def main() -> None:
     mode.add_argument("--resume", action="store_true", help="Resume an interrupted run from its committed checkpoints")
     args = parser.parse_args()
     try:
+        if args.research_store is None and os.environ.get("ALPHAX_RESEARCH_STORE"):
+            args.research_store = Path(os.environ["ALPHAX_RESEARCH_STORE"])
+        if args.final_holdout_id:
+            if not args.calendar or not args.research_store:
+                raise ValueError("Final holdout requires --calendar and a research store")
+            args.require_explicit_label_dates = True
         args.input = args.input.resolve(strict=True)
         if args.candidate_file:
             args.candidate_file = args.candidate_file.resolve(strict=True)
@@ -886,6 +925,17 @@ def main() -> None:
         calendar = pd.read_csv(args.input, usecols=["date"], parse_dates=["date"])["date"].drop_duplicates()
         plan = build_plan(calendar, args.initial_as_of, args.train_start, args.selection_start, args.selection_end,
                           args.holdout_start, args.holdout_end, args.maintenance_days, args.admission_sessions, args.min_train_sessions)
+        if args.research_store:
+            fingerprints = pinned_inputs if pinned_inputs is not None else fingerprint_set(
+                [path for path in (args.input, args.calendar) if path is not None],
+            )
+            check_pipeline_window(args.research_store, args.final_holdout_id, plan,
+                                  fingerprints[str(args.input)]["sha256"],
+                                  fingerprints[str(args.calendar)]["sha256"] if args.calendar else None,
+                                  resume=args.resume)
+        if args.final_holdout_id:
+            plan["final_holdout_id"] = args.final_holdout_id
+            plan["rounds"] = [row for row in plan["rounds"] if row["phase"] == "selection"]
         if args.candidate_file:
             try:
                 candidates, candidate_digest = read_json_file(args.candidate_file)
@@ -941,7 +991,10 @@ def main() -> None:
         summary = Pipeline(args, plan).run(pinned_inputs)
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"Pipeline failed: {exc}\n")
-    print(json.dumps({key: summary[key] for key in ("status", "selected_config", "maintenance_rounds", "holdout")}, indent=2))
+    if args.final_holdout_id:
+        print(json.dumps({"status": "completed", "final_holdout_id": args.final_holdout_id}))
+    else:
+        print(json.dumps({key: summary[key] for key in ("status", "selected_config", "maintenance_rounds", "holdout")}, indent=2))
     print(f"Results written to {args.output_dir}")
 
 

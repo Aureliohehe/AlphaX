@@ -73,7 +73,7 @@ def _finite(value):
     return float(value) if np.isfinite(value) else None
 
 
-def _compare(dates, tickers, scores, target, eligible, ends):
+def _compare(dates, tickers, scores, target, eligible, ends, *, session_index=None):
     native_coverage = {
         role: _finite(score.loc[eligible].notna().groupby(dates.loc[eligible]).mean().mean())
         for role, score in scores.items()
@@ -93,21 +93,28 @@ def _compare(dates, tickers, scores, target, eligible, ends):
     if not paired.any():
         result["reason"] = "No common session has three valid stocks and nonconstant scores and labels"
     metrics = {}
+    daily = {role: [] for role in scores}
     for role, score in scores.items():
-        metric = evaluate_score(dates, score, target, paired, tickers) if paired.any() else None
+        metric = evaluate_score(dates, score, target, paired, tickers,
+                                daily=daily[role] if session_index is not None else None) if paired.any() else None
         metrics[role] = {name: _finite(getattr(metric, attr)) if metric is not None else None
                          for name, attr in _PAIR_METRICS.items()}
     delta = {}
     for name in _PAIR_METRICS:
         control, variant = metrics["control"][name], metrics["variant"][name]
         delta[name] = _finite(variant - control) if control is not None and variant is not None else None
+    if session_index is not None:
+        by_role = {role: {row["date"]: row["rank_ic"] for row in rows} for role, rows in daily.items()}
+        result["daily_rank_ic_delta"] = [
+            by_role["variant"][day] - by_role["control"][day]
+            if day in by_role["variant"] and day in by_role["control"] else None
+            for day in session_index
+        ]
     return result | metrics | {"variant_minus_control": delta}
 
 
-def _evaluate_window(scope, pair, start, end, cutoff, prediction_horizons, *, require_complete_calendar=False):
-    inputs = scope["inputs"]
-    _verify_inputs(inputs)
-    leaves = {name for expression in pair.values() for name in expression_features(expression)}
+def _read_panel(inputs, expressions, cutoff):
+    leaves = {name for expression in expressions for name in expression_features(expression)}
     columns = _REQUIRED | leaves
     panel = pd.read_csv(inputs["panel"]["path"], usecols=lambda name: name in columns,
                         dtype={"ticker": str})
@@ -117,15 +124,21 @@ def _evaluate_window(scope, pair, start, end, cutoff, prediction_horizons, *, re
     frame = visible_panel(panel, cutoff)
     for column in sorted(leaves | set(_TARGETS.values())):
         frame[column] = pd.to_numeric(frame[column], errors="raise")
+    return frame
+
+
+def _score_pair(pair, frame):
+    return {role: evaluate_expression(expression, frame, frame["date"]).replace([np.inf, -np.inf], np.nan)
+            for role, expression in pair.items()}
+
+
+def _evaluate_window(scope, pair, start, end, cutoff, prediction_horizons):
+    inputs = scope["inputs"]
+    _verify_inputs(inputs)
+    frame = _read_panel(inputs, pair.values(), cutoff)
     dates = frame["date"]
     calendar = read_calendar(Path(inputs["calendar"]["path"]))
-    if require_complete_calendar:
-        if session_date(start) not in calendar or session_date(end) not in calendar:
-            raise ValueError("Validation endpoints must be reference trading sessions")
-        if not calendar_audit(dates, calendar, start, end)["matches_reference"]:
-            raise ValueError("Validation panel dates do not match the reference calendar")
-    scores = {role: evaluate_expression(expression, frame, dates).replace([np.inf, -np.inf], np.nan)
-              for role, expression in pair.items()}
+    scores = _score_pair(pair, frame)
     horizons = {}
     for horizon in prediction_horizons:
         ends = label_end_dates(frame, horizon, require_explicit=True, calendar=calendar)
@@ -139,10 +152,28 @@ def _evaluate_window(scope, pair, start, end, cutoff, prediction_horizons, *, re
     return horizons
 
 
-def evaluate_validation_pair(scope: dict, pair: dict, start: str, end: str, horizon: str) -> dict:
-    return _evaluate_window(
-        scope, pair, start, end, end, (int(horizon[:-1]),), require_complete_calendar=True,
-    )[horizon]
+def evaluate_validation_pairs(scope, pairs, start: str, end: str, horizon: str):
+    """Read the pinned panel once and yield every paired test in roster order."""
+    inputs = scope["inputs"]
+    _verify_inputs(inputs)
+    frame = _read_panel(inputs, (expr for pair in pairs for expr in pair.values()), end)
+    dates, tickers = frame["date"], frame["ticker"]
+    calendar = read_calendar(Path(inputs["calendar"]["path"]))
+    if session_date(start) not in calendar or session_date(end) not in calendar:
+        raise ValueError("Validation endpoints must be reference trading sessions")
+    if not calendar_audit(dates, calendar, start, end)["matches_reference"]:
+        raise ValueError("Validation panel dates do not match the reference calendar")
+    session_index = calendar[(calendar >= session_date(start)) & (calendar <= session_date(end))].strftime("%Y-%m-%d")
+    horizon_days = int(horizon[:-1])
+    ends = label_end_dates(frame, horizon_days, require_explicit=True, calendar=calendar)
+    eligible = purged_mask(dates, ends, start, end, end)
+    target_name = _TARGETS[horizon_days]
+    target = frame[target_name].replace([np.inf, -np.inf], np.nan)
+    for pair in pairs:
+        yield {"target": target_name} | _compare(
+            dates, tickers, _score_pair(pair, frame), target, eligible, ends, session_index=session_index,
+        )
+    _verify_inputs(inputs)
 
 
 def evaluate_pair(scope: dict, pair: dict) -> dict:

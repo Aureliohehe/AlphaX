@@ -17,6 +17,7 @@ from alphax.research_branches import MAIN_BRANCH
 from alphax.checkpoint import publish_json
 from research_pair import evaluate_pair, prepare_scope
 from research_protocol import ResearchProtocol
+from holdout_runner import seal_holdout
 
 
 def _run_ts_tui(args) -> int:
@@ -87,6 +88,16 @@ def main():
     freeze.add_argument("experiment_id")
     freeze.add_argument("revision", type=int)
     freeze.add_argument("--config", type=Path, required=True)
+    family = commands.add_parser("freeze-validation-family", help="Preregister every confirmation test for a window")
+    family.add_argument("--config", type=Path, required=True, help="JSON with policy and members")
+    family_status = commands.add_parser("show-validation-family", help="Inspect every confirmation test and its ledger")
+    family_status.add_argument("family_id")
+    seal = commands.add_parser("seal-holdout", help="Reserve a window for the final evaluator")
+    seal.add_argument("session_id")
+    seal.add_argument("--panel", type=Path, required=True, help="Panel available to the final evaluator")
+    seal.add_argument("--start", required=True)
+    seal.add_argument("--end", required=True)
+    seal.add_argument("--seen-through", required=True, help="Last date previously observed or used in research")
     for command, help_text in (
         ("validate-candidate", "Execute the frozen independent validation"),
         ("show-validation", "Inspect the frozen protocol and validation evidence"),
@@ -129,13 +140,25 @@ def main():
             output = sessions.show(args.session_id, branch_id=args.branch)
         elif args.command == "approve-plan":
             output = sessions.approve_plan(args.experiment_id, args.revision)
+        elif args.command == "seal-holdout":
+            output = seal_holdout(sessions, args.session_id, args.panel, args.start, args.end, args.seen_through)
         else:
             protocol = ResearchProtocol(sessions)
             if args.command == "freeze-validation":
                 config = json.loads(args.config.read_text(encoding="utf-8"))
                 output = protocol.freeze(args.experiment_id, args.revision, config)
+            elif args.command == "freeze-validation-family":
+                config = json.loads(args.config.read_text(encoding="utf-8"))
+                if not isinstance(config, dict) or not {"members", "policy"} <= set(config) or set(config) - {
+                    "members", "policy", "development_attempts",
+                }:
+                    raise ValueError("Validation family config requires members and policy, with optional development_attempts")
+                output = protocol.freeze_family(config["members"], config["policy"],
+                                                development_attempts=config.get("development_attempts", []))
             elif args.command == "validate-candidate":
                 output = protocol.validate(args.validation_id)
+            elif args.command == "show-validation-family":
+                output = protocol.show_family(args.family_id)
             elif args.command == "promote-candidate":
                 output = protocol.promote(args.validation_id)
             elif args.command == "export-candidate":

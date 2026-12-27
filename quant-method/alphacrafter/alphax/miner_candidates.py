@@ -16,6 +16,7 @@ from .factor_dsl import (
     parse_expression,
     validate_candidate,
 )
+from .holdout_firewall import assert_development_evidence
 
 BASELINE_FEATURES = {"return_1d", "one_day_reversal"}
 
@@ -232,6 +233,7 @@ def template_candidates(
 
 def load_candidates(path: Path, available: Sequence[str]) -> List[Candidate]:
     payload = json.loads(path.read_text())
+    assert_development_evidence(payload, path)
     if isinstance(payload, dict):
         payload = payload.get("candidates", [])
     if not isinstance(payload, list):

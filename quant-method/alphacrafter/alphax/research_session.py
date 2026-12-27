@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import asdict
 from datetime import date
+from functools import partial
 import hashlib
 import json
 import os
@@ -18,6 +19,7 @@ from . import research_experiments
 from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
+from .holdout_firewall import assert_development_window, check_scope_window
 from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, RunLimits, Tool, ToolCall, research_tools, run_agent
 from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
@@ -312,7 +314,7 @@ class ResearchSessions:
             and item.get("config_fingerprint") == active_revision["config_fingerprint"]
         ]
 
-    def _plan_revision_issues(self, session_row, experiment_row, revision_row, pair=None):
+    def _plan_revision_issues(self, session_row, experiment_row, revision_row, pair=None, *, verify_inputs=True):
         issues = []
         experiment_id = experiment_row["id"]
         revision = revision_row["revision"]
@@ -348,7 +350,7 @@ class ResearchSessions:
                     issues.append(
                         f"Session scope snapshot changed since plan revision {revision} was created"
                     )
-        if snapshot is not None:
+        if snapshot is not None and verify_inputs:
             try:
                 verify_scope_snapshot(snapshot)
             except ValueError as error:
@@ -406,7 +408,7 @@ class ResearchSessions:
             issues.append("Approved research plan protocol is missing")
         return issues
 
-    def _validated_plan_submission(self, db, session_row, experiment_id, revision, pair):
+    def _validated_plan_submission(self, db, session_row, experiment_id, revision, pair, *, verify_inputs=True):
         experiment = self._experiment_row(db, experiment_id)
         if type(revision) is not int or revision <= 0:
             raise ValueError("Revision must be a positive integer")
@@ -433,7 +435,7 @@ class ResearchSessions:
                 f"Research plan revision {revision} for {experiment_id} is not approved "
                 f"(state: {revision_row['state']})"
             )
-        issues = self._plan_revision_issues(session_row, experiment, revision_row, pair)
+        issues = self._plan_revision_issues(session_row, experiment, revision_row, pair, verify_inputs=verify_inputs)
         if issues:
             raise ValueError(
                 f"Research plan revision {revision} for {experiment_id} cannot queue an "
@@ -1408,6 +1410,8 @@ class ResearchSessions:
         model = {"name": model["name"].strip(), "base_url": base_url}
         session_id = uuid4().hex
         with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            check_scope_window(db, scope)
             created_at = utc_now()
             db.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (session_id, encode(scope), encode(model), created_at))
             db.execute("INSERT INTO branches VALUES (?, ?, ?, NULL, NULL, ?)",
@@ -1547,6 +1551,8 @@ class ResearchSessions:
         if not request_id.strip() or len(request_id) > 128 or not prompt.strip() or len(prompt.encode()) > HISTORY_BYTES:
             raise ValueError("Provide a request ID of at most 128 characters and a message of at most 32 KiB")
         session = self.session(session_id)
+        with self._db() as db:
+            check_scope_window(db, session["scope"])
         try:
             with lock_run(self._directory(session_id)):
                 self._interrupt_turns(session_id)
@@ -1621,9 +1627,13 @@ class ResearchSessions:
     def _tools(self, session_id, scope, context, turn_id=None):
         def recall(_arguments):
             path = scope["memory_db"]
-            evidence = MinerMemory(Path(path), read_only=True).recall(
-                scope, context.features, {}, 6, training_only=True,
-            ) if path else []
+            evidence = []
+            if path:
+                with self._db() as db:
+                    evidence = MinerMemory(Path(path), read_only=True).recall(
+                        scope, context.features, {}, 6, training_only=True,
+                        window_guard=partial(assert_development_window, db),
+                    )
             return {"evidence": evidence, "memory_configured": bool(path)}
 
         def propose(arguments):
@@ -1801,6 +1811,8 @@ class ResearchSessions:
 
     def evaluate(self, session_id, evaluation_id, evaluator):
         session = self.session(session_id)
+        with self._db() as db:
+            check_scope_window(db, session["scope"])
         directory = self._evaluation_directory(session_id, evaluation_id)
         directory.mkdir(parents=True, exist_ok=True)
         with lock_run(directory):

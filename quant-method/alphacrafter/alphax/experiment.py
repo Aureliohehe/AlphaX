@@ -30,6 +30,7 @@ MINER_SOURCE_FILES = (
     "alphax/miner_llm.py",
     "alphax/miner_metrics.py",
     "alphax/miner_registry.py",
+    "alphax/holdout_firewall.py",
 )
 RUNTIME_PACKAGES = (
     "numpy", "pandas", "scipy", "python-dateutil", "pytz", "six", "typing-extensions", "tzdata",

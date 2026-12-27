@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
 import os
+import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -19,12 +20,14 @@ import pandas as pd
 
 from alphax.checkpoint import RunLockBusy
 from alphax.factor_dsl import canonical_expression
+from alphax.holdout_firewall import assert_development_evidence
 from alphax.miner_memory import MinerMemory
 from alphax.research_agent import Message, ModelReply, ToolCall
 from alphax.research_context import SUMMARY_PROMPT
 from alphax.research_session import ResearchSessions
 from research_pair import evaluate_pair, prepare_scope
 from research_protocol import ResearchProtocol, verify_candidate_import
+from holdout_runner import seal_holdout
 
 
 HERE = Path(__file__).resolve().parents[1]
@@ -450,6 +453,8 @@ class ResearchSessionTests(unittest.TestCase):
             target_open_close=-self.panel["return_5d"], target_5d=self.panel["target_open_close_5d"],
             return_1d=-self.panel["return_5d"],
         )
+        first_validation_day = panel["date"].eq(self.dates[8])
+        panel.loc[first_validation_day, "target_open_close"] *= -1
         panel.loc[panel["label_end_1d"].isna(), "target_open_close"] = np.nan
         panel.to_csv(self.root / "validation-panel.csv", index=False)
         scope = prepare_scope(self.config | {
@@ -494,6 +499,7 @@ class ResearchSessionTests(unittest.TestCase):
         self.assertEqual(validated["status"], "passed", validated)
         self.assertEqual(validated["report"]["metrics"]["sample"]["last_label_end"], self.day(18))
         self.assertEqual(validated["report"]["metrics"]["sample"]["paired_sessions"], 10)
+        self.assertLess(validated["report"]["statistical_validation"]["adjusted_p_value"], 0.05)
         self.assertEqual(protocol.validate(validation_id), validated)
         promoted = protocol.promote(validation_id)
         self.assertEqual(protocol.promote(validation_id), promoted)
@@ -508,8 +514,8 @@ class ResearchSessionTests(unittest.TestCase):
             sys.executable, str(HERE / "run_pipeline.py"), "--input", str(self.root / "validation-panel.csv"),
             "--calendar", str(self.root / "calendar.csv"), "--candidate-file", str(candidate_path),
             "--output-dir", str(self.root / "pipeline"), "--train-start", self.day(0),
-            "--selection-start", self.day(19), "--selection-end", self.day(22),
-            "--holdout-start", self.day(23), "--holdout-end", self.day(28),
+            "--selection-start", self.day(19), "--selection-end", self.day(24),
+            "--holdout-start", self.day(25), "--holdout-end", self.day(28),
             "--min-train-sessions", "6", "--admission-sessions", "6", "--dry-run",
         ]
         store_options = ["--research-store", str(self.store)]
@@ -522,9 +528,30 @@ class ResearchSessionTests(unittest.TestCase):
                                 capture_output=True, text=True)
         self.assertEqual(linked.returncode, 0, linked.stderr)
         self.assertEqual(json.loads(linked.stdout)["research_promotion"]["validation_id"], validation_id)
-        completed = subprocess.run([*pipeline[:-1], *store_options, "--initial-as-of", self.day(18)],
-                                   capture_output=True, text=True)
+        seal = seal_holdout(
+            self.sessions, plan["source_session_id"], self.root / "validation-panel.csv",
+            self.day(25), self.day(28), self.day(24),
+        )
+        overlapping_scope = self.scope | {"as_of": self.day(28)}
+        with self.assertRaisesRegex(ValueError, "sealed final holdout"):
+            self.sessions.create(overlapping_scope, {"name": "test-model", "base_url": ""})
+        with patch.dict(os.environ, {"ALPHAX_RESEARCH_STORE": str(self.store)}):
+            other = ResearchSessions(self.root / "other-store")
+            with self.assertRaisesRegex(ValueError, "sealed final holdout"):
+                other.create(overlapping_scope, {"name": "test-model", "base_url": ""})
+        blocked = subprocess.run([*pipeline, *store_options, "--initial-as-of", self.day(18)],
+                                 capture_output=True, text=True)
+        self.assertIn("sealed final holdout", blocked.stderr)
+        evaluation = [*pipeline[:-1], *store_options, "--initial-as-of", self.day(18),
+                      "--final-holdout-id", seal["id"]]
+        completed = subprocess.run(evaluation, capture_output=True, text=True)
         self.assertEqual(completed.returncode, 0, completed.stderr)
+        self.assertNotIn('"holdout"', completed.stdout)
+        with self.assertRaisesRegex(ValueError, "cannot enter research feedback"):
+            assert_development_evidence({}, self.root / "pipeline" / "trader" / "holdout_returns.csv")
+        duplicated = subprocess.run([*evaluation, "--output-dir", str(self.root / "second-evaluation")],
+                                    capture_output=True, text=True)
+        self.assertIn("already consumed", duplicated.stderr)
         run_manifest = json.loads((self.root / "pipeline" / "manifest.json").read_text())
         self.assertEqual(run_manifest["research_promotion"], candidate_bundle["research_promotion"])
 
@@ -552,6 +579,29 @@ class ResearchSessionTests(unittest.TestCase):
         self.sessions.approve_plan(plan["id"], revision)
         with self.assertRaisesRegex(ValueError, "overlaps a reserved window"):
             protocol.freeze(plan["id"], revision, config)
+
+    def test_confirmation_family_counts_a_loser_and_requires_its_evidence(self):
+        winner, config = self.validation_trial()
+        loser, _ = self.validation_trial(improving=False)
+        for plan in (winner, loser):
+            self.sessions.approve_plan(plan["id"], 1)
+        protocol = ResearchProtocol(self.sessions)
+        family = protocol.freeze_family(
+            [{"experiment_id": plan["id"], "revision": 1} for plan in (winner, loser)], config,
+            development_attempts=[{"id": "earlier-development-loss", "outcome": "rejected"}],
+        )
+        ids = {entry["protocol"]["experiment_id"]: entry["id"] for entry in family["validations"]}
+        accepted = protocol.validate(ids[winner["id"]])
+        rejected = protocol.show(ids[loser["id"]])
+        self.assertEqual((accepted["status"], rejected["status"]), ("passed", "rejected"))
+        inference = accepted["report"]["statistical_validation"]
+        self.assertEqual(inference["family_size"], 2)
+        self.assertAlmostEqual(inference["adjusted_p_value"], inference["p_value"] * 2)
+        self.assertEqual(inference["development_attempt_count"], 1)
+        self.assertEqual(protocol.show_family(family["id"])["family"]["development_attempts"][0]["outcome"], "rejected")
+        (self.store / "candidate-validations" / rejected["id"] / "report.json").unlink()
+        with self.assertRaisesRegex(ValueError, "report is missing"):
+            protocol.promote(accepted["id"])
 
     def test_agent_propose_plan_and_submit_planned_pair_evaluation_tools(self):
         proposed = self.call_tool(

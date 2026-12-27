@@ -6,6 +6,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import sqlite3
 from dataclasses import asdict
 from pathlib import Path
@@ -32,6 +33,7 @@ from alphax.factor_dsl import (
     validate_candidate,
     validate_expression,
 )
+from alphax.holdout_firewall import assert_development_evidence, check_shared_window
 from alphax.miner_candidates import (
     BASELINE_FEATURES,
     FEATURE_FAMILIES,
@@ -133,8 +135,14 @@ def main() -> None:
         if not args.llm_model or args.candidate_file:
             parser.error("--research-brief-file requires LLM generation")
         try:
+            assert_development_evidence(None, args.research_brief_file)
             research_brief = args.research_brief_file.read_text(encoding="utf-8").strip()
-        except (OSError, UnicodeError) as exc:
+            try:
+                evidence = json.loads(research_brief)
+            except json.JSONDecodeError:
+                evidence = None
+            assert_development_evidence(evidence)
+        except (OSError, ValueError) as exc:
             parser.error(str(exc))
         if not 1 <= len(research_brief) <= 4000:
             parser.error("Research brief must contain 1–4000 characters")
@@ -205,6 +213,12 @@ def main() -> None:
     try:
         validate_windows(windows)
         as_of = session_date(args.as_of if args.as_of else frame["date"].max())
+        if os.environ.get("ALPHAX_RESEARCH_STORE"):
+            from trader_lite import file_fingerprint
+
+            check_shared_window(session_date(args.train_start).date().isoformat(), as_of.date().isoformat(),
+                                market=args.research_market, universe=args.memory_universe or "",
+                                panel_sha256=file_fingerprint(args.input)["sha256"])
         validate_previous_registry(previous_registry, as_of)
         if previous_registry and args.require_explicit_label_dates:
             previous_sources = previous_registry.get("temporal_audit", {}).get("label_end_source", {})
@@ -369,7 +383,10 @@ def main() -> None:
             from weekly_llm_feedback import load_weekly_feedback
 
             try:
-                weekly_feedback = load_weekly_feedback(args.llm_weekly_feedback_dir, as_of, controls)
+                weekly_feedback = load_weekly_feedback(
+                    args.llm_weekly_feedback_dir, as_of, controls,
+                    market=args.research_market, universe=args.memory_universe or "",
+                )
             except (OSError, ValueError, KeyError) as exc:
                 parser.error(str(exc))
             for control, history in weekly_feedback["by_control"].items():
@@ -388,8 +405,10 @@ def main() -> None:
             from weekly_llm_feedback import load_xgboost_feedback
 
             try:
-                xgboost_feedback = load_xgboost_feedback(args.llm_weekly_xgboost_feedback, as_of,
-                                                          controls if seeds else None)
+                xgboost_feedback = load_xgboost_feedback(
+                    args.llm_weekly_xgboost_feedback, as_of, controls if seeds else None,
+                    market=args.research_market, universe=args.memory_universe or "",
+                )
             except (OSError, ValueError, KeyError, TypeError) as exc:
                 parser.error(str(exc))
             evidence_intro = (
