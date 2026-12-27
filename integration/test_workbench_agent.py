@@ -62,6 +62,7 @@ class WorkbenchFixture:
             self.evaluation_release = Event()
             self.evaluation_release.set()
             self.model_requests = []
+            self.experiments = {}
             fixture = self
 
             class Provider(BaseHTTPRequestHandler):
@@ -98,8 +99,10 @@ class WorkbenchFixture:
                         elif not after:
                             reply = tool_call("validate_expression", {"expression": low_vol(5)})
                         elif len(after) == 2:
-                            reply = tool_call("submit_pair_evaluation", {
-                                "control": low_vol(2), "variant": low_vol(7 if "其他" in prompt else 5),
+                            window = 7 if "其他" in prompt else 5
+                            reply = tool_call("submit_planned_pair_evaluation", {
+                                "experiment": fixture.experiment_for_current_turn(window),
+                                "control": low_vol(2), "variant": low_vol(window),
                             })
                         else:
                             reply = completion("候选对已登记，请运行配对评估。")
@@ -167,7 +170,47 @@ class WorkbenchFixture:
             return json.load(response)
 
     def create(self):
-        return PREFIX + "/" + self.get(PREFIX, self.scope)["session_id"]
+        session_id = self.get(PREFIX, self.scope)["session_id"]
+        self.approve_plans(session_id)
+        return PREFIX + "/" + session_id
+
+    def approve_plans(self, session_id):
+        sessions = self.handler.agent_sessions.sessions
+        scope = sessions.session(session_id)["scope"]
+        plans = {}
+        for window in (5, 7):
+            plan = {
+                "title": f"工作台低波动窗口 {window}",
+                "hypothesis": f"低波动窗口 {window} 改善训练期配对诊断。",
+                "market": scope["market"],
+                "universe": scope["universe"],
+                "as_of": scope["as_of"],
+                "train_start": scope["windows"]["train"][0],
+                "train_end": scope["windows"]["train"][1],
+                "prediction_horizons": ["1d", "5d"],
+                "metrics": ["rank_ic", "rank_icir", "coverage", "turnover"],
+                "primary_metric": {"horizon": "5d", "metric": "rank_ic", "role": "delta"},
+                "control": low_vol(2),
+                "variant": low_vol(window),
+                "falsification_criteria": "5d delta rank IC <= 0.",
+            }
+            created = sessions.create_research_plan(session_id, plan)
+            approved = sessions.approve_plan(created["id"], created["active_revision"])
+            plans[window] = {
+                "id": approved["id"],
+                "revision": approved["active_revision"],
+            }
+        self.experiments[session_id] = plans
+
+    def experiment_for_current_turn(self, window):
+        sessions = self.handler.agent_sessions.sessions
+        with sessions._db() as db:
+            row = db.execute(
+                "SELECT session_id FROM turns WHERE status='running' ORDER BY id DESC LIMIT 1",
+            ).fetchone()
+        if row is None or row["session_id"] not in self.experiments:
+            raise RuntimeError("No running workbench session has approved plans")
+        return self.experiments[row["session_id"]][window]
 
     def until(self, read, ready):
         deadline = monotonic() + 15

@@ -114,3 +114,153 @@ export interface CreateSessionParams {
   baseDir: string;
   model: { name: string; baseUrl?: string };
 }
+
+export type ExperimentPlanStatus =
+  | 'awaiting_confirmation'
+  | 'approved'
+  | 'rejected'
+  | 'superseded'
+  | 'stale';
+
+export type ExperimentRunStatus =
+  | 'idle'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+
+export type ExperimentCheckState = 'checked' | 'warning' | 'failed' | 'pending' | 'unverified';
+
+export interface ResearchProtocol {
+  market: string;
+  universe: string;
+  as_of: string;
+  train_start: string;
+  train_end: string;
+  validation: { start: string; end: string } | null;
+  prediction_horizons: string[];
+  metrics: string[];
+  primary_metric: { horizon: string; metric: string; role: string };
+  control_text: string;
+  variant_text: string;
+  falsification_criteria: string;
+  notes: string | null;
+  control?: unknown;
+  variant?: unknown;
+}
+
+export interface ResearchPlan {
+  revision: number;
+  plan_id: string;
+  state: ExperimentPlanStatus;
+  hypothesis: string;
+  protocol: ResearchProtocol;
+  plan_fingerprint: string;
+  config_fingerprint: string;
+  dataset_fingerprint: string;
+  code_version: string | null;
+  created_at: string;
+  approved_at: string | null;
+  created_from: string;
+  notes?: string | null;
+  scope_snapshot?: Record<string, unknown>;
+}
+
+export type ResearchPlanRevision = Omit<ResearchPlan, 'protocol' | 'scope_snapshot'>;
+
+export interface ExperimentPrimaryMetric {
+  label: string;
+  value: number | null;
+  text: string;
+}
+
+export interface ExperimentSummary {
+  id: string;
+  title: string;
+  parent_experiment_id: string | null;
+  plan_status: ExperimentPlanStatus;
+  run_status: ExperimentRunStatus;
+  stage: string;
+  primary_metric: ExperimentPrimaryMetric | null;
+  active_revision: number;
+  config_fingerprint: string | null;
+  dataset_fingerprint: string | null;
+  code_version: string | null;
+  source_session_id: string | null;
+  source_branch_id: string | null;
+  source_turn_id: number | null;
+  created_at: string;
+  updated_at: string;
+  duplicate_of: string | null;
+}
+
+export interface ExperimentEvidence {
+  experiment_id: string;
+  plan_revision: number;
+  plan_fingerprint: string;
+  config_fingerprint: string;
+  session_id: string;
+  evaluation_id: string;
+  evidence_kind: string;
+  created_at: string;
+  status: string;
+  reason: string | null;
+  attempts: number | null;
+  result: Record<string, unknown> | null;
+}
+
+export interface ExperimentArtifact {
+  artifact_id: string;
+  kind: string;
+  path: string;
+  sha256: string | null;
+  created_at: string;
+}
+
+export interface ExperimentCheck {
+  name: string;
+  state: ExperimentCheckState;
+  detail: string;
+  evidence: Record<string, unknown>;
+}
+
+export interface ExperimentDetail extends ExperimentSummary {
+  active_plan_id: string | null;
+  evaluation_config: Record<string, unknown> | null;
+  created_by: string;
+  active_plan: ResearchPlan | null;
+  revisions: ResearchPlanRevision[];
+  evidence: ExperimentEvidence[];
+  artifacts: ExperimentArtifact[];
+  checks: ExperimentCheck[];
+}
+
+export interface ExperimentComparisonRow {
+  field: string;
+  label?: string;
+  base: unknown;
+  current: unknown;
+  delta?: unknown;
+  changed: boolean;
+}
+
+export interface ExperimentComparisonProjection extends ExperimentSummary {
+  hypothesis: string | null;
+  protocol: Omit<ResearchProtocol, 'control' | 'variant'> | null;
+  windows: {
+    train: [string | null, string | null];
+    validation: { start: string; end: string } | null;
+  } | null;
+  primary_metric_spec: ResearchProtocol['primary_metric'] | null;
+  plan_fingerprint: string | null;
+  evidence_count: number;
+  checks: ExperimentCheck[];
+}
+
+export interface ExperimentComparison {
+  base: ExperimentComparisonProjection;
+  current: ExperimentComparisonProjection;
+  diff: ExperimentComparisonRow[];
+  rows: ExperimentComparisonRow[];
+}

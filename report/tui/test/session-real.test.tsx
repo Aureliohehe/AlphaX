@@ -312,7 +312,7 @@ test('real inspector shows scope, experiments, real token usage and evaluation a
   assert.match(inspector, /as_of 2025-06-30/);
   assert.match(inspector, /train 2019-01-02 – 2022-12-30/);
   assert.match(inspector, /as_of 2025-06-30 · 42 features/);
-  assert.match(inspector, /EXPERIMENTS\s+4/);
+  assert.match(inspector, /EVALUATIONS\s+4/);
   assert.match(inspector, /› ✓ e1a2b3c4\s+completed\s+viewing/);
   const selectedExperiment = inspectorLines.find((entry) => (
     plainLines([entry]).includes('e1a2b3c4') && plainLines([entry]).includes('viewing')
@@ -515,7 +515,8 @@ test('real app supports focus cycle, history/diff overlay, artifact preview and 
     await key(app, '\t');
     assert.match(app.lastFrame() ?? '', /\/ 命令 · @ 产物/);
 
-    await key(app, '\u0012', 40);
+    await type(app, '/history');
+    await key(app, '\r', 40);
     let frame = app.lastFrame() ?? '';
     assert.match(frame, /EXPERIMENT HISTORY\s+4 evaluations/);
     assert.match(frame, /EVALUATION DIFF\s+e4d5e6f7 → e1a2b3c4/);
@@ -539,9 +540,9 @@ test('real app supports focus cycle, history/diff overlay, artifact preview and 
     assert.match(app.lastFrame() ?? '', /已清空草稿/);
 
     await key(app, '\u0002', 50);
-    assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+4/);
+    assert.doesNotMatch(app.lastFrame() ?? '', /EVALUATIONS\s+4/);
     await key(app, '\u0002', 50);
-    assert.match(app.lastFrame() ?? '', /EXPERIMENTS\s+4/);
+    assert.match(app.lastFrame() ?? '', /EVALUATIONS\s+4/);
   } finally {
     app.unmount();
     prefs.cleanup();

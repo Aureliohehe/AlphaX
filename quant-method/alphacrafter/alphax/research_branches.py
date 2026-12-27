@@ -42,7 +42,7 @@ def migrate(db):
     db.executescript(_SCHEMA)
     db.execute("BEGIN IMMEDIATE")
     version = db.execute("PRAGMA user_version").fetchone()[0]
-    if version > 1:
+    if version > 2:
         raise ValueError("Research session database was created by a newer version")
     if version == 0:
         db.execute("INSERT INTO branches SELECT id,'main','main',NULL,NULL,created_at FROM sessions")

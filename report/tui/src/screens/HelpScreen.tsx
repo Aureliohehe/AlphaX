@@ -27,7 +27,7 @@ const HELP_SECTIONS: HelpSection[] = [
     rows: [
       { key: '?', description: '打开帮助；Esc / ? / Enter 关闭' },
       { key: 'Ctrl+B', description: 'Inspector 开关（宽屏侧栏；窄屏独立视图）' },
-      { key: 'Ctrl+R', description: '研究实验历史与真实评估差异对比' },
+      { key: 'Ctrl+R', description: '打开全局 Experiments Registry（实验注册表）' },
       { key: 'Ctrl+O', description: '展开/折叠工具与执行详情' },
       { key: 'Ctrl+C', description: '取消运行 / 清空草稿 / 空输入双按退出' },
       { key: 'Ctrl+D', description: '空输入连续两次退出' },
@@ -53,12 +53,21 @@ const HELP_SECTIONS: HelpSection[] = [
       { key: '/new', description: '新建研究会话' },
       { key: '/branch', description: '切换分支；c 从完成轮次创建命名分支' },
       { key: '/evals', description: '聚焦配对评估 Inspector' },
-      { key: '/history', description: '打开实验历史与差异' },
+      { key: '/history', description: '旧版会话评估历史与差异对比（legacy）' },
       { key: '/artifacts', description: '聚焦真实评估产物' },
       { key: '/refresh', description: '重新读取并恢复 interrupted / 占用状态' },
       { key: '/cancel', description: '取消当前运行轮次' },
       { key: '/theme', description: '切换 quiet-quant / ansi / auto' },
       { key: '/help · /quit', description: '打开帮助 / 退出 TUI' },
+    ],
+  },
+  {
+    title: 'EXPERIMENTS & PLAN',
+    rows: [
+      { key: '↑/↓ · Space', description: 'Registry 移动选择；Space 勾选最多 2 个实验用于对比' },
+      { key: 'Enter · d', description: '查看只读实验详情；对比两个已选实验' },
+      { key: 'r', description: '复现选中实验并打开返回的子实验待确认计划或详情' },
+      { key: 'Enter · e · Esc', description: 'Research Plan 批准 · 编辑 · 拒绝；详情/对比 Esc 返回 Registry' },
     ],
   },
   {

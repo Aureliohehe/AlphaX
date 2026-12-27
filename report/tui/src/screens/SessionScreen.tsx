@@ -11,6 +11,7 @@ import type { Theme } from '../theme.js';
 import { SYMBOLS } from '../symbols.js';
 import { LinesView } from '../components/quant/lines.js';
 import { evaluationCards, type EvaluationCard } from '../view.js';
+import type { ExperimentSummary, ResearchPlan } from '../bridge/protocol.js';
 import { useSpinnerFrame } from '../animation.js';
 import {
   buildSessionComposerLines,
@@ -40,6 +41,8 @@ export interface SessionScreenProps {
   overlayOpen: boolean;
   exitArmed: boolean;
   scrollResetKey: number;
+  pendingPlan?: ResearchPlan | null;
+  experiments?: ExperimentSummary[];
 }
 
 export function SessionScreen({
@@ -60,6 +63,8 @@ export function SessionScreen({
   overlayOpen,
   exitArmed,
   scrollResetKey,
+  pendingPlan,
+  experiments,
 }: SessionScreenProps) {
   const [scrollTop, setScrollTop] = useState(0);
   const [followTail, setFollowTail] = useState(true);
@@ -164,6 +169,8 @@ export function SessionScreen({
       store,
       pad: bodyHeight !== null,
       spinnerFrame,
+      pendingPlan,
+      experiments,
     })
     : [];
 

@@ -229,7 +229,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await tick();
   let frame = app.lastFrame() ?? '';
   let flat = plain(frame);
-  assert.match(flat, /EXPERIMENTS\s+3/);
+  assert.match(flat, /EVALUATIONS\s+3/);
   assert.match(flat, /EVALUATION e1/);
   assert.match(flat, /结果不可用：Published evaluation artifact is missing/);
   assert.match(flat, /Control/);
@@ -237,10 +237,10 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
 
   // Ctrl+B toggles wide Inspector closed and open again (with focus).
   await key(app, '\u0002');
-  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+3/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EVALUATIONS\s+3/);
   await key(app, '\u0002');
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /EXPERIMENTS\s+3/);
+  assert.match(frame, /EVALUATIONS\s+3/);
   assert.match(frame, /↑↓ Select · Enter Run \/ Retry \/ Details/);
 
   // Move to failed e2 and retry.
@@ -277,7 +277,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   assert.match(frame, /evaluations\/e3\/result\.json/);
   await key(app, '\u001b', 80);
   frame = app.lastFrame() ?? '';
-  assert.match(frame, /EXPERIMENTS\s+3/);
+  assert.match(frame, /EVALUATIONS\s+3/);
   assert.match(frame, /INSPECTOR\s+Focus/);
 
   // Narrow columns 80 opens full Inspector overlay; Esc closes.
@@ -295,7 +295,7 @@ test('evaluation inspector shows unavailable, retries failed evaluation and open
   await key(app, '\u0002');
   frame = app.lastFrame() ?? '';
   assert.match(frame, /INSPECTOR\s+Standalone/);
-  assert.match(frame, /EXPERIMENTS\s+3/);
+  assert.match(frame, /EVALUATIONS\s+3/);
   await key(app, '\u001b', 80);
   assert.doesNotMatch(app.lastFrame() ?? '', /INSPECTOR\s+Standalone/);
 });
@@ -320,7 +320,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
     />,
   );
   await tick();
-  assert.match(app.lastFrame() ?? '', /EXPERIMENTS\s+0/);
+  assert.match(app.lastFrame() ?? '', /EVALUATIONS\s+0/);
   await type(app, '保留草稿');
   const rerender = (columns: number) => app.rerender(
     <AlphaXTuiApp
@@ -334,7 +334,7 @@ test('responsive resize preserves draft, handles CJK and too-small placeholder',
   );
   rerender(80);
   await tick();
-  assert.doesNotMatch(app.lastFrame() ?? '', /EXPERIMENTS\s+0/);
+  assert.doesNotMatch(app.lastFrame() ?? '', /EVALUATIONS\s+0/);
   assert.match(app.lastFrame() ?? '', /保留草稿/);
   rerender(40);
   await tick();

@@ -5,6 +5,10 @@ import type {
   CreateSessionParams,
   EvaluationRecord,
   EvaluationStartResult,
+  ExperimentComparison,
+  ExperimentComparisonRow,
+  ExperimentDetail,
+  ExperimentSummary,
   ForkResult,
   NavResult,
   SendResult,
@@ -251,6 +255,99 @@ export class TuiController {
       this.notify();
       throw error;
     }
+  }
+
+  private requireNonEmptyText(value: unknown, label: string): string {
+    if (typeof value !== 'string' || !value.trim()) {
+      throw new ControllerError('invalid_argument', `${label} must be a non-empty string`);
+    }
+    return value;
+  }
+
+  private requirePositiveRevision(value: unknown, label: string): number {
+    if (!Number.isInteger(value) || (value as number) <= 0) {
+      throw new ControllerError('invalid_argument', `${label} must be a positive integer`);
+    }
+    return value as number;
+  }
+
+  async listExperiments(sessionId?: string): Promise<ExperimentSummary[]> {
+    const params: Record<string, unknown> = {};
+    if (sessionId !== undefined) {
+      params.sessionId = this.requireNonEmptyText(sessionId, 'sessionId');
+    }
+    const experiments = await this.bridge.request<ExperimentSummary[]>('list_experiments', params);
+    return experiments ?? [];
+  }
+
+  async getExperiment(experimentId: string): Promise<ExperimentDetail> {
+    const id = this.requireNonEmptyText(experimentId, 'experimentId');
+    return this.bridge.request<ExperimentDetail>('get_experiment', { experimentId: id });
+  }
+
+  async approvePlan(experimentId: string, revision: number): Promise<ExperimentDetail> {
+    const id = this.requireNonEmptyText(experimentId, 'experimentId');
+    const revisionNumber = this.requirePositiveRevision(revision, 'revision');
+    const detail = await this.bridge.request<ExperimentDetail>('approve_plan', {
+      experimentId: id,
+      revision: revisionNumber,
+    });
+    this.notify();
+    return detail;
+  }
+
+  async editPlan(
+    experimentId: string,
+    baseRevision: number,
+    patch: Record<string, unknown>,
+  ): Promise<ExperimentDetail> {
+    const id = this.requireNonEmptyText(experimentId, 'experimentId');
+    const revision = this.requirePositiveRevision(baseRevision, 'baseRevision');
+    const detail = await this.bridge.request<ExperimentDetail>('edit_plan', {
+      experimentId: id,
+      baseRevision: revision,
+      patch,
+    });
+    this.notify();
+    return detail;
+  }
+
+  async rejectPlan(experimentId: string, revision: number): Promise<ExperimentDetail> {
+    const id = this.requireNonEmptyText(experimentId, 'experimentId');
+    const revisionNumber = this.requirePositiveRevision(revision, 'revision');
+    const detail = await this.bridge.request<ExperimentDetail>('reject_plan', {
+      experimentId: id,
+      revision: revisionNumber,
+    });
+    this.notify();
+    return detail;
+  }
+
+  async reproduceExperiment(experimentId: string, targetSessionId?: string): Promise<ExperimentDetail> {
+    const id = this.requireNonEmptyText(experimentId, 'experimentId');
+    const params: Record<string, unknown> = { experimentId: id };
+    if (targetSessionId !== undefined) {
+      params.targetSessionId = this.requireNonEmptyText(targetSessionId, 'targetSessionId');
+    }
+    const detail = await this.bridge.request<ExperimentDetail>('reproduce_experiment', params);
+    this.notify();
+    return detail;
+  }
+
+  async compareExperiments(experimentIds: [string, string]): Promise<ExperimentComparison> {
+    if (
+      !Array.isArray(experimentIds)
+      || experimentIds.length !== 2
+      || experimentIds.some((id) => typeof id !== 'string' || !id.trim())
+    ) {
+      throw new ControllerError('invalid_argument', 'experimentIds must contain two non-empty strings');
+    }
+    const result = await this.bridge.request<Omit<ExperimentComparison, 'diff' | 'rows'> & {
+      diff?: ExperimentComparisonRow[];
+      rows?: ExperimentComparisonRow[];
+    }>('compare_experiments', { experimentIds: [experimentIds[0], experimentIds[1]] });
+    const rows = result.rows ?? result.diff ?? [];
+    return { ...result, diff: result.diff ?? rows, rows };
   }
 
   private handleEvent(event: BridgeEvent): void {

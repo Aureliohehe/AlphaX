@@ -101,6 +101,8 @@ npm --prefix report/tui run build
 
 `./tui` 默认打开仓库内的 `research-local`，也可通过 `ALPHAX_TUI_STORE` 指定目录。空会话进入带原创像素徽记与 `A workspace for quantitative discovery.` 定位语的 `AlphaX` 欢迎页：可用 `↑/↓` 选择三个研究任务建议并 `Enter` 启动，也可直接输入研究问题；`Ctrl+N` 打开 **快速开始**（自动检测项目内置 S&P 500 数据与默认研究区间，`Enter` 创建真实研究会话，`a` 进入高级设置）；已有会话按 `Tab` 查看会话列表，列表内 `Esc`/`Tab` 返回 Welcome。研究页采用轻量时间线（`◆ You` / `α AlphaX Agent` / `│` 轻轨 / `TOOLS` / `◇ RESEARCH RESULT`），Inspector 只保留当前状态、实验切换、上下文与产物导航。`--session`、`--branch`、`--theme` 可指定启动位置和主题，`ALPHAX_TUI_THEME` 可覆盖持久化主题；`--prototype` 打开 Quiet Quant 高保真研究工作台原型（模拟研究流程，界面标注 `SIMULATED`）。Python CLI 的 `python quant-method/alphacrafter/run_research_session.py --store <目录> tui` 会转发到同一 TypeScript 入口。
 
+Phase 1 研究资产流程：Agent 提出结构化 Research Plan 后，TUI 自动打开 `Research Plan` 浮层（`Enter` 批准、`e` 编辑生成新 revision、`Esc` 拒绝）；只有已批准且指纹未漂移的活动 revision 才能提交并执行配对评估、绑定证据。`Ctrl+R` 打开跨会话全局 `◇ EXPERIMENTS` 注册表（`↑/↓` 选择、`Space` 最多选 2 个、`d` 对比、`r` 复现、`Enter` 详情、`Esc` 关闭）；复现子实验始终回到待确认状态。旧版会话评估历史仍通过 `/history` 打开，Inspector 的 `EVALUATIONS` 保留原有评估操作。界面只投影 Python 后端真实证据与机械 Checks，缺失指标显示 `—`，无证据检查保持 `Pending/Unverified`，Phase 1 仍不提供样本外回测或净值曲线；Prototype 的 `SIMULATED` 数据不会写入注册表。设计说明与真实验收截图见 [Quiet Quant DESIGN.md](report/tui/DESIGN.md)，Python 桥接与键位详见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。
+
 TypeScript 前端通过本地 JSON Lines 子进程桥接复用现有 Python 研究会话、SQLite、模型调用、配对评估和权限规则，与 CLI/Web 共用同一份数据；浏览已有会话无需模型密钥。快捷键和命令见 [AlphaCrafter 指南](quant-method/alphacrafter/README.md#研究会话终端界面tui可选)。`make test-tui PYTHON=python` 运行 Node/Ink 测试和 Python 桥接测试。设计规范见 [Quiet Quant DESIGN.md](report/tui/DESIGN.md)，TypeScript 重构背景见 [TUI TypeScript 重构设计](docs/superpowers/specs/2026-12-25-tui-typescript-design.md)，第三方许可说明见 [TUI 第三方声明](docs/alphacrafter/TUI_THIRD_PARTY_NOTICES.md)。
 
 ## 系统架构

@@ -46,3 +46,6 @@ env/
 *.swp
 .DS_Store
 Thumbs.db
+
+# Default local TUI research session store
+/research-local/
