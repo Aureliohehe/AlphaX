@@ -14,7 +14,9 @@ import sys
 
 from alphax.research_session import ResearchSessions
 from alphax.research_branches import MAIN_BRANCH
+from alphax.checkpoint import publish_json
 from research_pair import evaluate_pair, prepare_scope
+from research_protocol import ResearchProtocol
 
 
 def _run_ts_tui(args) -> int:
@@ -78,6 +80,23 @@ def main():
     fork.add_argument("--branch", default=MAIN_BRANCH, help="Source branch")
     fork.add_argument("--turn-id", type=int, required=True)
     fork.add_argument("--name")
+    approve = commands.add_parser("approve-plan", help="Approve the active research plan revision")
+    approve.add_argument("experiment_id")
+    approve.add_argument("revision", type=int)
+    freeze = commands.add_parser("freeze-validation", help="Preregister independent validation of an approved revision")
+    freeze.add_argument("experiment_id")
+    freeze.add_argument("revision", type=int)
+    freeze.add_argument("--config", type=Path, required=True)
+    for command, help_text in (
+        ("validate-candidate", "Execute the frozen independent validation"),
+        ("show-validation", "Inspect the frozen protocol and validation evidence"),
+        ("promote-candidate", "Record promotion after passing independent validation"),
+        ("export-candidate", "Export a promoted candidate for the batch pipeline"),
+    ):
+        validation = commands.add_parser(command, help=help_text)
+        validation.add_argument("validation_id")
+        if command == "export-candidate":
+            validation.add_argument("--output", type=Path, required=True)
     tui = commands.add_parser("tui", help="Open the interactive research session terminal interface")
     tui.add_argument("--prototype", action="store_true", help="Open the simulated Agent workspace")
     tui.add_argument("--session", help="Session ID to open after startup")
@@ -106,8 +125,24 @@ def main():
             output = {"branches": sessions.branches(args.session_id)}
         elif args.command == "fork":
             output = sessions.fork(args.session_id, args.branch, args.turn_id, args.name)
-        else:
+        elif args.command == "show":
             output = sessions.show(args.session_id, branch_id=args.branch)
+        elif args.command == "approve-plan":
+            output = sessions.approve_plan(args.experiment_id, args.revision)
+        else:
+            protocol = ResearchProtocol(sessions)
+            if args.command == "freeze-validation":
+                config = json.loads(args.config.read_text(encoding="utf-8"))
+                output = protocol.freeze(args.experiment_id, args.revision, config)
+            elif args.command == "validate-candidate":
+                output = protocol.validate(args.validation_id)
+            elif args.command == "promote-candidate":
+                output = protocol.promote(args.validation_id)
+            elif args.command == "export-candidate":
+                publish_json(args.output, protocol.candidate_bundle(args.validation_id))
+                output = {"path": str(args.output), "validation_id": args.validation_id}
+            else:
+                output = protocol.show(args.validation_id)
     except (ValueError, OSError, sqlite3.Error) as error:
         parser.exit(2, f"{error}\n")
     except KeyboardInterrupt:

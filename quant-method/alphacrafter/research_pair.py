@@ -11,7 +11,7 @@ from alphax.factor_dsl import evaluate_expression, expression_features
 from alphax.miner_candidates import BASELINE_FEATURES
 from alphax.miner_metrics import EVALUATION_HORIZONS, evaluate_score
 from temporal import (
-    LABEL_END_COLUMNS, TEMPORAL_POLICY_VERSION, is_feature_column, label_end_dates,
+    LABEL_END_COLUMNS, TEMPORAL_POLICY_VERSION, calendar_audit, is_feature_column, label_end_dates,
     purged_mask, read_calendar, session_date, visible_panel,
 )
 from trader_lite import file_fingerprint
@@ -104,11 +104,9 @@ def _compare(dates, tickers, scores, target, eligible, ends):
     return result | metrics | {"variant_minus_control": delta}
 
 
-def evaluate_pair(scope: dict, pair: dict) -> dict:
+def _evaluate_window(scope, pair, start, end, cutoff, prediction_horizons, *, require_complete_calendar=False):
     inputs = scope["inputs"]
     _verify_inputs(inputs)
-    start, end = scope["windows"]["train"]
-    cutoff = min(session_date(end), session_date(scope["as_of"]))
     leaves = {name for expression in pair.values() for name in expression_features(expression)}
     columns = _REQUIRED | leaves
     panel = pd.read_csv(inputs["panel"]["path"], usecols=lambda name: name in columns,
@@ -121,22 +119,40 @@ def evaluate_pair(scope: dict, pair: dict) -> dict:
         frame[column] = pd.to_numeric(frame[column], errors="raise")
     dates = frame["date"]
     calendar = read_calendar(Path(inputs["calendar"]["path"]))
+    if require_complete_calendar:
+        if session_date(start) not in calendar or session_date(end) not in calendar:
+            raise ValueError("Validation endpoints must be reference trading sessions")
+        if not calendar_audit(dates, calendar, start, end)["matches_reference"]:
+            raise ValueError("Validation panel dates do not match the reference calendar")
     scores = {role: evaluate_expression(expression, frame, dates).replace([np.inf, -np.inf], np.nan)
               for role, expression in pair.items()}
     horizons = {}
-    for horizon in EVALUATION_HORIZONS:
+    for horizon in prediction_horizons:
         ends = label_end_dates(frame, horizon, require_explicit=True, calendar=calendar)
-        eligible = purged_mask(dates, ends, start, end, scope["as_of"])
+        eligible = purged_mask(dates, ends, start, end, cutoff)
         target_name = _TARGETS[horizon]
         target = frame[target_name].replace([np.inf, -np.inf], np.nan)
         horizons[f"{horizon}d"] = {"target": target_name} | _compare(
             dates, frame["ticker"], scores, target, eligible, ends,
         )
     _verify_inputs(inputs)
+    return horizons
+
+
+def evaluate_validation_pair(scope: dict, pair: dict, start: str, end: str, horizon: str) -> dict:
+    return _evaluate_window(
+        scope, pair, start, end, end, (int(horizon[:-1]),), require_complete_calendar=True,
+    )[horizon]
+
+
+def evaluate_pair(scope: dict, pair: dict) -> dict:
+    start, end = scope["windows"]["train"]
+    cutoff = min(session_date(end), session_date(scope["as_of"]))
+    horizons = _evaluate_window(scope, pair, start, end, cutoff, EVALUATION_HORIZONS)
     return {
         "scope": "training_only_diagnostic", "policy_version": scope["evaluation_policy_version"],
         "market": scope["market"], "universe": scope["universe"], "as_of": scope["as_of"],
         "train_window": [start, end],
-        "input_sha256": {name: snapshot["sha256"] for name, snapshot in inputs.items()},
+        "input_sha256": {name: snapshot["sha256"] for name, snapshot in scope["inputs"].items()},
         "horizons": horizons,
     }

@@ -24,6 +24,7 @@ import pandas as pd
 from alphax.checkpoint import lock_run, publish_json
 from alphax.experiment import MINER_SOURCE_FILES, artifact_inventory, build_manifest
 from comparison_protocol import read_json_file, validate_generation, validate_window
+from research_protocol import verify_candidate_import
 from temporal import (
     LABEL_END_COLUMNS, calendar_audit, label_end_source, read_calendar, session_date, snapshot_date,
     validate_previous_registry,
@@ -146,7 +147,7 @@ def input_paths(args: argparse.Namespace) -> dict[str, Path]:
 
 def normalized_config(args: argparse.Namespace) -> dict:
     path_options = {"input", "calendar", "candidate_file", "historical_membership", "data_review",
-                    "comparison_protocol", "output_dir"}
+                    "comparison_protocol", "output_dir", "research_store"}
     config = {key: value for key, value in vars(args).items()
               if key not in path_options | {"dry_run", "resume"}}
     for key in ("initial_as_of", "train_start", "selection_start", "selection_end", "holdout_start", "holdout_end"):
@@ -709,6 +710,11 @@ class Pipeline:
             "alphax/checkpoint.py",
         )]
         code.append(HERE.parent / "machine-learn/data_contract.py")
+        if "research_promotion" in self.plan:
+            code.extend(HERE / name for name in (
+                "research_protocol.py", "research_pair.py", "alphax/research_session.py",
+                "alphax/research_experiments.py",
+            ))
         pinned = {**pinned_inputs, **fingerprint_set(code)}
         parameters = {key: str(value) if isinstance(value, Path) else value for key, value in vars(self.args).items()}
         manifest = build_manifest(
@@ -717,6 +723,9 @@ class Pipeline:
             {path.relative_to(checkout).as_posix(): pinned[str(path.resolve())] for path in code},
             pinned, self.plan, checkout,
         )
+        if "research_promotion" in self.plan:
+            manifest["research_promotion"] = self.plan["research_promotion"]
+            manifest["candidate_provenance"] = "Promoted through a registered independent factor validation"
         selection_rounds = [row for row in self.plan["rounds"] if row["phase"] == "selection"]
         selection_predictions = selection = holdout_predictions = summary = None
         if resume:
@@ -792,6 +801,7 @@ def main() -> None:
     files_args.add_argument("--data-review", type=Path, help="Versioned provenance review for the panel, calendar and membership")
     files_args.add_argument("--comparison-protocol", type=Path,
                            help="Pin a preregistered paired comparison protocol for a formal candidate run")
+    files_args.add_argument("--research-store", type=Path, help="Original research store for a promoted candidate bundle")
 
     windows_args = parser.add_argument_group("Research windows and data coverage")
     windows_args.add_argument("--initial-as-of", default="2022-12-30",
@@ -876,6 +886,19 @@ def main() -> None:
         calendar = pd.read_csv(args.input, usecols=["date"], parse_dates=["date"])["date"].drop_duplicates()
         plan = build_plan(calendar, args.initial_as_of, args.train_start, args.selection_start, args.selection_end,
                           args.holdout_start, args.holdout_end, args.maintenance_days, args.admission_sessions, args.min_train_sessions)
+        if args.candidate_file:
+            try:
+                candidates, candidate_digest = read_json_file(args.candidate_file)
+            except (json.JSONDecodeError, UnicodeDecodeError):
+                if args.research_store:
+                    raise
+                # Preserve the Miner failure record for malformed ordinary candidate files.
+            else:
+                if pinned_inputs and candidate_digest != pinned_inputs[str(args.candidate_file)]["sha256"]:
+                    raise ValueError("Candidate file changed during preflight")
+                promotion = verify_candidate_import(candidates, args.research_store, plan["initial_as_of_effective"])
+                if promotion is not None:
+                    plan["research_promotion"] = promotion
         if args.comparison_protocol:
             protocol, digest = read_json_file(args.comparison_protocol)
             if digest != pinned_inputs[str(args.comparison_protocol)]["sha256"]:

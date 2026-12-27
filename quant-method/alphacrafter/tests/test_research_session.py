@@ -24,6 +24,7 @@ from alphax.research_agent import Message, ModelReply, ToolCall
 from alphax.research_context import SUMMARY_PROMPT
 from alphax.research_session import ResearchSessions
 from research_pair import evaluate_pair, prepare_scope
+from research_protocol import ResearchProtocol, verify_candidate_import
 
 
 HERE = Path(__file__).resolve().parents[1]
@@ -441,6 +442,116 @@ class ResearchSessionTests(unittest.TestCase):
         self.assertIn("请确认研究计划", turn["answer"])
         terminal = self.sessions.turn_events(self.session_id, "research-budget")[-1]
         self.assertEqual((terminal["data"]["model_calls"], terminal["data"]["tool_calls"]), (6, 8))
+
+    def validation_trial(self, *, improving=True):
+        # The outcome is deterministic. The validation labels favor the negative
+        # feature ordering, and the experiment's source cutoff precedes that window.
+        panel = self.panel.assign(
+            target_open_close=-self.panel["return_5d"], target_5d=self.panel["target_open_close_5d"],
+            return_1d=-self.panel["return_5d"],
+        )
+        panel.loc[panel["label_end_1d"].isna(), "target_open_close"] = np.nan
+        panel.to_csv(self.root / "validation-panel.csv", index=False)
+        scope = prepare_scope(self.config | {
+            "panel": "validation-panel.csv", "as_of": self.day(7), "train_end": self.day(7),
+        }, self.root)
+        session_id = self.sessions.create(scope, {"name": "test-model", "base_url": ""})
+        control = {"op": "feature", "feature": "return_5d"}
+        variant = {"op": "negate", "input": control}
+        if not improving:
+            control, variant = variant, control
+        proposal = self.plan_payload(
+            as_of=self.day(7), train_end=self.day(7), control=control, variant=variant,
+        )
+        turn = self.sessions.send(session_id, "propose-validation", "Propose a factor",
+                                  model=scripted(calling(("propose_research_plan", {"plan": proposal})),
+                                                 answer("Please review the plan.")))
+        summary, = self.sessions.list_experiments(session_id=session_id)
+        plan = self.sessions.get_experiment(summary["id"])
+        self.assertEqual(plan["source_turn_id"], turn["id"])
+        config = {
+            "validation_start": self.day(8), "validation_end": self.day(18), "seen_through": self.day(7),
+            "horizon": "1d", "min_delta_rank_ic": 0.2, "min_coverage": 0.8, "min_paired_sessions": 8,
+        }
+        return plan, config
+
+    def test_independent_validation_can_promote_and_enter_batch_pipeline(self):
+        plan, config = self.validation_trial()
+        protocol = ResearchProtocol(self.sessions)
+        with self.assertRaisesRegex(ValueError, "approved"):
+            protocol.freeze(plan["id"], 1, config)
+        self.sessions.approve_plan(plan["id"], 1)
+        with self.assertRaisesRegex(ValueError, "start after"):
+            protocol.freeze(plan["id"], 1, config | {"seen_through": self.day(9)})
+        frozen = protocol.freeze(plan["id"], 1, config)
+        validation_id = frozen["id"]
+        self.assertEqual(protocol.freeze(plan["id"], 1, config), frozen)
+        with self.assertRaisesRegex(ValueError, "already frozen"):
+            protocol.freeze(plan["id"], 1, config | {"min_coverage": 0.7})
+        with self.assertRaisesRegex(ValueError, "passing independent"):
+            protocol.promote(validation_id)
+        validated = protocol.validate(validation_id)
+        self.assertEqual(validated["status"], "passed", validated)
+        self.assertEqual(validated["report"]["metrics"]["sample"]["last_label_end"], self.day(18))
+        self.assertEqual(validated["report"]["metrics"]["sample"]["paired_sessions"], 10)
+        self.assertEqual(protocol.validate(validation_id), validated)
+        promoted = protocol.promote(validation_id)
+        self.assertEqual(protocol.promote(validation_id), promoted)
+        self.assertEqual(promoted["status"], "promoted")
+        detail = self.sessions.get_experiment(plan["id"])
+        self.assertEqual(detail["candidate_validations"][0]["id"], validation_id)
+
+        candidate_path = self.root / "promoted.json"
+        candidate_bundle = protocol.candidate_bundle(validation_id)
+        candidate_path.write_text(json.dumps(candidate_bundle), encoding="utf-8")
+        pipeline = [
+            sys.executable, str(HERE / "run_pipeline.py"), "--input", str(self.root / "validation-panel.csv"),
+            "--calendar", str(self.root / "calendar.csv"), "--candidate-file", str(candidate_path),
+            "--output-dir", str(self.root / "pipeline"), "--train-start", self.day(0),
+            "--selection-start", self.day(19), "--selection-end", self.day(22),
+            "--holdout-start", self.day(23), "--holdout-end", self.day(28),
+            "--min-train-sessions", "6", "--admission-sessions", "6", "--dry-run",
+        ]
+        store_options = ["--research-store", str(self.store)]
+        missing_store = subprocess.run([*pipeline, "--initial-as-of", self.day(18)], capture_output=True, text=True)
+        self.assertIn("original --research-store", missing_store.stderr)
+        early = subprocess.run([*pipeline, *store_options, "--initial-as-of", self.day(17)],
+                               capture_output=True, text=True)
+        self.assertIn("cutoff precedes", early.stderr)
+        linked = subprocess.run([*pipeline, *store_options, "--initial-as-of", self.day(18)],
+                                capture_output=True, text=True)
+        self.assertEqual(linked.returncode, 0, linked.stderr)
+        self.assertEqual(json.loads(linked.stdout)["research_promotion"]["validation_id"], validation_id)
+        completed = subprocess.run([*pipeline[:-1], *store_options, "--initial-as-of", self.day(18)],
+                                   capture_output=True, text=True)
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        run_manifest = json.loads((self.root / "pipeline" / "manifest.json").read_text())
+        self.assertEqual(run_manifest["research_promotion"], candidate_bundle["research_promotion"])
+
+        candidate_bundle["candidates"][0]["expression"] = PAIR["control"]
+        with self.assertRaisesRegex(ValueError, "differs from the recorded promotion"):
+            verify_candidate_import(candidate_bundle, self.store, self.day(18))
+        report = self.store / "candidate-validations" / validation_id / "report.json"
+        report.write_text("{}", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "fingerprint changed"):
+            protocol.candidate_bundle(validation_id)
+
+    def test_rejected_validation_is_retained_and_cannot_promote_or_reuse_window(self):
+        plan, config = self.validation_trial(improving=False)
+        protocol = ResearchProtocol(self.sessions)
+        self.sessions.approve_plan(plan["id"], 1)
+        frozen = protocol.freeze(plan["id"], 1, config)
+        result = protocol.validate(frozen["id"])
+        self.assertEqual(result["status"], "rejected")
+        with self.assertRaisesRegex(ValueError, "passing independent"):
+            protocol.promote(frozen["id"])
+        with self.assertRaisesRegex(ValueError, "recorded promotion"):
+            protocol.candidate_bundle(frozen["id"])
+        revised = self.sessions.edit_plan(plan["id"], 1, {"hypothesis": "A revised explanation"})
+        revision = revised["active_revision"]
+        self.sessions.approve_plan(plan["id"], revision)
+        with self.assertRaisesRegex(ValueError, "overlaps a reserved window"):
+            protocol.freeze(plan["id"], revision, config)
 
     def test_agent_propose_plan_and_submit_planned_pair_evaluation_tools(self):
         proposed = self.call_tool(

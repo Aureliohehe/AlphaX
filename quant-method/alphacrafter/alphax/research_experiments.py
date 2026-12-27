@@ -17,7 +17,7 @@ import subprocess
 from .factor_dsl import canonical_expression, render_expression
 
 
-EXPERIMENT_SCHEMA_VERSION = 2
+EXPERIMENT_SCHEMA_VERSION = 3
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -123,6 +123,31 @@ _EXPERIMENT_TABLES = (
         PRIMARY KEY(experiment_id, artifact_id)
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS candidate_validations(
+        id TEXT PRIMARY KEY,
+        experiment_id TEXT NOT NULL,
+        revision INTEGER NOT NULL,
+        lineage_id TEXT NOT NULL,
+        candidate_hash TEXT NOT NULL,
+        market TEXT NOT NULL,
+        universe TEXT NOT NULL,
+        window_start TEXT NOT NULL,
+        window_end TEXT NOT NULL,
+        protocol_json TEXT NOT NULL,
+        frozen_at TEXT NOT NULL,
+        report_sha256 TEXT,
+        verdict TEXT CHECK(verdict IN ('passed', 'rejected', 'insufficient_evidence')),
+        promoted_at TEXT,
+        UNIQUE(experiment_id, revision),
+        CHECK((report_sha256 IS NULL) = (verdict IS NULL)),
+        CHECK(promoted_at IS NULL OR (verdict IS NOT NULL AND verdict = 'passed')),
+        FOREIGN KEY(experiment_id, revision)
+            REFERENCES experiment_plan_revisions(experiment_id, revision)
+    )
+    """,
+    """CREATE UNIQUE INDEX IF NOT EXISTS promoted_candidate_identity
+       ON candidate_validations(market, universe, candidate_hash) WHERE promoted_at IS NOT NULL""",
     "CREATE INDEX IF NOT EXISTS experiment_evidence_revision "
     "ON experiment_evidence(experiment_id, plan_revision)",
 )
@@ -136,7 +161,7 @@ _METRIC_FORMATS = {
 
 
 def migrate_experiments(db: sqlite3.Connection) -> None:
-    """Create the Phase 1 experiment registry tables and advance user_version to 2."""
+    """Create experiment registry tables and advance the schema version."""
     version = db.execute("PRAGMA user_version").fetchone()[0]
     if version > EXPERIMENT_SCHEMA_VERSION:
         raise ValueError("Research session database was created by a newer version")
@@ -1041,10 +1066,10 @@ def build_experiment_checks(
     ))
     checks.append(_check(
         "out_of_sample_validation", "pending",
-        "Validation window is recorded only; Phase 1 has no out-of-sample evaluator",
+        "This check requires strategy-level holdout evidence. Candidate validation is recorded separately.",
         {
             "validation": protocol.get("validation") if isinstance(protocol, dict) else None,
-            "document": "No Phase 1 out-of-sample evaluator",
+            "document": "No strategy holdout evidence linked to this research plan",
         },
     ))
     checks.append(_check(

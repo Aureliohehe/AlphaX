@@ -263,6 +263,40 @@ python run_research_session.py --store ./research-local send "$SESSION_ID" --bra
   --request-id long-window --message '沿这个分支检验更长的窗口。'
 ```
 
+### 独立因子验证与晋升
+
+研究者可把 Agent 提出的计划送入独立验证。先在 TUI 确认计划，或运行 `approve-plan <实验 ID> <修订号>`。然后冻结一个验证协议。第一版每个计划修订只冻结一个候选和一个预测周期，在会话已固定的面板和交易日历上运行。面板须覆盖独立窗口。窗口起点必须晚于会话的 `as_of` 和研究者申报的 `seen_through`，后者是此前已用于观察、比较或调参的数据截止日。
+
+例如将以下内容保存到会话存储目录下的 `validation.json`。日期和门槛按研究计划提前确定。
+
+```json
+{
+  "validation_start": "2023-01-03",
+  "validation_end": "2023-12-29",
+  "seen_through": "2022-12-30",
+  "horizon": "5d",
+  "min_delta_rank_ic": 0.01,
+  "min_paired_sessions": 100,
+  "min_coverage": 0.8
+}
+```
+
+```bash
+# 在 quant-method/alphacrafter 目录，STORE 指向原始研究会话目录
+python run_research_session.py --store "$STORE" freeze-validation "$EXPERIMENT_ID" 1 --config "$STORE/validation.json"
+# 从输出取得 VALIDATION_ID
+python run_research_session.py --store "$STORE" validate-candidate "$VALIDATION_ID"
+python run_research_session.py --store "$STORE" show-validation "$VALIDATION_ID"
+python run_research_session.py --store "$STORE" promote-candidate "$VALIDATION_ID"
+python run_research_session.py --store "$STORE" export-candidate "$VALIDATION_ID" --output "$STORE/promoted.json"
+```
+
+冻结后，控制组、变体、日期、门槛、代码以及数据指纹都随原实验修订保存。验证使用共同样本，剔除验证窗结束后才兑现的标签。通过条件包括共同评估天数、双方覆盖率、变体 Rank IC 为正和相对控制组的最小增量。通过、拒绝及证据不足的报告都在 `candidate-validations/<ID>/report.json`，可由实验详情追溯。同一市场和股票池中的同一候选或复现实验谱系不能重复预约重叠的验证窗口。源码或输入发生变化时，按现有实验规则重新确认修订，并为新验证预留窗口。
+
+通过后由研究者单独记录晋升，导出的候选可交给 `run_pipeline.py --candidate-file "$STORE/promoted.json" --research-store "$STORE"`，再提供正常的面板、日历和运行窗口参数。批量入口核对实验修订、发布记录、证据指纹和候选内容，初始因子截止日须至少到达验证窗末日。进入批量流程后，候选还需通过 Miner 自身的准入规则。已晋升记录留存在原研究存储，Agent 的工具只允许提议计划和登记训练期配对诊断。
+
+这一阶段交付的是受控因子候选及其独立证据。跨候选族的统计校正、预测模型和组合增量验证属于后续阶段。窗口独立性还取决于研究者如实申报已观察数据。
+
 ### 研究会话终端界面（TUI，可选）
 
 TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：

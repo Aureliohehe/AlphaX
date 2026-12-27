@@ -152,6 +152,8 @@ class ResearchSessions:
         self.root = root.resolve()
         self.root.mkdir(parents=True, exist_ok=True)
         with self._db() as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] > research_experiments.EXPERIMENT_SCHEMA_VERSION:
+                raise ValueError("Research session database was created by a newer version")
             db.executescript(_SCHEMA)
             migrate(db)
             migrate_experiments(db)
@@ -675,6 +677,11 @@ class ResearchSessions:
             evaluation_config = json.loads(row["evaluation_config_json"])
         except (TypeError, ValueError):
             evaluation_config = None
+        validations = db.execute(
+            """SELECT id,revision,window_start,window_end,frozen_at,report_sha256,verdict,promoted_at
+               FROM candidate_validations WHERE experiment_id=? ORDER BY revision""",
+            (row["id"],),
+        )
         return {
             "id": row["id"],
             "title": row["title"],
@@ -697,6 +704,7 @@ class ResearchSessions:
             "active_plan": active_plan,
             "revisions": revisions,
             "evidence": evidence,
+            "candidate_validations": [dict(validation) for validation in validations],
             "artifacts": artifacts,
             "checks": checks,
             "primary_metric": primary_metric,
