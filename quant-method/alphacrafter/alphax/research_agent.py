@@ -141,10 +141,13 @@ def research_tools(context: ResearchContext) -> tuple[Tool, ...]:
         Tool("list_features", "List the approved factor fields and information cutoff.", (), list_features),
         Tool(
             "validate_expression",
-            "Validate a JSON factor AST against the approved fields. Use op with feature for leaves, "
-            "input for unary operators, and two inputs for binary operators. For example: "
+            "Validate a JSON factor AST against the approved fields. Each node has an op. "
+            "Unary operators take one child AST under input. Binary operators take an inputs array "
+            "of two child ASTs. A leaf looks like "
+            '{"op":"feature","feature":"return_5d"}. For example: '
             '{"op":"negate","input":{"op":"ts_std","feature":"return_5d","window":20}}. '
-            "Rolling operators take an integer window, and ts_corr takes two feature names. "
+            "Single-feature rolling operators take a feature name and an integer window. "
+            "ts_corr takes two feature names in a features array and an integer window. "
             "Supported operators: " + ", ".join(sorted(EXPRESSION_OPS)) + ".",
             ("expression",), validate_expression,
         ),
@@ -228,12 +231,20 @@ def run_agent(
     try:
         while True:
             control.checkpoint()
-            if model_count >= limits.model_calls:
-                raise _RunStopped("budget_exhausted", "Model call budget exhausted")
+            request_system = system
+            request_tools = tool_set
+            if tool_set and (model_count + 1 == limits.model_calls or tool_count == limits.tool_calls):
+                request_system = Message(
+                    "system",
+                    system.content + "\nNo further tool calls are available in this turn. "
+                    "Answer without calling tools, using the results already available. "
+                    "State which requested steps are still pending.",
+                )
+                request_tools = ()
             emit("model_started", number=model_count + 1)
             control.checkpoint()
             model_count += 1
-            reply = read_model_reply(model, (system, *history), tool_set, control, emit)
+            reply = read_model_reply(model, (request_system, *history), request_tools, control, emit)
             emit("model_finished", finish_reason=reply.finish_reason, usage=reply.usage, message=asdict(reply.message))
             control.checkpoint()
             message = reply.message

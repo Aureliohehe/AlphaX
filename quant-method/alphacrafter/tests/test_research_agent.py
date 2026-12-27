@@ -221,3 +221,20 @@ class ResearchAgentTests(unittest.TestCase):
                 self.assertEqual((result.status, result.reason, result.model_calls, result.tool_calls),
                                  ("budget_exhausted", reason, 1, 0))
                 self.assertEqual(result.messages, self.history)
+
+    def test_reserves_a_text_reply_at_either_budget_limit(self):
+        for limits in (RunLimits(model_calls=2), RunLimits(tool_calls=1)):
+            with self.subTest(limits=limits):
+                self.urlopen.reset_mock()
+                self.urlopen.side_effect = [
+                    tool_response(call("features", "list_features", "{}")),
+                    response(chunk({"content": "可用字段已确认。"}, finish="stop")),
+                ]
+                result = self.run_turn(limits=limits)
+                self.assertEqual((result.status, result.answer, result.model_calls, result.tool_calls),
+                                 ("completed", "可用字段已确认。", 2, 1))
+                final_request = self.outbound(1)
+                self.assertNotIn("tools", final_request)
+                self.assertNotIn("tool_choice", final_request)
+                self.assertEqual(final_request["messages"][-1]["tool_call_id"], "features")
+                self.assertIn("without calling tools", final_request["messages"][0]["content"])

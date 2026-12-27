@@ -19,11 +19,14 @@ from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
 from .miner_memory import MinerMemory, digest, encode, utc_now
-from .research_agent import AgentEvent, Message, ResearchContext, Tool, ToolCall, research_tools, run_agent
+from .research_agent import AgentEvent, Message, ResearchContext, RunLimits, Tool, ToolCall, research_tools, run_agent
 from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
 from .research_context import HISTORY_BYTES, compact_history, research_prompt, split_history, summary_message
 from .research_experiments import (
     PLAN_STATUSES,
+    PRIMARY_METRIC_ROLES,
+    SUPPORTED_HORIZONS,
+    SUPPORTED_METRICS,
     build_experiment_checks,
     build_scope_snapshot,
     dataset_fingerprint,
@@ -33,6 +36,9 @@ from .research_experiments import (
     research_plan_fingerprint,
     validate_research_plan,
 )
+
+
+_SESSION_RUN_LIMITS = RunLimits(model_calls=8, tool_calls=12)
 
 
 def code_version_snapshot(repo_root=None, *, exclude_paths=()):
@@ -1580,6 +1586,7 @@ class ResearchSessions:
             )
             tools = self._tools(session_id, scope, context, turn_id=turn_id)
             result = run_agent(model, (*history, Message("user", prompt)), context, tools=tools,
+                               limits=_SESSION_RUN_LIMITS,
                                system_prompt=research_prompt(context, tools),
                                on_event=observe, is_cancelled=is_cancelled)
             messages = [asdict(message) for message in result.messages[len(history):]]
@@ -1700,9 +1707,13 @@ class ResearchSessions:
             Tool(
                 "propose_research_plan",
                 "Propose a research plan for confirmation. Pass plan as a JSON object with "
-                "hypothesis, market, universe, as_of, train_start, train_end, "
-                "prediction_horizons, metrics, primary_metric, control AST, variant AST and "
-                "falsification_criteria.",
+                "hypothesis, market, universe, as_of, train_start, train_end, prediction_horizons, "
+                "metrics, primary_metric, control, variant, and falsification_criteria. "
+                "Use the pinned session scope and pass expression AST objects under control and variant. "
+                f"Choose prediction_horizons and metrics as arrays from {', '.join(SUPPORTED_HORIZONS)} "
+                f"and {', '.join(SUPPORTED_METRICS)}, respectively. "
+                "primary_metric is an object with horizon and metric from those arrays, and role "
+                f"chosen from {', '.join(PRIMARY_METRIC_ROLES)}.",
                 ("plan",), propose,
             ),
             Tool(

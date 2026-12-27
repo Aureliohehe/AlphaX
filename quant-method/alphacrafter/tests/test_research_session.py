@@ -413,6 +413,35 @@ class ResearchSessionTests(unittest.TestCase):
         self.assertEqual(after["evaluations"][0]["evaluation_id"], evaluation_id)
         self.assertEqual(migrated.branches(self.session_id)[0]["head_turn_id"], before["turns"][1]["id"])
 
+    def test_agent_can_propose_plan_after_six_research_tool_calls(self):
+        validators = tuple(("validate_expression", {"expression": expression}) for expression in PAIR.values())
+
+        def repair_plan(messages):
+            error = json.loads(messages[-1].content)["error"]
+            self.assertIn("primary_metric", error["message"])
+            return calling(("propose_research_plan", {"plan": self.plan_payload()}))
+
+        def finish(messages):
+            plan = json.loads(messages[-1].content)["result"]
+            self.assertEqual(plan["plan_status"], "awaiting_confirmation")
+            return answer(f"请确认研究计划 {plan['experiment_id']}。")
+
+        turn = self.sessions.send(
+            self.session_id, "research-budget", "请提出研究计划",
+            model=scripted(
+                calling(("list_features", {}), ("recall_evidence", {})),
+                calling(*validators),
+                calling(*validators),
+                calling(("propose_research_plan", {"plan": self.plan_payload(primary_metric="rank_ic")})),
+                repair_plan,
+                finish,
+            ),
+        )
+        self.assertEqual(turn["status"], "completed", turn["reason"])
+        self.assertIn("请确认研究计划", turn["answer"])
+        terminal = self.sessions.turn_events(self.session_id, "research-budget")[-1]
+        self.assertEqual((terminal["data"]["model_calls"], terminal["data"]["tool_calls"]), (6, 8))
+
     def test_agent_propose_plan_and_submit_planned_pair_evaluation_tools(self):
         proposed = self.call_tool(
             "plan-request", "propose_research_plan", {"plan": self.plan_payload()},
