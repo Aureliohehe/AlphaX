@@ -313,6 +313,20 @@ python run_research_session.py --store "$STORE" seal-holdout "$SESSION_ID" \
 
 启用权威存储后，研究会话、Miner 和验证协议会拦截已封存的数据窗口，已标记的最终留出报告无法通过候选文件、研究简报、研究记忆或周频反馈入口回流。普通批量流程的历史留出结果仍可回看。人工复制结果到自由文本、外部脚本直接读原始文件属于部署和研究流程的权限边界。
 
+### 研究知识图谱
+
+Agent 可以通过 `lookup_research_knowledge` 在本地 SQLite 中检索同一市场和股票池的历史假设。图谱复用原有实验修订、确认族和报告，保留变更表达式、窗口、判定门槛和可追溯的证据 ID。训练诊断属于探索证据。正式确认区分支持、点估计未达到门槛和证据不充分。同一确认族或重叠窗口不能算作独立复现。复现要求相同的对照、变体、目标、周期和最小效应在至少两个独立窗口中获得支持。
+
+```bash
+python run_research_session.py --store "$STORE" lookup-knowledge "$SESSION_ID" --keyword 波动率
+python run_research_session.py --store "$STORE" lookup-knowledge "$SESSION_ID" --experiment "$EXPERIMENT_ID" --revision 1
+python run_research_session.py --store "$STORE" review-knowledge-link "$LINK_ID" approve
+```
+
+Agent 只能提出 `same_hypothesis` 或 `related_hypothesis` 关系。研究者通过最后一条命令确认，也可以用 `reject` 拒绝。确认关系不会改写原实验。计数包含已登记的诊断重试、已知失败与中断，以及确认族中申报的开发尝试。不在 AlphaX 中登记的尝试需要另行记录。
+
+证据窗口、报告的可见日期与已审核关系均受会话 `as_of` 限制。已有确认报告迁移时以首次索引日期为可见日期。最终留出权限、报告指纹和共同样本规则仍然适用。市场条件来自已记录的研究范围和窗口，市场状态的因果解释需另做验证。
+
 ### 研究会话终端界面（TUI，可选）
 
 TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：

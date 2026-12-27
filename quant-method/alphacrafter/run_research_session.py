@@ -92,6 +92,14 @@ def main():
     family.add_argument("--config", type=Path, required=True, help="JSON with policy and members")
     family_status = commands.add_parser("show-validation-family", help="Inspect every confirmation test and its ledger")
     family_status.add_argument("family_id")
+    knowledge = commands.add_parser("lookup-knowledge", help="Look up prior evidence available to a research session")
+    knowledge.add_argument("session_id")
+    knowledge.add_argument("--keyword", action="append", default=[])
+    knowledge.add_argument("--experiment")
+    knowledge.add_argument("--revision", type=int)
+    review = commands.add_parser("review-knowledge-link", help="Approve or reject an Agent-proposed relationship")
+    review.add_argument("link_id")
+    review.add_argument("decision", choices=("approve", "reject"))
     seal = commands.add_parser("seal-holdout", help="Reserve a window for the final evaluator")
     seal.add_argument("session_id")
     seal.add_argument("--panel", type=Path, required=True, help="Panel available to the final evaluator")
@@ -140,6 +148,13 @@ def main():
             output = sessions.show(args.session_id, branch_id=args.branch)
         elif args.command == "approve-plan":
             output = sessions.approve_plan(args.experiment_id, args.revision)
+        elif args.command == "lookup-knowledge":
+            query = {"keywords": args.keyword}
+            if args.experiment is not None or args.revision is not None:
+                query["experiment"] = {"experiment_id": args.experiment, "revision": args.revision}
+            output = sessions.lookup_research_knowledge(args.session_id, query)
+        elif args.command == "review-knowledge-link":
+            output = sessions.review_knowledge_link(args.link_id, args.decision)
         elif args.command == "seal-holdout":
             output = seal_holdout(sessions, args.session_id, args.panel, args.start, args.end, args.seen_through)
         else:

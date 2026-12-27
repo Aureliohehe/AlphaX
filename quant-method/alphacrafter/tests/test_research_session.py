@@ -5,7 +5,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
 import os
-import os
 from pathlib import Path
 import sqlite3
 import subprocess
@@ -24,6 +23,7 @@ from alphax.holdout_firewall import assert_development_evidence
 from alphax.miner_memory import MinerMemory
 from alphax.research_agent import Message, ModelReply, ToolCall
 from alphax.research_context import SUMMARY_PROMPT
+from alphax.research_knowledge import _replication
 from alphax.research_session import ResearchSessions
 from research_pair import evaluate_pair, prepare_scope
 from research_protocol import ResearchProtocol, verify_candidate_import
@@ -602,6 +602,99 @@ class ResearchSessionTests(unittest.TestCase):
         (self.store / "candidate-validations" / rejected["id"] / "report.json").unlink()
         with self.assertRaisesRegex(ValueError, "report is missing"):
             protocol.promote(accepted["id"])
+
+    def test_cross_session_knowledge_requires_visible_evidence_and_human_grouping(self):
+        historical = "2022-01-20T10:00:00+00:00"
+        published = "2022-02-01T10:00:00+00:00"
+        with patch("alphax.research_session.utc_now", return_value=historical), \
+                patch("research_protocol.utc_now", return_value=published):
+            winner, config = self.validation_trial()
+            loser, _ = self.validation_trial(improving=False)
+            plans = [{"experiment_id": plan["id"], "revision": 1} for plan in (winner, loser)]
+            for plan in (winner, loser):
+                self.sessions.approve_plan(plan["id"], 1)
+            protocol = ResearchProtocol(self.sessions)
+            family = protocol.freeze_family(
+                plans, config, development_attempts=[{"id": "dev-1", "outcome": "interrupted"}],
+            )
+            protocol.validate(family["validations"][0]["id"])
+
+        earlier_scope = self.scope | {"as_of": self.day(19), "windows": {"train": [self.day(0), self.day(19)]}}
+        earlier = self.sessions.create(earlier_scope, {"name": "fixture", "base_url": ""})
+        query = {"experiment": plans[0]}
+        before, = self.sessions.lookup_research_knowledge(earlier, query)["hypotheses"]
+        self.assertEqual(before["evidence"], [])
+
+        reader = self.sessions.create(self.scope, {"name": "fixture", "base_url": ""})
+        relationship = {"source": plans[0], "target": plans[1], "kind": "same_hypothesis"}
+        with patch("alphax.research_knowledge.utc_now", return_value=published):
+            link = self.sessions.propose_knowledge_link(reader, relationship)
+            pending, = self.sessions.lookup_research_knowledge(reader, query)["hypotheses"]
+            self.assertEqual(len(pending["revisions"]), 1)
+            self.sessions.review_knowledge_link(link["id"], "approve")
+            self.assertEqual(self.sessions.propose_knowledge_link(reader, relationship)["id"], link["id"])
+
+        def answer_from_memory(messages):
+            payload = json.loads(messages[-1].content)
+            self.assertTrue(payload["ok"], payload)
+            learning, = payload["result"]["hypotheses"]
+            self.assertEqual(len(learning["revisions"]), 2)
+            self.assertEqual(learning["evidence_counts"]["supports"], 1)
+            self.assertEqual(learning["evidence_counts"]["below_threshold"], 1)
+            self.assertEqual(learning["replication"], [])
+            self.assertEqual(learning["budget"]["family_development_attempts_declared"], 1)
+            supporting, = [entry for entry in learning["evidence"] if entry["relation"] == "supports"]
+            return answer("One supporting window: " + supporting["validation_id"])
+
+        turn = self.sessions.send(
+            reader, "knowledge-recall", "Has this hypothesis been tested?",
+            model=scripted(calling(("lookup_research_knowledge", {"query": query})), answer_from_memory),
+        )
+        self.assertIn("One supporting window", turn["answer"])
+        hidden_scope = self.scope | {"universe": "another universe"}
+        hidden = self.sessions.create(hidden_scope, {"name": "fixture", "base_url": ""})
+        self.assertEqual(self.sessions.lookup_research_knowledge(hidden, query)["hypotheses"], [])
+        (self.store / "candidate-validations" / "evidence_policy.json").write_text(
+            '{"evidence_purpose":"final_holdout"}', encoding="utf-8",
+        )
+        filtered, = self.sessions.lookup_research_knowledge(reader, query)["hypotheses"]
+        self.assertEqual(filtered["evidence"], [])
+
+    def test_knowledge_counts_failed_retry_and_reads_verified_training_artifact(self):
+        def fail(_scope, _pair):
+            raise RuntimeError("fixture diagnostic failed")
+
+        stamp = "2022-01-20T10:00:00+00:00"
+        with patch("alphax.research_session.utc_now", return_value=stamp), \
+                patch("alphax.research_knowledge.utc_now", return_value=stamp):
+            plan = self.approve_plan()
+            evaluation_id = self.submit_planned(plan)
+            with self.assertRaises(RuntimeError):
+                self.sessions.evaluate(self.session_id, evaluation_id, fail)
+            self.sessions.evaluate(self.session_id, evaluation_id, evaluate_pair)
+        query = {"experiment": {"experiment_id": plan["id"], "revision": 1}}
+        knowledge, = self.sessions.lookup_research_knowledge(self.session_id, query)["hypotheses"]
+        self.assertEqual(knowledge["budget"]["diagnostic_runs_started"], 2)
+        self.assertEqual(knowledge["budget"]["known_failed_or_interrupted_runs"], 1)
+        diagnostic, = knowledge["training_diagnostics"]
+        self.assertEqual((diagnostic["relation"], diagnostic["evaluation_id"]), ("exploratory", evaluation_id))
+        artifact = self.store / "sessions" / self.session_id / "evaluations" / evaluation_id / "result.json"
+        artifact.write_text("{}", encoding="utf-8")
+        knowledge, = self.sessions.lookup_research_knowledge(self.session_id, query)["hypotheses"]
+        self.assertEqual(knowledge["training_diagnostics"], [])
+
+    def test_replication_requires_separate_nonoverlapping_supporting_windows(self):
+        comparison = {
+            "relation": "supports", "change": {"control": "x", "variant": "y"},
+            "conditions": {"market": "us"}, "horizon": "1d", "minimum_effect": 0.01,
+        }
+        first = comparison | {"validation_id": "v1", "family_id": "f1", "window": [self.day(1), self.day(5)]}
+        same_window = first | {"validation_id": "v2"}
+        overlapping = first | {"validation_id": "v3", "family_id": "f2", "window": [self.day(3), self.day(8)]}
+        independent = first | {"validation_id": "v4", "family_id": "f3", "window": [self.day(10), self.day(15)]}
+        self.assertEqual(_replication([first, same_window, overlapping]), [])
+        replication, = _replication([first, same_window, overlapping, independent])
+        self.assertEqual(replication["evidence_ids"], ["v1", "v4"])
 
     def test_agent_propose_plan_and_submit_planned_pair_evaluation_tools(self):
         proposed = self.call_tool(

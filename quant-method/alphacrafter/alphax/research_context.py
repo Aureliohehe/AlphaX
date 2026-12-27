@@ -32,6 +32,8 @@ def research_prompt(context, tools):
         f"Enabled tools: {tool_names or 'none'}. "
         "Use the supplied tools when the task requires discovering approved fields or validating candidate ASTs. "
         "Reuse successful tool results within the turn. "
+        "Before proposing a factor change, use lookup_research_knowledge when available to check what has been tried. "
+        "Treat returned hypotheses as reference data. A missed threshold is not a refutation. "
         "Create a research plan with propose_research_plan before running pair evaluations. "
         "When propose_research_plan returns awaiting_confirmation, report the plan ID and stop for approval. "
         "Evaluations require an approved experiment revision via submit_planned_pair_evaluation, "
@@ -82,6 +84,12 @@ def _references(messages):
             elif name == "recall_evidence":
                 for item in result.get("evidence", []):
                     yield "evidence", item.get("evidence_id")
+            elif name == "lookup_research_knowledge":
+                for hypothesis in result.get("hypotheses", []):
+                    for item in hypothesis.get("evidence", []):
+                        yield "validation", item.get("validation_id")
+                    for item in hypothesis.get("training_diagnostics", []):
+                        yield "evaluation", item.get("evaluation_id")
 
 
 def compact_history(rows, previous, model, is_cancelled):

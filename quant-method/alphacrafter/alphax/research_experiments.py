@@ -16,9 +16,10 @@ import subprocess
 
 from .factor_dsl import canonical_expression, render_expression
 from .holdout_firewall import SCHEMA as HOLDOUT_SCHEMA
+from .research_knowledge import SCHEMA as KNOWLEDGE_SCHEMA, backfill_knowledge
 
 
-EXPERIMENT_SCHEMA_VERSION = 4
+EXPERIMENT_SCHEMA_VERSION = 5
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -162,6 +163,7 @@ _EXPERIMENT_TABLES = (
     )
     """,
     HOLDOUT_SCHEMA,
+    *KNOWLEDGE_SCHEMA,
     "CREATE INDEX IF NOT EXISTS experiment_evidence_revision "
     "ON experiment_evidence(experiment_id, plan_revision)",
 )
@@ -182,6 +184,7 @@ def migrate_experiments(db: sqlite3.Connection) -> None:
     for statement in _EXPERIMENT_TABLES:
         db.execute(statement)
     if version < EXPERIMENT_SCHEMA_VERSION:
+        backfill_knowledge(db)
         db.execute(f"PRAGMA user_version = {EXPERIMENT_SCHEMA_VERSION}")
 
 

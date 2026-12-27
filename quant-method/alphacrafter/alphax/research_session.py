@@ -15,7 +15,7 @@ import sqlite3
 from urllib.parse import urlsplit
 from uuid import uuid4
 
-from . import research_experiments
+from . import research_experiments, research_knowledge
 from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
@@ -1624,6 +1624,23 @@ class ResearchSessions:
                        (turn_id, encode(payload)))
         return AgentEvent("run_finished", payload)
 
+    def lookup_research_knowledge(self, session_id, query):
+        scope = self.session(session_id)["scope"]
+        with self._db() as db:
+            check_scope_window(db, scope)
+            return research_knowledge.lookup(db, self.root, scope, query)
+
+    def propose_knowledge_link(self, session_id, relationship):
+        scope = self.session(session_id)["scope"]
+        with self._db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            check_scope_window(db, scope)
+            return research_knowledge.propose_link(db, scope, relationship, session_id)
+
+    def review_knowledge_link(self, link_id, decision):
+        with self._db() as db:
+            return research_knowledge.review_link(db, link_id, decision)
+
     def _tools(self, session_id, scope, context, turn_id=None):
         def recall(_arguments):
             path = scope["memory_db"]
@@ -1723,6 +1740,19 @@ class ResearchSessions:
             *research_tools(context),
             Tool("recall_evidence", "Read up to six compatible training evidence records.", (), recall),
             Tool(
+                "lookup_research_knowledge",
+                'Look up compatible past hypotheses, evidence, and attempts before proposing changes. '
+                'Pass query with keywords such as ["volatility", "industry"], or experiment with '
+                'experiment_id and revision. Cite the evidence IDs and distinguish support from inconclusive results.',
+                ("query",), lambda args: self.lookup_research_knowledge(session_id, args["query"]),
+            ),
+            Tool(
+                "propose_knowledge_link",
+                'Suggest a relationship for human review. Pass relationship with source and target '
+                'objects containing experiment_id and revision, and kind equal to same_hypothesis or related_hypothesis.',
+                ("relationship",), lambda args: self.propose_knowledge_link(session_id, args["relationship"]),
+            ),
+            Tool(
                 "propose_research_plan",
                 "Propose a research plan for confirmation. Pass plan as a JSON object with "
                 "hypothesis, market, universe, as_of, train_start, train_end, prediction_horizons, "
@@ -1765,6 +1795,7 @@ class ResearchSessions:
             db.execute("""UPDATE evaluations SET status=?,reason=?,attempts=attempts+?
                           WHERE session_id=? AND id=?""",
                        (status, reason, int(status == "running"), session_id, evaluation_id))
+            research_knowledge.record_attempt(db, session_id, evaluation_id, status)
 
     def _published(self, directory, row):
         path = directory / "result.json"

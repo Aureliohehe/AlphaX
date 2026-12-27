@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import date
-from hashlib import sha256
 import json
 import math
 from pathlib import Path
@@ -13,6 +12,7 @@ from alphax.holdout_firewall import assert_development_window, check_shared_wind
 from alphax.statistical_validation import holm, paired_hac
 from alphax.miner_memory import digest, encode, utc_now
 from alphax.research_experiments import verify_scope_snapshot
+from alphax.research_knowledge import read_validation_report
 from alphax.research_session import ResearchSessions, code_version_snapshot
 from research_pair import evaluate_validation_pairs
 from temporal import read_calendar, session_date
@@ -128,19 +128,7 @@ class ResearchProtocol:
         return self.sessions.root / "candidate-validations" / validation_id / "report.json"
 
     def _read_report(self, row):
-        if row["report_sha256"] is None:
-            raise ValueError("Validation family is missing a completed member report")
-        path = self._report_path(row["id"])
-        try:
-            evidence = path.read_bytes()
-        except OSError as error:
-            raise ValueError("Independent validation report is missing or unreadable") from error
-        if sha256(evidence).hexdigest() != row["report_sha256"]:
-            raise ValueError("Independent validation report fingerprint changed")
-        report = json.loads(evidence)
-        if report["validation_id"] != row["id"] or report["verdict"] != row["verdict"]:
-            raise ValueError("Independent validation report disagrees with the registered decision")
-        return report
+        return read_validation_report(self.sessions.root, row)
 
     def _prepare_member(self, experiment_id, revision, config):
         detail = self.sessions.get_experiment(experiment_id)
@@ -344,6 +332,7 @@ class ResearchProtocol:
                         "UPDATE candidate_validations SET verdict=?, report_sha256=? WHERE id=?",
                         (report["verdict"], file_fingerprint(path)["sha256"], member),
                     )
+                    db.execute("INSERT INTO research_knowledge_publications VALUES(?,?)", (member, utc_now()))
         return self.show(validation_id)
 
     @staticmethod
