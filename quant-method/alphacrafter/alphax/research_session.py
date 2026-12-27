@@ -35,8 +35,10 @@ from .research_experiments import (
 )
 
 
-def code_version_snapshot(repo_root=None):
-    return research_experiments.code_version_snapshot(repo_root)
+def code_version_snapshot(repo_root=None, *, exclude_paths=()):
+    return research_experiments.code_version_snapshot(
+        repo_root, exclude_paths=exclude_paths,
+    )
 
 
 def verify_scope_snapshot(snapshot):
@@ -353,7 +355,7 @@ class ResearchSessions:
                     issues.append("Dataset fingerprint changed since the plan revision was created")
         if experiment_row["dataset_fingerprint"] != revision_row["dataset_fingerprint"]:
             issues.append("Experiment dataset fingerprint does not match the plan revision")
-        code_version = code_version_snapshot()
+        code_version = code_version_snapshot(exclude_paths=(self.root,))
         if code_version != revision_row["code_version"]:
             issues.append(
                 "Code version changed since the plan revision was created "
@@ -583,7 +585,7 @@ class ResearchSessions:
             "failed": "failed",
             "cancelled": "cancelled",
             "interrupted": "cancelled",
-            "unavailable": "failed",
+            "unavailable": "completed",
         }.get(latest, "idle")
 
     @staticmethod
@@ -730,7 +732,7 @@ class ResearchSessions:
             protocol = validated["protocol"]
             snapshot = build_scope_snapshot(scope)
             dataset_fp = dataset_fingerprint(scope)
-            code_version = code_version_snapshot()
+            code_version = code_version_snapshot(exclude_paths=(self.root,))
             plan_fp = research_plan_fingerprint(hypothesis, protocol)
             config_fp = research_config_fingerprint(
                 protocol, snapshot, dataset_fp, code_version,
@@ -848,7 +850,7 @@ class ResearchSessions:
                             reasons.append(
                                 "Dataset fingerprint changed since the plan revision was created"
                             )
-            current_code = code_version_snapshot()
+            current_code = code_version_snapshot(exclude_paths=(self.root,))
             if current_code != revision_row["code_version"]:
                 reasons.append(
                     "Code version changed since the plan revision was created "
@@ -923,7 +925,7 @@ class ResearchSessions:
                 title = _explicit_title(patch["title"])
             snapshot = build_scope_snapshot(scope)
             dataset_fp = dataset_fingerprint(scope)
-            code_version = code_version_snapshot()
+            code_version = code_version_snapshot(exclude_paths=(self.root,))
             plan_fp = research_plan_fingerprint(hypothesis, protocol)
             config_fp = research_config_fingerprint(
                 protocol, snapshot, dataset_fp, code_version,
@@ -1246,7 +1248,7 @@ class ResearchSessions:
             hypothesis = source_revision["hypothesis"]
             protocol = source_protocol
             plan_fingerprint = research_plan_fingerprint(hypothesis, protocol)
-            code_version = code_version_snapshot()
+            code_version = code_version_snapshot(exclude_paths=(self.root,))
             config_fingerprint = research_config_fingerprint(
                 protocol, target_snapshot, target_dataset, code_version,
             )

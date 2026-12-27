@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import date
 import hashlib
 import json
@@ -305,7 +306,15 @@ def _default_repo_root() -> Path:
     return Path(__file__).resolve().parents[3]
 
 
-def code_version_snapshot(repo_root: Path | None = None) -> str | None:
+def _normalize_snapshot_path(value: Path | str) -> Path:
+    return Path(os.path.normpath(os.path.abspath(os.fspath(value))))
+
+
+def code_version_snapshot(
+    repo_root: Path | None = None,
+    *,
+    exclude_paths: Iterable[Path | str] = (),
+) -> str | None:
     """Return the git commit, or commit+dirty:<hash> when tracked/untracked changes exist."""
     root = Path(repo_root) if repo_root is not None else _default_repo_root()
     if not (root / ".git").exists():
@@ -323,6 +332,36 @@ def code_version_snapshot(repo_root: Path | None = None) -> str | None:
         ).stdout
         if not status:
             return commit
+        root_abs = _normalize_snapshot_path(root)
+        excluded = tuple(
+            _normalize_snapshot_path(
+                Path(value) if Path(value).is_absolute() else root_abs / value
+            )
+            for value in exclude_paths
+        )
+
+        def is_excluded(path: Path) -> bool:
+            for excluded_path in excluded:
+                if path == excluded_path or excluded_path in path.parents:
+                    return True
+                if path in excluded_path.parents and path.is_dir():
+                    return True
+            return False
+
+        status_entries = [entry for entry in status.split(b"\0") if entry]
+        untracked_paths = sorted(
+            entry[3:].decode("utf-8", "surrogateescape")
+            for entry in status_entries
+            if entry.startswith(b"?? ")
+        )
+        if excluded:
+            untracked_paths = [
+                relative for relative in untracked_paths
+                if not is_excluded(_normalize_snapshot_path(root_abs / relative))
+            ]
+        if (not untracked_paths
+                and not any(not entry.startswith(b"?? ") for entry in status_entries)):
+            return commit
         diff = subprocess.run(
             ["git", "-C", str(root), "diff", "--binary", "HEAD"],
             check=True, capture_output=True, timeout=5,
@@ -330,11 +369,6 @@ def code_version_snapshot(repo_root: Path | None = None) -> str | None:
         digest = hashlib.sha256()
         digest.update(b"diff\0")
         digest.update(diff)
-        untracked_paths = sorted(
-            entry[3:].decode("utf-8", "surrogateescape")
-            for entry in status.split(b"\0")
-            if entry.startswith(b"?? ")
-        )
         for relative in untracked_paths:
             digest.update(b"\0untracked\0")
             digest.update(relative.encode("utf-8", "surrogateescape"))

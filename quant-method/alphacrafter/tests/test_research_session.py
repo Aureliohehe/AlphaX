@@ -927,6 +927,24 @@ class ResearchSessionTests(unittest.TestCase):
         self.assertEqual(failed.returncode, 2)
         self.assertIn("Published evaluation artifact is missing", failed.stderr)
 
+        details = [
+            self.sessions.get_experiment(item["id"])
+            for item in self.sessions.list_experiments(session_id=self.session_id)
+        ]
+        first_detail = next(
+            detail for detail in details
+            if any(evidence["evaluation_id"] == first for evidence in detail["evidence"])
+        )
+        self.assertEqual(first_detail["run_status"], "completed")
+        self.assertEqual(first_detail["stage"], "Training diagnostic")
+        first_evidence = next(
+            evidence for evidence in first_detail["evidence"]
+            if evidence["evaluation_id"] == first
+        )
+        self.assertEqual(first_evidence["status"], "unavailable")
+        checks = {check["name"]: check for check in first_detail["checks"]}
+        self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
+
     def test_cli_round_trip_uses_published_metrics_after_process_restart(self):
         observed = []
         replies = []

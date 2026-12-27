@@ -441,6 +441,100 @@ class ResearchExperimentsTests(unittest.TestCase):
         git("checkout", "--", "tracked.py")
         self.assertEqual(code_version_snapshot(repo), commit)
 
+    def test_code_version_snapshot_excludes_untracked_store_paths(self):
+        repo = self.root / "exclude-repo"
+        repo.mkdir()
+
+        def git(*arguments):
+            return subprocess.run(
+                ["git", "-C", str(repo), *arguments],
+                check=True, capture_output=True, text=True, timeout=10,
+            ).stdout.strip()
+
+        git("init")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.com")
+        git("config", "commit.gpgsign", "false")
+        (repo / "tracked.py").write_text("VALUE = 1\n", encoding="utf-8")
+        git("add", "tracked.py")
+        git("commit", "-m", "initial")
+        commit = git("rev-parse", "HEAD")
+
+        store = repo / "research-local"
+        nested = store / "sessions"
+        nested.mkdir(parents=True)
+        database = store / "sessions.sqlite3"
+        database.write_bytes(b"first")
+        artifact = nested / "result.json"
+        artifact.write_text("{}\n", encoding="utf-8")
+
+        self.assertEqual(
+            code_version_snapshot(repo, exclude_paths=(store,)), commit,
+        )
+        database.write_bytes(b"second")
+        artifact.write_text('{"metric": 1}\n', encoding="utf-8")
+        self.assertEqual(
+            code_version_snapshot(repo, exclude_paths=(store,)), commit,
+        )
+
+        single = repo / "scratch.tmp"
+        single.write_text("temporary\n", encoding="utf-8")
+        self.assertEqual(
+            code_version_snapshot(repo, exclude_paths=(store, single)), commit,
+        )
+
+        untracked = repo / "untracked.py"
+        untracked.write_text("EXTRA = 1\n", encoding="utf-8")
+        dirty = code_version_snapshot(repo, exclude_paths=(store,))
+        self.assertRegex(dirty, rf"^{re.escape(commit)}\+dirty:[0-9a-f]{{64}}$")
+        untracked.write_text("EXTRA = 2\n", encoding="utf-8")
+        self.assertNotEqual(code_version_snapshot(repo, exclude_paths=(store,)), dirty)
+
+        untracked.unlink()
+        single.unlink()
+        before = code_version_snapshot(repo)
+        self.assertRegex(before, rf"^{re.escape(commit)}\+dirty:[0-9a-f]{{64}}$")
+        database.write_bytes(b"third")
+        self.assertNotEqual(code_version_snapshot(repo), before)
+
+    def test_store_inside_git_repo_does_not_stale_plan_approval(self):
+        repo = self.root / "plan-repo"
+        repo.mkdir()
+
+        def git(*arguments):
+            return subprocess.run(
+                ["git", "-C", str(repo), *arguments],
+                check=True, capture_output=True, text=True, timeout=10,
+            ).stdout.strip()
+
+        git("init")
+        git("config", "user.name", "Test")
+        git("config", "user.email", "test@example.com")
+        git("config", "commit.gpgsign", "false")
+        (repo / "code.py").write_text("VALUE = 1\n", encoding="utf-8")
+        git("add", "code.py")
+        git("commit", "-m", "initial")
+
+        with patch("alphax.research_experiments._default_repo_root", return_value=repo):
+            sessions = ResearchSessions(repo / "research-local")
+            session_id = sessions.create(
+                self.scope, {"name": "test-model", "base_url": ""},
+            )
+            created = sessions.create_research_plan(
+                session_id, deepcopy(self.plan),
+            )
+            with sessions._db() as db:
+                db.execute(
+                    "UPDATE sessions SET model=? WHERE id=?",
+                    ("test-model-updated", session_id),
+                )
+            approved = sessions.approve_plan(
+                created["id"], created["active_revision"],
+            )
+        self.assertEqual(approved["plan_status"], "approved")
+        self.assertEqual(approved["code_version"], created["code_version"])
+        self.assertRegex(approved["code_version"], r"^[0-9a-f]{40}")
+
     def test_build_experiment_checks_states_and_evidence(self):
         revision = self.valid_revision()
         experiment = {
@@ -1082,6 +1176,8 @@ class ResearchExperimentsTests(unittest.TestCase):
                 "does not match its registered pair", by_id[evaluation_id]["reason"],
             )
         self.assertIsNone(detail["primary_metric"])
+        self.assertEqual(detail["run_status"], "completed")
+        self.assertEqual(detail["stage"], "Training diagnostic")
         checks = {check["name"]: check for check in detail["checks"]}
         self.assertEqual(checks["evaluation_evidence"]["state"], "pending")
         self.assertEqual(checks["revision_consistency"]["state"], "checked")
