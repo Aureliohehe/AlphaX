@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 
 from alphax.checkpoint import lock_run, publish_json
+from alphax.confirmation_windows import assert_unexposed, reserved_confirmation
 from alphax.holdout_firewall import assert_development_window, check_shared_window, require_authoritative_store
 from alphax.statistical_validation import holm, paired_hac
 from alphax.miner_memory import digest, encode, utc_now
@@ -23,7 +24,7 @@ CANDIDATE_PREFIX = "promoted-"
 _VERSION = 2
 
 
-def _validation_policy(config, plan):
+def validation_policy(config, scope, prediction_horizons):
     fields = {
         "validation_start", "validation_end", "seen_through", "horizon",
         "min_delta_rank_ic", "min_paired_sessions", "min_coverage",
@@ -32,10 +33,9 @@ def _validation_policy(config, plan):
         raise ValueError(f"Validation config needs these fields: {', '.join(sorted(fields))}. hac_lags is optional")
     start, end, seen = (date.fromisoformat(config[key]).isoformat() if isinstance(config[key], str) else ""
                         for key in ("validation_start", "validation_end", "seen_through"))
-    scope = plan["scope_snapshot"]
     if not seen or not end or not max(seen, scope["as_of"]) < start <= end:
         raise ValueError("Validation must start after both the source as_of and seen_through")
-    if config["horizon"] not in plan["protocol"]["prediction_horizons"]:
+    if config["horizon"] not in prediction_horizons:
         raise ValueError("Validation horizon must be registered in the approved research plan")
     minimum_lags = max(1, int(config["horizon"][:-1]) - 1)
     lags = config.get("hac_lags", minimum_lags)
@@ -135,7 +135,7 @@ class ResearchProtocol:
         plan = detail["active_plan"]
         if type(revision) is not int or plan is None or plan["revision"] != revision:
             raise ValueError("Freeze requires the active plan revision")
-        policy = _validation_policy(config, plan)
+        policy = validation_policy(config, plan["scope_snapshot"], plan["protocol"]["prediction_horizons"])
         if not plan["code_version"]:
             raise ValueError("Freeze requires a pinned repository code version")
         pair = {role: plan["protocol"][role] for role in ("control", "variant")}
@@ -203,13 +203,7 @@ class ResearchProtocol:
                 raise ValueError("Originating research session is missing")
             self.sessions._validated_plan_submission(db, session, manifest["experiment_id"],
                                                      manifest["revision"], manifest["pair"], verify_inputs=False)
-        overlap = db.execute(
-            """SELECT id FROM candidate_validations
-               WHERE ((market=? AND universe=?)
-                  OR json_extract(protocol_json, '$.scope.inputs.panel.sha256')=?)
-                  AND window_start <= ? AND window_end >= ? LIMIT 1""",
-            (scope["market"], scope["universe"], scope["panel_sha256"], end, start),
-        ).fetchone()
+        overlap = reserved_confirmation(db, scope, start, end)
         if overlap is not None:
             raise ValueError(f"Validation window overlaps a reserved window. Freeze all tests together: {overlap['id']}")
         for manifest, _ in prepared:
@@ -258,17 +252,9 @@ class ResearchProtocol:
     @staticmethod
     def _assert_unexposed(db, manifest):
         policy, scope = manifest["policy"], manifest["scope"]
-        exposure = db.execute(
-            """SELECT e.id FROM evaluations e JOIN sessions s ON s.id=e.session_id
-               WHERE e.attempts > 0 AND json_extract(s.scope,'$.windows.train[1]') >= ?
-                 AND json_extract(s.scope,'$.windows.train[0]') <= ?
-                 AND ((json_extract(s.scope,'$.market')=? AND json_extract(s.scope,'$.universe')=?)
-                      OR json_extract(s.scope,'$.inputs.panel.sha256')=?) LIMIT 1""",
-            (policy["validation_start"], policy["validation_end"], scope["market"], scope["universe"],
-             scope["inputs"]["panel"]["sha256"]),
-        ).fetchone()
-        if exposure is not None:
-            raise ValueError("Confirmation window overlaps an executed development diagnostic")
+        identity = {"market": scope["market"], "universe": scope["universe"],
+                    "panel_sha256": scope["inputs"]["panel"]["sha256"]}
+        assert_unexposed(db, identity, policy["validation_start"], policy["validation_end"])
 
     def show(self, validation_id):
         with self.sessions._db() as db:

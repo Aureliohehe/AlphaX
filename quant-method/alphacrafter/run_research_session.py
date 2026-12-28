@@ -15,6 +15,7 @@ import sys
 from alphax.research_session import ResearchSessions
 from alphax.research_branches import MAIN_BRANCH
 from alphax.checkpoint import publish_json
+from factor_pool_optimizer import FactorPoolOptimizer
 from research_pair import evaluate_pair, prepare_scope
 from research_protocol import ResearchProtocol
 from holdout_runner import seal_holdout
@@ -100,6 +101,15 @@ def main():
     review = commands.add_parser("review-knowledge-link", help="Approve or reject an Agent-proposed relationship")
     review.add_argument("link_id")
     review.add_argument("decision", choices=("approve", "reject"))
+    freeze_pool = commands.add_parser("freeze-factor-pool", help="Preregister a factor pool and all candidate additions")
+    freeze_pool.add_argument("session_id")
+    freeze_pool.add_argument("--config", type=Path, required=True)
+    for command, help_text in (
+        ("confirm-factor-pool", "Run the registered matched-sample comparisons"),
+        ("show-factor-pool", "Read the registered pool protocol and report"),
+    ):
+        pool = commands.add_parser(command, help=help_text)
+        pool.add_argument("pool_run_id")
     seal = commands.add_parser("seal-holdout", help="Reserve a window for the final evaluator")
     seal.add_argument("session_id")
     seal.add_argument("--panel", type=Path, required=True, help="Panel available to the final evaluator")
@@ -155,6 +165,13 @@ def main():
             output = sessions.lookup_research_knowledge(args.session_id, query)
         elif args.command == "review-knowledge-link":
             output = sessions.review_knowledge_link(args.link_id, args.decision)
+        elif args.command == "freeze-factor-pool":
+            config = json.loads(args.config.read_text(encoding="utf-8"))
+            output = FactorPoolOptimizer(sessions).freeze(args.session_id, config)
+        elif args.command == "confirm-factor-pool":
+            output = FactorPoolOptimizer(sessions).run(args.pool_run_id)
+        elif args.command == "show-factor-pool":
+            output = FactorPoolOptimizer(sessions).show(args.pool_run_id)
         elif args.command == "seal-holdout":
             output = seal_holdout(sessions, args.session_id, args.panel, args.start, args.end, args.seen_through)
         else:

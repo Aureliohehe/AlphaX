@@ -19,7 +19,7 @@ from .holdout_firewall import SCHEMA as HOLDOUT_SCHEMA
 from .research_knowledge import SCHEMA as KNOWLEDGE_SCHEMA, backfill_knowledge
 
 
-EXPERIMENT_SCHEMA_VERSION = 5
+EXPERIMENT_SCHEMA_VERSION = 6
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -164,6 +164,23 @@ _EXPERIMENT_TABLES = (
     """,
     HOLDOUT_SCHEMA,
     *KNOWLEDGE_SCHEMA,
+    """
+    CREATE TABLE IF NOT EXISTS factor_pool_runs(
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(id),
+        market TEXT NOT NULL,
+        universe TEXT NOT NULL,
+        panel_sha256 TEXT NOT NULL,
+        window_start TEXT NOT NULL,
+        window_end TEXT NOT NULL,
+        manifest_json TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        started_at TEXT,
+        report_json TEXT,
+        report_sha256 TEXT,
+        CHECK((report_json IS NULL) = (report_sha256 IS NULL))
+    )
+    """,
     "CREATE INDEX IF NOT EXISTS experiment_evidence_revision "
     "ON experiment_evidence(experiment_id, plan_revision)",
 )
@@ -183,8 +200,9 @@ def migrate_experiments(db: sqlite3.Connection) -> None:
         raise ValueError("Research session database was created by a newer version")
     for statement in _EXPERIMENT_TABLES:
         db.execute(statement)
-    if version < EXPERIMENT_SCHEMA_VERSION:
+    if version < 5:
         backfill_knowledge(db)
+    if version < EXPERIMENT_SCHEMA_VERSION:
         db.execute(f"PRAGMA user_version = {EXPERIMENT_SCHEMA_VERSION}")
 
 

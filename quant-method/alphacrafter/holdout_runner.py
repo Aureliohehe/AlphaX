@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import date
 from pathlib import Path
 
+from alphax.confirmation_windows import reserved_confirmation
 from alphax.holdout_firewall import assert_development_window, check_shared_window, require_authoritative_store
 from alphax.miner_memory import digest, utc_now
 from alphax.research_session import ResearchSessions
@@ -43,12 +44,7 @@ def seal_holdout(sessions, session_id, panel: Path, start: str, end: str, seen_t
                     OR json_extract(scope,'$.inputs.panel.sha256')=?) LIMIT 1""",
             (start, end, scope["market"], scope["universe"], panel_hash),
         ).fetchone()
-        prior_validation = db.execute(
-            """SELECT id FROM candidate_validations WHERE window_end >= ? AND window_start <= ?
-               AND ((market=? AND universe=?) OR json_extract(protocol_json,'$.scope.inputs.panel.sha256')=?)
-               LIMIT 1""",
-            (start, end, scope["market"], scope["universe"], panel_hash),
-        ).fetchone()
+        prior_validation = reserved_confirmation(db, proposal, start, end)
         if exposure is not None or prior_validation is not None:
             raise ValueError("Final holdout overlaps an existing research scope or validation")
         now = utc_now()

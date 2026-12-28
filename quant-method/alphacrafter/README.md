@@ -327,6 +327,33 @@ Agent 只能提出 `same_hypothesis` 或 `related_hypothesis` 关系。研究者
 
 证据窗口、报告的可见日期与已审核关系均受会话 `as_of` 限制。已有确认报告迁移时以首次索引日期为可见日期。最终留出权限、报告指纹和共同样本规则仍然适用。市场条件来自已记录的研究范围和窗口，市场状态的因果解释需另做验证。
 
+### 因子池增量确认
+
+`FactorPoolOptimizer` 比较现有因子池和逐个加入候选后的预测表现。使用同一研究会话固定的数据面板及训练窗口。在确认前指定 `baseline` 和 `candidates`，两者都是含 `id` 和安全因子 AST `expression` 的列表。使用上文独立验证的 `policy` 格式指定确认窗口、已观察截止日、最小 Rank IC 增量、样本和覆盖要求。
+
+```json
+{
+  "baseline": [{"id": "momentum", "expression": {"op": "feature", "feature": "return_20d"}}],
+  "candidates": [{"id": "volume", "expression": {"op": "feature", "feature": "volume_ratio_20d"}}],
+  "policy": {
+    "validation_start": "2023-01-03", "validation_end": "2023-12-29",
+    "seen_through": "2022-12-30", "horizon": "1d",
+    "min_delta_rank_ic": 0.01, "min_paired_sessions": 100, "min_coverage": 0.8
+  }
+}
+```
+
+```bash
+python run_research_session.py --store "$STORE" freeze-factor-pool "$SESSION_ID" --config "$STORE/pool.json"
+# 从上一步输出取得 POOL_RUN_ID
+python run_research_session.py --store "$STORE" confirm-factor-pool "$POOL_RUN_ID"
+python run_research_session.py --store "$STORE" show-factor-pool "$POOL_RUN_ID"
+```
+
+训练期报告包含逐日秩相关、基于平均绝对相关性的完全链接聚类，以及从候选和标签秩中分别扣除基线因子解释部分所得的偏秩相关。确认时使用固定岭回归。每个候选的两组模型在同一批训练行拟合，在同一批确认行比较。每日特征排名先按当时可见的完整因子值形成，两组共同使用已经兑现的标签。各候选可能有不同的共同样本，报告逐项记录覆盖率、日期数和最后一个使用的标签结束日。
+
+确认族沿用 HAC 和 Holm 校正，报告区分增量获得支持、增量未得到支持及证据不足。同窗不能另开单因子或因子池确认，已封存的最终留出期也不能用于该实验。报告和冻结的基线版本保存在 SQLite 中。确认结果用于判断候选对该预测模型的增量，组合准入还需要独立的扣费验证。行业和风格暴露、逐项剔除消融与组合稳定性尚未接入这条命令。
+
 ### 研究会话终端界面（TUI，可选）
 
 TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：
