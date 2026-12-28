@@ -13,6 +13,7 @@ from scipy.spatial.distance import squareform
 from alphax.checkpoint import lock_run
 from alphax.confirmation_windows import assert_unexposed, reserved_confirmation
 from alphax.factor_dsl import canonical_expression, evaluate_expression
+from alphax.factor_search import show_search
 from alphax.holdout_firewall import (
     assert_development_evidence, assert_development_window, check_scope_window, check_shared_window,
     require_authoritative_store,
@@ -232,7 +233,8 @@ class FactorPoolOptimizer:
 
     def freeze(self, session_id, config):
         require_authoritative_store(self.sessions.root)
-        if not isinstance(config, dict) or set(config) != {"baseline", "candidates", "policy"}:
+        fields = {"baseline", "candidates", "policy"}
+        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id"}:
             raise ValueError("Factor pool config needs baseline, candidates and policy")
         scope = build_scope_snapshot(self.sessions.session(session_id)["scope"])
         verify_scope_snapshot(scope)
@@ -251,6 +253,18 @@ class FactorPoolOptimizer:
             "policy": validation_policy(config["policy"], scope, SUPPORTED_HORIZONS),
             "model": _MODEL, "alpha": _ALPHA, "correction": "holm",
         }
+        if "search_id" in config:
+            source = show_search(self.sessions, config["search_id"], full=True)
+            report, original = source["report"], source["protocol"]["scope"]
+            if report is None or self._identity(scope) != self._identity(original):
+                raise ValueError("Source factor search must be completed and use the same market, universe and panel")
+            options = {item["id"]: item["expression"] for item in report["pool_candidates"]}
+            if any(options.get(name) != expression for name, expression in candidates.items()):
+                raise ValueError("Pool candidate definitions must match the registered search shortlist")
+            manifest["source_search"] = {
+                "id": source["search_id"], "report_sha256": source["report_sha256"],
+                "development_attempts": report["development_attempts"],
+            }
         identifier = digest(manifest)
         start, end = self._window(manifest)
         identity = self._identity(scope)

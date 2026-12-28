@@ -15,10 +15,12 @@ import sys
 from alphax.research_session import ResearchSessions
 from alphax.research_branches import MAIN_BRANCH
 from alphax.checkpoint import publish_json
+from alphax.factor_search import register_search, show_search
 from factor_pool_optimizer import FactorPoolOptimizer
 from research_pair import evaluate_pair, prepare_scope
 from research_protocol import ResearchProtocol
 from holdout_runner import seal_holdout
+from local_factor_search import run_search
 
 
 def _run_ts_tui(args) -> int:
@@ -110,6 +112,15 @@ def main():
     ):
         pool = commands.add_parser(command, help=help_text)
         pool.add_argument("pool_run_id")
+    local_search = commands.add_parser("register-factor-search", help="Register hypotheses for a local factor search")
+    local_search.add_argument("session_id")
+    local_search.add_argument("--config", type=Path, required=True)
+    for command, help_text in (
+        ("run-factor-search", "Run or resume the registered local search"),
+        ("show-factor-search", "Inspect the full search ledger and shortlist"),
+    ):
+        search = commands.add_parser(command, help=help_text)
+        search.add_argument("search_id")
     seal = commands.add_parser("seal-holdout", help="Reserve a window for the final evaluator")
     seal.add_argument("session_id")
     seal.add_argument("--panel", type=Path, required=True, help="Panel available to the final evaluator")
@@ -172,6 +183,13 @@ def main():
             output = FactorPoolOptimizer(sessions).run(args.pool_run_id)
         elif args.command == "show-factor-pool":
             output = FactorPoolOptimizer(sessions).show(args.pool_run_id)
+        elif args.command == "register-factor-search":
+            config = json.loads(args.config.read_text(encoding="utf-8"))
+            output = register_search(sessions, args.session_id, config)
+        elif args.command == "run-factor-search":
+            output = run_search(sessions, args.search_id)
+        elif args.command == "show-factor-search":
+            output = show_search(sessions, args.search_id, full=True)
         elif args.command == "seal-holdout":
             output = seal_holdout(sessions, args.session_id, args.panel, args.start, args.end, args.seen_through)
         else:

@@ -19,7 +19,7 @@ from .holdout_firewall import SCHEMA as HOLDOUT_SCHEMA
 from .research_knowledge import SCHEMA as KNOWLEDGE_SCHEMA, backfill_knowledge
 
 
-EXPERIMENT_SCHEMA_VERSION = 6
+EXPERIMENT_SCHEMA_VERSION = 7
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -179,6 +179,32 @@ _EXPERIMENT_TABLES = (
         report_json TEXT,
         report_sha256 TEXT,
         CHECK((report_json IS NULL) = (report_sha256 IS NULL))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS factor_search_runs(
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(id),
+        market TEXT NOT NULL,
+        universe TEXT NOT NULL,
+        panel_sha256 TEXT NOT NULL,
+        window_start TEXT NOT NULL,
+        window_end TEXT NOT NULL,
+        manifest_json TEXT NOT NULL,
+        registered_at TEXT NOT NULL,
+        started_at TEXT,
+        status TEXT NOT NULL DEFAULT 'registered' CHECK(status IN ('registered','running','interrupted','completed')),
+        report_json TEXT,
+        report_sha256 TEXT,
+        CHECK((report_json IS NULL) = (report_sha256 IS NULL))
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS factor_search_attempts(
+        run_id TEXT NOT NULL REFERENCES factor_search_runs(id),
+        slot INTEGER NOT NULL,
+        payload_json TEXT NOT NULL,
+        PRIMARY KEY(run_id,slot)
     )
     """,
     "CREATE INDEX IF NOT EXISTS experiment_evidence_revision "

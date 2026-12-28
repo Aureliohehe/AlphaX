@@ -354,6 +354,39 @@ python run_research_session.py --store "$STORE" show-factor-pool "$POOL_RUN_ID"
 
 确认族沿用 HAC 和 Holm 校正，报告区分增量获得支持、增量未得到支持及证据不足。同窗不能另开单因子或因子池确认，已封存的最终留出期也不能用于该实验。报告和冻结的基线版本保存在 SQLite 中。确认结果用于判断候选对该预测模型的增量，组合准入还需要独立的扣费验证。行业和风格暴露、逐项剔除消融与组合稳定性尚未接入这条命令。
 
+### 假设驱动的本地因子搜索
+
+向 Agent 描述假设、种子表达式和允许的变异，它可用 `register_factor_search` 登记。也可以将下列配置放在会话存储目录的 `search.json`，由 CLI 登记。
+
+```json
+{
+  "directions": [{
+    "id": "volume",
+    "hypothesis": "成交量冲击的预测信息可能在更短窗口更强。",
+    "seeds": [{"op": "ts_mean", "feature": "volume_ratio_20d", "window": 10}],
+    "fields": ["volume_ratio_20d"],
+    "operators": ["ts_mean", "ts_std", "rank", "difference"],
+    "windows": [5, 10, 20]
+  }],
+  "budget": 48,
+  "folds": 3,
+  "shortlist_size": 6
+}
+```
+
+可选的 `reference_factors` 接收已知因子的 `id` 和 `expression` 列表，作为去重参照。
+
+```bash
+python run_research_session.py --store "$STORE" register-factor-search "$SESSION_ID" --config "$STORE/search.json"
+# 从登记结果取得 SEARCH_ID
+python run_research_session.py --store "$STORE" run-factor-search "$SEARCH_ID"
+python run_research_session.py --store "$STORE" show-factor-search "$SEARCH_ID"
+```
+
+研究者启动 CLI 后，程序轮转研究方向，按窗口、兼容算子和同方向种子组合生成局部变体。每个名额都有记录，重复、失败和中断也占预算。同一编号可从已有记录续跑。评估只使用训练期已兑现标签，短名单按 1 日目标的逐折稳定性排序，报告同时保留 5 日指标。输出在足够共同样本上过于相似时只保留排名靠前者。封存留出窗和未揭晓的确认窗都禁止用于搜索。
+
+Agent 可从同一会话用 `show_factor_search` 读取进度和候选摘要。完整报告中 `pool_candidates` 可作为因子池确认的 `candidates`，并在池配置中加上 `search_id` 以核对表达式、保留来源和尝试台账。为确认族准备配置时也可引用报告中的 `development_attempts`。本地搜索结果属于开发证据，正式确认需使用独立窗口。
+
 ### 研究会话终端界面（TUI，可选）
 
 TUI 位于仓库 `report/tui/`（TypeScript + React + Ink），需要 Node.js `^22.19 || >=24` 和 npm；核心 Python 环境不安装 Textual。首次使用先安装核心 Python 环境和 Node 依赖并构建：

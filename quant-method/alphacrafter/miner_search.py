@@ -10,13 +10,14 @@ from alphax.factor_dsl import Candidate, candidate_expression_spec, evaluate_can
 from alphax.miner_metrics import PAPER_HORIZON_THRESHOLDS, evaluate_score
 
 
-def rolling_feedback(frame, candidate, available, targets, label_ends, folds=3):
+def rolling_feedback(frame, candidate, available, targets, label_ends, folds=3, *, score=None):
     dates = frame["date"]
     sessions = np.sort(dates.unique())
     if folds < 2 or len(sessions) < (folds + 1) * 5:
         raise ValueError("Search needs >=2 folds and >=5 sessions per block")
     blocks = np.array_split(sessions, folds + 1)
-    score = evaluate_candidate_score(candidate, frame, dates)
+    if score is None:
+        score = evaluate_candidate_score(candidate, frame, dates)
     records = []
     directions = []
     for index, block in enumerate(blocks[1:], 1):

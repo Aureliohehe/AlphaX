@@ -19,6 +19,7 @@ from . import research_experiments, research_knowledge
 from .agent_model import ChatCompletionsModel
 from .checkpoint import RunLockBusy, lock_run, publish_json
 from .factor_dsl import canonical_expression
+from .factor_search import register_search, show_search
 from .holdout_firewall import assert_development_window, check_scope_window
 from .miner_memory import MinerMemory, digest, encode, utc_now
 from .research_agent import AgentEvent, Message, ResearchContext, RunLimits, Tool, ToolCall, research_tools, run_agent
@@ -1751,6 +1752,19 @@ class ResearchSessions:
                 'Suggest a relationship for human review. Pass relationship with source and target '
                 'objects containing experiment_id and revision, and kind equal to same_hypothesis or related_hypothesis.',
                 ("relationship",), lambda args: self.propose_knowledge_link(session_id, args["relationship"]),
+            ),
+            Tool(
+                "register_factor_search",
+                "Register a training-only search for the researcher to start from the CLI. "
+                "Pass config.directions, a list of objects containing id, hypothesis, safe seed ASTs in seeds, "
+                "approved fields, permitted operators and allowed windows. Optional config keys are budget, folds, "
+                "shortlist_size and reference_factors (id and expression objects).",
+                ("config",), lambda args: register_search(self, session_id, args["config"]),
+            ),
+            Tool(
+                "show_factor_search",
+                "Read a local factor search from this session. Pass search.id. Results are exploratory candidates.",
+                ("search",), lambda args: show_search(self, args["search"].get("id"), session_id=session_id),
             ),
             Tool(
                 "propose_research_plan",
