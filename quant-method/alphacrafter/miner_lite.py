@@ -126,6 +126,7 @@ def main() -> None:
     parser = build_parser(base)
     args = parser.parse_args()
     research_brief = None
+    brief_payload = None
 
     def progress(phase, **counts):
         if research_brief:
@@ -138,10 +139,10 @@ def main() -> None:
             assert_development_evidence(None, args.research_brief_file)
             research_brief = args.research_brief_file.read_text(encoding="utf-8").strip()
             try:
-                evidence = json.loads(research_brief)
+                brief_payload = json.loads(research_brief)
             except json.JSONDecodeError:
-                evidence = None
-            assert_development_evidence(evidence)
+                pass
+            assert_development_evidence(brief_payload)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
         if not 1 <= len(research_brief) <= 4000:
@@ -213,6 +214,12 @@ def main() -> None:
     try:
         validate_windows(windows)
         as_of = session_date(args.as_of if args.as_of else frame["date"].max())
+        if isinstance(brief_payload, dict) and brief_payload.get("kind") == "factor_pool_model_feedback":
+            observed = session_date(brief_payload.get("available_after"))
+            if observed > min(as_of, session_date(args.train_end)) or observed >= session_date(args.validation_start):
+                raise ValueError("Model feedback must be available by training cutoff and precede validation")
+            if args.research_market != brief_payload.get("market"):
+                raise ValueError("Model feedback market differs from Miner research market")
         if os.environ.get("ALPHAX_RESEARCH_STORE"):
             from trader_lite import file_fingerprint
 

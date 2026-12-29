@@ -354,6 +354,35 @@ python run_research_session.py --store "$STORE" show-factor-pool "$POOL_RUN_ID"
 
 确认族沿用 HAC 和 Holm 校正，报告区分增量获得支持、增量未得到支持及证据不足。同窗不能另开单因子或因子池确认，已封存的最终留出期也不能用于该实验。报告和冻结的基线版本保存在 SQLite 中。确认结果用于判断候选对该预测模型的增量，组合准入还需要独立的扣费验证。行业和风格暴露、逐项剔除消融与组合稳定性尚未接入这条命令。
 
+### 因子池与固定模型族联合实验
+
+在 `freeze-factor-pool` 的配置中增加 `models` 即可登记一组预测模型。保留原有的 `baseline`、`candidates`、`policy`，以及可选的本地搜索来源 `search_id`。下例是需要合并到原配置的字段，`core` 替换为基线中的因子 ID。
+
+```json
+{
+  "portfolio_top_k": 10,
+  "models": [
+    {"id": "linear", "family": "ridge", "features": ["core"], "target": "rank",
+     "sample_weight": "equal_session", "lookback": 120, "refit_every": 20,
+     "params": {"penalty": 0.01}},
+    {"id": "trees", "family": "xgboost", "target": "raw",
+     "params": {"max_depth": 3, "n_estimators": 50, "learning_rate": 0.03, "loss": "pseudo_huber"}}
+  ]
+}
+```
+
+每个模型用指定基线特征拟合对照组，逐一添加候选后在相同股票和日期上重新拟合。模型列表上限为 8，跨全部模型和候选统一做 Holm 校正。每项结论衡量该候选对指定模型的增量。不同模型若选择不同特征或样本，不能用各自的候选增量推断模型本身更优。
+
+预测周期沿用 `policy.horizon` 的 1d 或 5d。学习目标支持原收益 `raw` 和逐日截面排名 `rank`。权重支持等样本 `uniform` 和等交易日 `equal_session`。默认在开发窗拟合一次，指定 `refit_every` 后按验证交易日滚动重训，只使用原开发窗和已过去的验证日中、在本次信号日前已经兑现的标签。开发窗与验证窗之间的空档不参与训练。每次拟合记录首个信号日、样本数和最后标签兑现日。模型配置、特征 AST、引擎版本和代码版本一起冻结。XGBoost 需安装项目的 qlib 可选依赖。
+
+报告含每个候选的配对 Rank IC 增量，以及固定 Top K 等权组合的逐日毛目标收益差和重合持仓数。组合先选股再检查标签，两组任一持仓缺标签时跳过该对日期。5 日目标可能重叠，报告只计算信号日均值。每项比较的 `predictions.path` 指向经过指纹登记的 Qlib CSV。将其传给 `qlib_portfolio_backtest.py --predictions`，选择 `--signal-column prediction` 或 `control_prediction`，并指定验证期起止日期，可分别回放两组组合。
+
+完成 `confirm-factor-pool` 后，用以下命令把一项比较交回 Miner。将输出文件传给下一轮 Miner 的 `--research-brief-file`，并设置 `--research-market`。反馈必须在新训练截止日之前或当日已经可用，新验证窗必须晚于反馈窗口。
+
+```bash
+python run_research_session.py --store "$STORE" model-feedback "$POOL_ID" --model trees --candidate "$CANDIDATE_ID" > model-feedback.json
+```
+
 ### 假设驱动的本地因子搜索
 
 向 Agent 描述假设、种子表达式和允许的变异，它可用 `register_factor_search` 登记。也可以将下列配置放在会话存储目录的 `search.json`，由 CLI 登记。

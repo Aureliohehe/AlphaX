@@ -112,6 +112,10 @@ def main():
     ):
         pool = commands.add_parser(command, help=help_text)
         pool.add_argument("pool_run_id")
+    feedback = commands.add_parser("model-feedback", help="Export one model/candidate diagnostic for Miner")
+    feedback.add_argument("pool_run_id")
+    feedback.add_argument("--model", required=True)
+    feedback.add_argument("--candidate", required=True)
     local_search = commands.add_parser("register-factor-search", help="Register hypotheses for a local factor search")
     local_search.add_argument("session_id")
     local_search.add_argument("--config", type=Path, required=True)
@@ -183,6 +187,8 @@ def main():
             output = FactorPoolOptimizer(sessions).run(args.pool_run_id)
         elif args.command == "show-factor-pool":
             output = FactorPoolOptimizer(sessions).show(args.pool_run_id)
+        elif args.command == "model-feedback":
+            output = FactorPoolOptimizer(sessions).miner_feedback(args.pool_run_id, args.model, args.candidate)
         elif args.command == "register-factor-search":
             config = json.loads(args.config.read_text(encoding="utf-8"))
             output = register_search(sessions, args.session_id, config)

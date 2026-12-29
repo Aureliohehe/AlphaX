@@ -1,5 +1,6 @@
 """Exercise the managed pool gate with duplicate, complementary and noise factors."""
 
+from importlib.util import find_spec
 import json
 from pathlib import Path
 import subprocess
@@ -99,6 +100,41 @@ class FactorPoolOptimizerTests(unittest.TestCase):
                             for cluster in report["development_correlations"]["clusters"]))
         self.assertGreater(tests["complement"]["development"]["partial_rank_ic"], 0.4)
         self.assertEqual(self.optimizer.run(frozen["id"]), result)
+
+    def test_model_registry_walk_forward_and_feedback(self):
+        models = [{"id": "recent", "family": "ridge", "features": ["core"], "target": "raw",
+                   "lookback": 25, "refit_every": 10, "sample_weight": "equal_session"}]
+        if find_spec("xgboost"):
+            models.append({"id": "trees", "family": "xgboost", "params": {"loss": "pseudo_huber"}})
+        config = self.config | {"models": models, "candidates": [self.factor("complement")], "portfolio_top_k": 5}
+        frozen = self.optimizer.freeze(self.session, config)
+        report = self.optimizer.run(frozen["id"])["report"]
+        self.assertEqual(len(report["tests"]), len(models))
+        for test in report["tests"]:
+            fits = test["training"]["fits"]
+            self.assertEqual(len(fits), 5 if test["model_id"] == "recent" else 1)
+            if test["model_id"] == "recent":
+                self.assertEqual(fits[0]["first_training_signal"], self.day(55))
+                self.assertEqual(fits[-1]["first_training_signal"], self.day(105))
+            self.assertTrue(all(fit["last_label_end"] < fit["first_signal"] for fit in fits))
+            self.assertGreater(test["portfolio"]["paired_sessions"], 30)
+            self.assertGreater(test["portfolio"]["mean_gross_target_delta"], 0)
+            signals = pd.read_csv(test["predictions"]["path"], parse_dates=["datetime"])
+            self.assertEqual(set(signals.columns), {"datetime", "instrument", "prediction", "control_prediction"})
+            self.assertEqual(signals.datetime.min(), self.dates[90])
+            self.assertEqual(signals.datetime.max(), self.dates[139])
+            feedback = self.optimizer.miner_feedback(frozen["id"], test["model_id"], "complement")
+            self.assertEqual(feedback["available_after"], self.day(139))
+            self.assertEqual(feedback["verdict"], test["verdict"])
+            self.assertEqual(feedback["candidate"], "complement")
+        self.assertEqual(self.optimizer.run(frozen["id"])["report"], report)
+
+    def test_registry_rejects_unregistered_models_and_features(self):
+        for spec in ({"family": "custom"}, {"family": "ridge", "params": {"script": "test"}},
+                     {"family": "ridge", "features": ["complement"]},
+                     {"family": "ridge", "refit_every": 0}):
+            with self.subTest(spec=spec), self.assertRaises(ValueError):
+                self.optimizer.freeze(self.session, self.config | {"models": [dict(id="one", **spec)]})
 
     def test_registry_blocks_retesting_and_final_holdout_use(self):
         frozen = self.optimizer.freeze(self.session, self.config)

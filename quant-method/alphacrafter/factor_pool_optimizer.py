@@ -18,6 +18,7 @@ from alphax.holdout_firewall import (
     assert_development_evidence, assert_development_window, check_scope_window, check_shared_window,
     require_authoritative_store,
 )
+from alphax.model_registry import ModelRegistry, walk_forward
 from alphax.miner_memory import digest, encode, utc_now
 from alphax.miner_metrics import evaluate_score
 from alphax.research_experiments import SUPPORTED_HORIZONS, build_scope_snapshot, verify_scope_snapshot
@@ -26,6 +27,7 @@ from alphax.statistical_validation import holm, paired_hac
 from research_pair import _TARGETS, _compare, _read_panel
 from research_protocol import validation_policy
 from temporal import calendar_audit, label_end_dates, purged_mask, read_calendar, session_date
+from trader_lite import file_fingerprint
 from weekly_xgboost import residual_factor_rank
 
 
@@ -119,7 +121,28 @@ def _residual_ic(sample, dates, target):
     return {"partial_rank_ic": float(np.mean(daily)) if daily else None, "sessions": len(daily)}
 
 
-def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candidate, manifest):
+def _portfolio_diagnostic(frame, predictions, target, eligible, sessions, top_k):
+    # Select on scores before inspecting label availability; ties resolve by ticker.
+    rows = frame[["date", "ticker"]].assign(**predictions, realized=target.where(eligible))
+    rows = rows.dropna(subset=["control", "variant"])
+    daily = []
+    for day, sample in rows.groupby("date", sort=True):
+        if len(sample) < top_k:
+            continue
+        selected = {role: sample.sort_values([role, "ticker"], ascending=[False, True]).head(top_k)
+                    for role in predictions}
+        if any(group["realized"].isna().any() for group in selected.values()):
+            continue
+        returns = {role: float(group["realized"].mean()) for role, group in selected.items()}
+        overlap = len(set(selected["control"].ticker) & set(selected["variant"].ticker))
+        daily.append({"date": day.date().isoformat(), **returns,
+                      "delta": returns["variant"] - returns["control"], "common_holdings": overlap})
+    return {"top_k": top_k, "eligible_signal_sessions": len(sessions), "paired_sessions": len(daily),
+            "mean_gross_target_delta": float(np.mean([row["delta"] for row in daily])) if daily else None,
+            "daily": daily}
+
+
+def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candidate, manifest, spec=None, prediction_path=None):
     dates = frame["date"]
     train_mask, confirm_mask, confirm_sessions = windows
     target_present = target.notna()
@@ -138,6 +161,12 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     if fit_ready:
         train_summary["last_label_end"] = ends.loc[training.index].max().date().isoformat()
         development = _residual_ic(training, dates.loc[training.index], labels)
+    if spec is not None:
+        start, end = manifest["scope"]["windows"]["train"]
+        development_days = pd.DatetimeIndex(dates[dates.between(start, end)].unique()).sort_values()
+        predictions, train_summary["fits"] = walk_forward(
+            spec, ranks, target, dates, ends, train_mask, development_days, confirm_sessions, base_names, candidate)
+    elif fit_ready:
         for role, inputs in (("control", base_names), ("variant", columns)):
             fit = _ridge_predict(training[inputs], labels, confirmation[inputs], manifest["model"]["penalty"])
             predictions[role].loc[fit.index] = fit
@@ -151,8 +180,22 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     sample = comparison["sample"]
     coverage = sample["paired_rows"] / sample["eligible_rows"] if sample["eligible_rows"] else 0.
     stats = paired_hac(daily_delta, manifest["policy"]["hac_lags"], manifest["policy"]["min_delta_rank_ic"])
+    portfolio = {}
+    if spec is not None:
+        signals = frame[["date", "ticker"]].assign(prediction=predictions["variant"],
+                                                  control_prediction=predictions["control"]).dropna()
+        signals = signals.rename(columns={"date": "datetime", "ticker": "instrument"})
+        temporary = prediction_path.with_suffix(".tmp")
+        try:
+            signals.to_csv(temporary, index=False)
+            temporary.replace(prediction_path)
+        finally:
+            temporary.unlink(missing_ok=True)
+        portfolio["predictions"] = file_fingerprint(prediction_path)
+        portfolio["portfolio"] = _portfolio_diagnostic(frame, predictions, target, confirm_mask, confirm_sessions,
+                                                        manifest["portfolio_top_k"])
     return {
-        "id": candidate, "training": train_summary, "development": development,
+        **portfolio, "id": candidate, "training": train_summary, "development": development,
         "confirmation": {"sample": sample, "common_coverage": coverage,
                          "candidate_rank_ic": float(rank_ic) if np.isfinite(rank_ic) else None,
                          "baseline": comparison["control"], "augmented": comparison["variant"],
@@ -162,7 +205,7 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     }
 
 
-def _compare_pool(manifest):
+def _compare_pool(manifest, directory):
     scope, policy = manifest["scope"], manifest["policy"]
     factors = manifest["baseline"] | manifest["candidates"]
     train_start, train_end = scope["windows"]["train"]
@@ -185,8 +228,17 @@ def _compare_pool(manifest):
     development = dates.between(train_start, train_end)
     correlations = _development_correlations(scores.loc[development], dates.loc[development])
     baseline = list(manifest["baseline"])
-    tests = [_evaluate_candidate(frame, scores, ends, target, windows, baseline, candidate, manifest)
-             for candidate in manifest["candidates"]]
+    if "models" in manifest:
+        tests = []
+        for name, spec in manifest["models"].items():
+            for candidate in manifest["candidates"]:
+                prediction_path = directory / (digest([name, candidate]) + ".csv")
+                test = _evaluate_candidate(frame, scores, ends, target, windows, spec["features"], candidate,
+                                           manifest, spec, prediction_path)
+                tests.append(test | {"model_id": name})
+    else:
+        tests = [_evaluate_candidate(frame, scores, ends, target, windows, baseline, candidate, manifest)
+                 for candidate in manifest["candidates"]]
     for test, adjusted in zip(tests, holm([test["statistics"]["p_value"] for test in tests])):
         test["statistics"]["adjusted_p_value"] = adjusted
         reasons = []
@@ -205,7 +257,7 @@ def _compare_pool(manifest):
             reasons.append("Improvement did not pass the frozen effect threshold after Holm correction")
         test["reasons"] = reasons
     return {"evidence_purpose": "development_confirmation", "baseline_pool_id": manifest["baseline_pool_id"],
-            "model": manifest["model"], "target": _TARGETS[horizon],
+            **{k: manifest[k] for k in ("model", "models") if k in manifest}, "target": _TARGETS[horizon],
             "development_correlations": correlations, "tests": tests}
 
 
@@ -234,7 +286,7 @@ class FactorPoolOptimizer:
     def freeze(self, session_id, config):
         require_authoritative_store(self.sessions.root)
         fields = {"baseline", "candidates", "policy"}
-        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id"}:
+        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id", "models", "portfolio_top_k"}:
             raise ValueError("Factor pool config needs baseline, candidates and policy")
         scope = build_scope_snapshot(self.sessions.session(session_id)["scope"])
         verify_scope_snapshot(scope)
@@ -253,6 +305,16 @@ class FactorPoolOptimizer:
             "policy": validation_policy(config["policy"], scope, SUPPORTED_HORIZONS),
             "model": _MODEL, "alpha": _ALPHA, "correction": "holm",
         }
+        if "models" in config:
+            manifest.pop("model")
+            manifest["schema_version"] = 2
+            manifest["models"] = ModelRegistry.register(config["models"], baseline)
+            top_k = config.get("portfolio_top_k", 10)
+            if type(top_k) is not int or not 1 <= top_k <= 500:
+                raise ValueError("portfolio_top_k must be between 1 and 500")
+            manifest["portfolio_top_k"] = top_k
+        elif "portfolio_top_k" in config:
+            raise ValueError("portfolio_top_k requires registered models")
         if "search_id" in config:
             source = show_search(self.sessions, config["search_id"], full=True)
             report, original = source["report"], source["protocol"]["scope"]
@@ -302,6 +364,34 @@ class FactorPoolOptimizer:
                     "status": "completed" if report is not None else "frozen",
                     "report_sha256": row["report_sha256"], "report": report}
 
+    def miner_feedback(self, identifier, model_id, candidate):
+        study = self.show(identifier)
+        if study["status"] != "completed" or model_id not in study["protocol"].get("models", {}):
+            raise ValueError("Miner feedback requires a completed registered model experiment")
+        test = next((row for row in study["report"]["tests"]
+                     if row["id"] == candidate and row["model_id"] == model_id), None)
+        if test is None:
+            raise ValueError("Unknown model/candidate comparison")
+        manifest = study["protocol"]
+        brief = {"kind": "factor_pool_model_feedback", "run_id": identifier, "report_sha256": study["report_sha256"],
+                "available_after": manifest["policy"]["validation_end"], "market": manifest["scope"]["market"],
+                "model_id": model_id, "model_spec": manifest["models"][model_id],
+                "candidate": candidate, "expression": manifest["candidates"][candidate],
+                "horizon": manifest["policy"]["horizon"], "verdict": test["verdict"], "reasons": test["reasons"],
+                "delta_rank_ic": test["confirmation"]["delta"]["rank_ic"],
+                "adjusted_p_value": test["statistics"]["adjusted_p_value"],
+                "gross_top_k_delta": test["portfolio"]["mean_gross_target_delta"],
+                "next_question": ("Test a distinct complementary exposure on a fresh window"
+                                  if test["verdict"] == "incremental_support" else
+                                  "Investigate redundancy and coverage before proposing a replacement")}
+
+        # The CLI pretty-prints JSON and Miner accepts a 4,000-character research brief.
+        if len(json.dumps(brief, ensure_ascii=False, indent=2)) > 4000:
+            features = brief["model_spec"]["features"]
+            brief["model_spec"] = brief["model_spec"] | {"features": {"count": len(features), "sha256": digest(features)}}
+            brief["expression"] = {"sha256": digest(brief["expression"])}
+        return brief
+
     def run(self, identifier):
         require_authoritative_store(self.sessions.root)
         study = self.show(identifier)
@@ -325,7 +415,7 @@ class FactorPoolOptimizer:
                 self._guard(db, manifest)
                 db.execute("UPDATE factor_pool_runs SET started_at=COALESCE(started_at,?) WHERE id=?",
                            (utc_now(), identifier))
-            report = _compare_pool(manifest) | {"factor_pool_run_id": identifier}
+            report = _compare_pool(manifest, directory) | {"factor_pool_run_id": identifier}
             verify_scope_snapshot(scope)
             if code_version_snapshot(exclude_paths=(self.sessions.root,)) != manifest["code_version"]:
                 raise ValueError("Factor pool code changed during confirmation")
