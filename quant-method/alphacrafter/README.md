@@ -373,6 +373,8 @@ python run_research_session.py --store "$STORE" show-factor-pool "$POOL_RUN_ID"
 
 每个模型用指定基线特征拟合对照组，逐一添加候选后在相同股票和日期上重新拟合。模型列表上限为 8，跨全部模型和候选统一做 Holm 校正。每项结论衡量该候选对指定模型的增量。不同模型若选择不同特征或样本，不能用各自的候选增量推断模型本身更优。
 
+在配置顶层设置 `"reference_model": "linear"` 可同时检验更换模型配置的增量。所有模型需登记相同的基线特征。对每个候选，程序固定增广特征集，在共同验证样本上比较挑战模型与参照模型的预测和 Top K 组合。报告的 `model_comparisons` 保存这些比较，并与候选增量检验一起做 Holm 校正。若模型同时改变了目标、权重或训练窗口，结论对应整套配置。
+
 预测周期沿用 `policy.horizon` 的 1d 或 5d。学习目标支持原收益 `raw` 和逐日截面排名 `rank`。权重支持等样本 `uniform` 和等交易日 `equal_session`。默认在开发窗拟合一次，指定 `refit_every` 后按验证交易日滚动重训，只使用原开发窗和已过去的验证日中、在本次信号日前已经兑现的标签。开发窗与验证窗之间的空档不参与训练。每次拟合记录首个信号日、样本数和最后标签兑现日。模型配置、特征 AST、引擎版本和代码版本一起冻结。XGBoost 需安装项目的 qlib 可选依赖。
 
 报告含每个候选的配对 Rank IC 增量，以及固定 Top K 等权组合的逐日毛目标收益差和重合持仓数。组合先选股再检查标签，两组任一持仓缺标签时跳过该对日期。5 日目标可能重叠，报告只计算信号日均值。每项比较的 `predictions.path` 指向经过指纹登记的 Qlib CSV。将其传给 `qlib_portfolio_backtest.py --predictions`，选择 `--signal-column prediction` 或 `control_prediction`，并指定验证期起止日期，可分别回放两组组合。

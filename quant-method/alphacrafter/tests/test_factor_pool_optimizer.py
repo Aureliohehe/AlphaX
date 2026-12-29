@@ -129,6 +129,22 @@ class FactorPoolOptimizerTests(unittest.TestCase):
             self.assertEqual(feedback["candidate"], "complement")
         self.assertEqual(self.optimizer.run(frozen["id"])["report"], report)
 
+    def test_direct_model_comparison_freezes_features_and_pairs_scores(self):
+        models = [{"id": "control", "family": "ridge"},
+                  {"id": "challenger", "family": "ridge", "params": {"penalty": 1.0}}]
+        config = self.config | {"models": models, "reference_model": "control",
+                                "candidates": [self.factor("complement")]}
+        with self.assertRaisesRegex(ValueError, "identical baseline features"):
+            self.optimizer.freeze(self.session, config | {"models": [models[0], models[1] | {"features": ["core"]}]})
+        report = self.optimizer.run(self.optimizer.freeze(self.session, config)["id"])["report"]
+        brief = self.optimizer.miner_feedback(report["factor_pool_run_id"], "challenger", "complement")
+        self.assertEqual(brief["model_comparison"]["reference_model"], "control")
+        comparison, = report["model_comparisons"]
+        self.assertEqual((comparison["reference_model"], comparison["model_id"]), ("control", "challenger"))
+        self.assertGreater(comparison["confirmation"]["sample"]["paired_sessions"], 30)
+        self.assertIn("adjusted_p_value", comparison["statistics"])
+        self.assertGreater(comparison["portfolio"]["paired_sessions"], 30)
+
     def test_registry_rejects_unregistered_models_and_features(self):
         for spec in ({"family": "custom"}, {"family": "ridge", "params": {"script": "test"}},
                      {"family": "ridge", "features": ["complement"]},

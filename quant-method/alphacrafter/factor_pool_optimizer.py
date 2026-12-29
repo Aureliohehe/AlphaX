@@ -142,7 +142,7 @@ def _portfolio_diagnostic(frame, predictions, target, eligible, sessions, top_k)
             "daily": daily}
 
 
-def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candidate, manifest, spec=None, prediction_path=None):
+def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candidate, manifest, spec=None, prediction_path=None, model_scores=None, model_id=None):
     dates = frame["date"]
     train_mask, confirm_mask, confirm_sessions = windows
     target_present = target.notna()
@@ -182,6 +182,8 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     stats = paired_hac(daily_delta, manifest["policy"]["hac_lags"], manifest["policy"]["min_delta_rank_ic"])
     portfolio = {}
     if spec is not None:
+        if model_scores is not None:
+            model_scores[model_id] = predictions["variant"]
         signals = frame[["date", "ticker"]].assign(prediction=predictions["variant"],
                                                   control_prediction=predictions["control"]).dropna()
         signals = signals.rename(columns={"date": "datetime", "ticker": "instrument"})
@@ -228,18 +230,35 @@ def _compare_pool(manifest, directory):
     development = dates.between(train_start, train_end)
     correlations = _development_correlations(scores.loc[development], dates.loc[development])
     baseline = list(manifest["baseline"])
+    comparisons = []
+    reference = manifest.get("reference_model")
     if "models" in manifest:
         tests = []
-        for name, spec in manifest["models"].items():
-            for candidate in manifest["candidates"]:
+        for candidate in manifest["candidates"]:
+            forecasts = {}
+            for name, spec in manifest["models"].items():
                 prediction_path = directory / (digest([name, candidate]) + ".csv")
                 test = _evaluate_candidate(frame, scores, ends, target, windows, spec["features"], candidate,
-                                           manifest, spec, prediction_path)
+                                           manifest, spec, prediction_path, forecasts if reference else None, name)
                 tests.append(test | {"model_id": name})
+            if reference:
+                eligible = confirm_mask & target.notna()
+                for name in sorted(forecasts.keys() - {reference}):
+                    paired = {"control": forecasts[reference], "variant": forecasts[name]}
+                    metrics = _compare(dates, frame["ticker"], paired, target, eligible, ends, session_index=windows[2])
+                    deltas = metrics.pop("daily_rank_ic_delta")
+                    sample = metrics["sample"]
+                    metrics["common_coverage"] = sample["paired_rows"] / max(1, sample["eligible_rows"])
+                    comparisons.append({"id": candidate, "reference_model": reference, "model_id": name,
+                                        "confirmation": metrics,
+                                        "statistics": paired_hac(deltas, policy["hac_lags"], policy["min_delta_rank_ic"]),
+                                        "portfolio": _portfolio_diagnostic(frame, paired, target, confirm_mask,
+                                                                           windows[2], manifest["portfolio_top_k"])})
     else:
         tests = [_evaluate_candidate(frame, scores, ends, target, windows, baseline, candidate, manifest)
                  for candidate in manifest["candidates"]]
-    for test, adjusted in zip(tests, holm([test["statistics"]["p_value"] for test in tests])):
+    family = tests + comparisons
+    for test, adjusted in zip(family, holm([test["statistics"]["p_value"] for test in family])):
         test["statistics"]["adjusted_p_value"] = adjusted
         reasons = []
         if test["statistics"]["observations"] < policy["min_paired_sessions"]:
@@ -258,7 +277,8 @@ def _compare_pool(manifest, directory):
         test["reasons"] = reasons
     return {"evidence_purpose": "development_confirmation", "baseline_pool_id": manifest["baseline_pool_id"],
             **{k: manifest[k] for k in ("model", "models") if k in manifest}, "target": _TARGETS[horizon],
-            "development_correlations": correlations, "tests": tests}
+            "development_correlations": correlations, "tests": tests,
+            **({"model_comparisons": comparisons} if reference else {})}
 
 
 class FactorPoolOptimizer:
@@ -286,7 +306,7 @@ class FactorPoolOptimizer:
     def freeze(self, session_id, config):
         require_authoritative_store(self.sessions.root)
         fields = {"baseline", "candidates", "policy"}
-        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id", "models", "portfolio_top_k"}:
+        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id", "models", "portfolio_top_k", "reference_model"}:
             raise ValueError("Factor pool config needs baseline, candidates and policy")
         scope = build_scope_snapshot(self.sessions.session(session_id)["scope"])
         verify_scope_snapshot(scope)
@@ -315,6 +335,14 @@ class FactorPoolOptimizer:
             manifest["portfolio_top_k"] = top_k
         elif "portfolio_top_k" in config:
             raise ValueError("portfolio_top_k requires registered models")
+        if "reference_model" in config:
+            models = manifest.get("models", {})
+            reference = config["reference_model"]
+            if not isinstance(reference, str) or reference not in models or len(models) < 2:
+                raise ValueError("reference_model requires at least two models and a registered model ID")
+            if any(spec["features"] != models[reference]["features"] for spec in models.values()):
+                raise ValueError("Direct model comparisons require identical baseline features")
+            manifest["reference_model"] = reference
         if "search_id" in config:
             source = show_search(self.sessions, config["search_id"], full=True)
             report, original = source["report"], source["protocol"]["scope"]
@@ -384,6 +412,16 @@ class FactorPoolOptimizer:
                 "next_question": ("Test a distinct complementary exposure on a fresh window"
                                   if test["verdict"] == "incremental_support" else
                                   "Investigate redundancy and coverage before proposing a replacement")}
+
+        for comparison in study["report"].get("model_comparisons", []):
+            if comparison["id"] == candidate and comparison["model_id"] == model_id:
+                brief["model_comparison"] = {
+                    "reference_model": comparison["reference_model"], "verdict": comparison["verdict"],
+                    "delta_rank_ic": comparison["confirmation"]["variant_minus_control"]["rank_ic"],
+                    "adjusted_p_value": comparison["statistics"]["adjusted_p_value"],
+                    "gross_top_k_delta": comparison["portfolio"]["mean_gross_target_delta"],
+                }
+                break
 
         # The CLI pretty-prints JSON and Miner accepts a 4,000-character research brief.
         if len(json.dumps(brief, ensure_ascii=False, indent=2)) > 4000:
