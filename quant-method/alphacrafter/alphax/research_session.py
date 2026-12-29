@@ -1643,6 +1643,14 @@ class ResearchSessions:
             return research_knowledge.review_link(db, link_id, decision)
 
     def _tools(self, session_id, scope, context, turn_id=None):
+        def execute_search(arguments):
+            from local_factor_search import run_search
+
+            identifier = arguments["search"]["id"]
+            show_search(self, identifier, session_id=session_id)
+            run_search(self, identifier)
+            return show_search(self, identifier, session_id=session_id)
+
         def recall(_arguments):
             path = scope["memory_db"]
             evidence = []
@@ -1755,11 +1763,18 @@ class ResearchSessions:
             ),
             Tool(
                 "register_factor_search",
-                "Register a training-only search for the researcher to start from the CLI. "
+                "Register a training-only local factor search. "
                 "Pass config.directions, a list of objects containing id, hypothesis, safe seed ASTs in seeds, "
-                "approved fields, permitted operators and allowed windows. Optional config keys are budget, folds, "
+                "approved fields, permitted operators and allowed windows. Directions can specify required_fields and "
+                "expected_sign (1 or -1 for raw 1-day Rank IC). Optional config keys are scheduler (feedback or "
+                "round_robin), budget, folds, "
                 "shortlist_size and reference_factors (id and expression objects).",
                 ("config",), lambda args: register_search(self, session_id, args["config"]),
+            ),
+            Tool(
+                "run_factor_search",
+                "Run or resume a registered training-only search in this session. Pass search.id.",
+                ("search",), execute_search,
             ),
             Tool(
                 "show_factor_search",

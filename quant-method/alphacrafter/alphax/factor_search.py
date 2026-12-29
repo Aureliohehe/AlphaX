@@ -8,7 +8,7 @@ import json
 from .confirmation_windows import pending_confirmation
 from .factor_dsl import (
     EXPRESSION_OPS, MAX_EXPRESSION_DEPTH, MAX_ROLLING_WINDOW, MIN_ROLLING_WINDOW,
-    canonical_expression,
+    canonical_expression, expression_features,
 )
 from .holdout_firewall import check_scope_window, require_authoritative_store
 from .miner_memory import digest, encode, utc_now
@@ -59,12 +59,15 @@ def search_expression(raw, direction):
         raise ValueError("Expression is outside the direction's operator or window list")
     if complexity(expression)["nodes"] > MAX_NODES:
         raise ValueError("Expression exceeds the local search node limit")
+    missing = set(direction.get("required_fields", [])) - set(expression_features(expression))
+    if missing:
+        raise ValueError("Missing hypothesis fields: " + ", ".join(sorted(missing)))
     return expression
 
 
 def _direction_config(raw, available):
     fields = {"id", "hypothesis", "seeds", "fields", "operators", "windows"}
-    if not isinstance(raw, dict) or set(raw) != fields:
+    if not isinstance(raw, dict) or not fields <= raw.keys() or raw.keys() - fields - {"required_fields", "expected_sign"}:
         raise ValueError("Each direction needs id, hypothesis, seeds, fields, operators and windows")
     for name in ("id", "hypothesis"):
         if not isinstance(raw[name], str) or not raw[name].strip():
@@ -84,13 +87,20 @@ def _direction_config(raw, available):
         raise ValueError("Each direction needs at least one seed and one approved field")
     normalized = {**raw, **allowed, "id": raw["id"].strip(), "hypothesis": raw["hypothesis"].strip(),
                   "windows": sorted(set(windows))}
+    if "required_fields" in raw:
+        required = raw["required_fields"]
+        if not isinstance(required, list) or any(field not in allowed["fields"] for field in required):
+            raise ValueError("required_fields must be a list of approved fields")
+        normalized["required_fields"] = sorted(set(required))
+    if "expected_sign" in raw and (type(raw["expected_sign"]) is not int or raw["expected_sign"] not in (-1, 1)):
+        raise ValueError("expected_sign must be 1 or -1 for raw one-day Rank IC")
     normalized["seeds"] = [search_expression(seed, normalized) for seed in raw["seeds"]]
     return normalized
 
 
 def _config(raw, available):
     if not isinstance(raw, dict) or not {"directions"} <= raw.keys() or raw.keys() - {
-        "directions", "reference_factors", "budget", "folds", "shortlist_size",
+        "directions", "reference_factors", "budget", "folds", "shortlist_size", "scheduler",
     }:
         raise ValueError("Search config needs directions and optional reference_factors, budget, folds, shortlist_size")
     if not isinstance(raw["directions"], list) or not raw["directions"]:
@@ -103,6 +113,10 @@ def _config(raw, available):
     for name, minimum in (("budget", len(directions)), ("folds", 2), ("shortlist_size", 1)):
         if type(options[name]) is not int or options[name] < minimum:
             raise ValueError(f"{name} must be an integer of at least {minimum}")
+    scheduler = raw.get("scheduler", "feedback")
+    if scheduler not in ("feedback", "round_robin"):
+        raise ValueError("scheduler must be feedback or round_robin")
+    options["scheduler"] = scheduler
     references = {}
     reference_factors = raw.get("reference_factors", [])
     if not isinstance(reference_factors, list):

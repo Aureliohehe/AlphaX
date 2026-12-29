@@ -171,6 +171,31 @@ class LocalFactorSearchTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "sealed final holdout"):
             self.create_session(self.sessions, 82)
 
+    def test_agent_runs_feedback_search_with_opposite_hypotheses(self):
+        base = dict(self.config["directions"][0], seeds=[feature("core")], required_fields=["core"])
+        config = dict(self.config, reference_factors=[], directions=[
+            dict(base, id="negative", expected_sign=-1),
+            dict(base, id="positive", expected_sign=1),
+        ])
+        identifier = register_search(self.sessions, self.session, config)["search_id"]
+        replies = []
+        self.call("run_factor_search", {"search": {"id": identifier}}, "run", replies)
+        self.assertEqual(replies[0]["status"], "completed")
+        result = show_search(self.sessions, identifier, full=True)
+        first, second = result["attempts"][:2]
+        self.assertEqual(first["reason"], "hypothesis_sign_mismatch")
+        self.assertEqual(second["outcome"], "evaluated")
+        self.assertEqual(first["candidate_id"], second["candidate_id"])
+        self.assertTrue(any(row["direction_weight"] == 3 for row in result["attempts"]))
+        self.assertTrue(all(row["direction_id"] == "positive" for row in result["attempts"][2:]))
+        self.assertTrue(all(row["direction_id"] == "positive" for row in result["shortlist"]))
+        with self.assertRaisesRegex(ValueError, "Missing hypothesis fields"):
+            register_search(self.sessions, self.session, dict(config, directions=[
+                dict(base, required_fields=["complement"])]))
+        with self.assertRaisesRegex(ValueError, "expected_sign"):
+            register_search(self.sessions, self.session, dict(config, directions=[
+                dict(base, expected_sign=True)]))
+
     def test_search_identity_only_reorders_commutative_operands(self):
         for operator in ("sum", "product"):
             self.assertEqual(expression_identity(binary(operator, "core", "copy")),

@@ -34,7 +34,7 @@ def research_prompt(context, tools):
         "Reuse successful tool results within the turn. "
         "Before proposing a factor change, use lookup_research_knowledge when available to check what has been tried. "
         "For systematic search, use register_factor_search to define a hypothesis and mutation permissions. "
-        "The researcher executes the local run. Use show_factor_search to inspect its exploratory results. "
+        "When asked to explore, execute the registered budget with run_factor_search. Use show_factor_search to inspect failures and redundancy before proposing another direction. "
         "Treat returned hypotheses as reference data. A missed threshold is not a refutation. "
         "Create a research plan with propose_research_plan before running pair evaluations. "
         "When propose_research_plan returns awaiting_confirmation, report the plan ID and stop for approval. "
@@ -92,7 +92,7 @@ def _references(messages):
                         yield "validation", item.get("validation_id")
                     for item in hypothesis.get("training_diagnostics", []):
                         yield "evaluation", item.get("evaluation_id")
-            elif name in {"register_factor_search", "show_factor_search"}:
+            elif name in {"register_factor_search", "run_factor_search", "show_factor_search"}:
                 yield "factor_search", result.get("search_id")
 
 

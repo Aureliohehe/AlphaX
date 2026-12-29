@@ -2,7 +2,7 @@
 
 from collections import Counter
 from functools import lru_cache
-from itertools import combinations
+from itertools import combinations, islice
 import json
 from math import ceil
 from pathlib import Path
@@ -73,7 +73,7 @@ def _proposals(direction, round_number, parents):
         return
     # Keep the first two registered seeds usable as controls even when they
     # were duplicates of a supplied reference rather than evaluated parents.
-    if round_number == 1 and not parents:
+    if round_number == 1 and not parents and "expected_sign" not in direction:
         parents = seeds[:2]
     operators = set(direction["operators"])
 
@@ -91,7 +91,8 @@ def _proposals(direction, round_number, parents):
     def combined():
         if round_number != 1:
             return
-        for left, right in combinations(seeds, 2):
+        controls = parents if "expected_sign" in direction else seeds
+        for left, right in combinations(controls, 2):
             for operator in sorted(_BINARY & operators):
                 orders = [(left, right)] if operator in {"sum", "product"} else [(left, right), (right, left)]
                 for pair in orders:
@@ -188,10 +189,20 @@ class _Scorer:
         baseline = [seed for seed in self.seeds[direction["id"]] if seed.candidate_id != candidate.candidate_id]
         baseline.extend(_candidate(expr, "") for _, expr in self.references)
         structure = expression_novelty_report([candidate], baseline)["external_structural_novelty"]
-        return entry | {"outcome": "evaluated", "folds": report["folds"], "stability": stability,
+        verdict = {"outcome": "evaluated"}
+        if "expected_sign" in direction:
+            signed = [direction["expected_sign"] * fold["metrics"]["mean_daily_rank_ic"]
+                      for fold in report["folds"] if fold["horizon"] == 1
+                      and (fold["metrics"]["coverage"] or 0) >= .9
+                      and fold["metrics"]["mean_daily_rank_ic"] is not None]
+            if len(signed) < 2:
+                verdict = {"outcome": "rejected", "reason": "insufficient_hypothesis_evidence"}
+            elif min(signed) <= 0:
+                verdict = {"outcome": "rejected", "reason": "hypothesis_sign_mismatch"}
+        return entry | verdict | {"folds": report["folds"], "stability": stability,
                         "structural_distance": float(structure) if np.isfinite(structure) else None}
 
-    def shortlist(self, ledger):
+    def shortlist(self, ledger, *, enforce_capacity=True):
         selected = []
         references = self.references.copy()
         decisions = {}
@@ -202,7 +213,7 @@ class _Scorer:
                     or support["median_rank_ic"] <= 0):
                 decisions[entry["slot"]] = {"reason": "weak_or_unstable_training"}
                 continue
-            if len(selected) >= self.config["shortlist_size"]:
+            if enforce_capacity and len(selected) >= self.config["shortlist_size"]:
                 decisions[entry["slot"]] = {"reason": "shortlist_capacity"}
                 continue
             identity = expression_identity(entry["expression"])
@@ -233,15 +244,31 @@ def _evaluate_attempt(sessions, identifier, entry, direction, seen, scorer):
         return entry | {"outcome": "rejected", "reason": str(error)}
     identity = digest(expression_identity(expression))
     entry = entry | {"expression": expression, "candidate_id": identity, "complexity": complexity(expression)}
-    if identity in seen:
+    evaluation_key = (identity, direction.get("expected_sign"))
+    if identity in seen or evaluation_key in seen:
         return entry | {"outcome": "duplicate", "reason": "canonical_expression_already_seen"}
-    seen.add(identity)
+    seen.add(evaluation_key)
     with sessions._db() as db:
         _checkpoint(db, identifier, entry | {"outcome": "running"})
     try:
         return scorer.evaluate(entry, direction)
     except (ValueError, ArithmeticError) as error:
         return entry | {"outcome": "failed", "reason": str(error)}
+
+
+def _feedback_schedule(generators, weights):
+    # Each active direction gets an exploration slot before bonuses are spent.
+    active = dict(generators)
+    while active:
+        for pass_number in range(max(weights.values())):
+            for key in list(active):
+                if pass_number >= weights[key]:
+                    continue
+                proposal = next(active[key], None)
+                if proposal is None:
+                    del active[key]
+                else:
+                    yield proposal
 
 
 def _search(sessions, identifier, manifest, ledger, scorer):
@@ -255,17 +282,25 @@ def _search(sessions, identifier, manifest, ledger, scorer):
         if not remaining:
             break
         limit = min(remaining, max(len(directions), ceil(remaining / (config["expansion_rounds"] + 1 - round_number))))
-        generators = []
+        generators = {}
         for key, direction in directions.items():
             parents = [_candidate(item["expression"], direction["hypothesis"])
                        for item in sorted(previous[key], key=_quality)[:2]]
-            generators.append(_proposals(direction, round_number, parents))
+            generators[key] = _proposals(direction, round_number, parents)
+        weights = dict.fromkeys(directions, 1)
+        if config.get("scheduler") == "feedback" and entries:
+            prior = [entry for entry in entries if entry["round"] == round_number - 1]
+            selected, _ = scorer.shortlist(prior, enforce_capacity=False)
+            supported = Counter(item["direction_id"] for item in selected)
+            attempted = Counter(item["direction_id"] for item in prior)
+            for key, count in supported.items():
+                weights[key] += ceil(2 * count / attempted[key])
         previous = {key: [] for key in directions}
-        for count, proposed in enumerate(_round_robin(generators)):
-            if count >= limit:
-                break
+        for proposed in islice(_feedback_schedule(generators, weights), limit):
             slot = len(entries) + 1
             attempt = proposed | {"slot": slot}
+            if config.get("scheduler") == "feedback":
+                attempt["direction_weight"] = weights[proposed["direction_id"]]
             if slot <= len(ledger):
                 attempt = ledger[slot - 1]
                 # Persisted outcomes can contain canonical expressions, but their
@@ -275,7 +310,7 @@ def _search(sessions, identifier, manifest, ledger, scorer):
                         or expression_identity(attempt["expression"]) != expression_identity(proposed["expression"])):
                     raise ValueError("Search checkpoint does not match the frozen schedule")
                 if "candidate_id" in attempt:
-                    known.add(attempt["candidate_id"])
+                    known.add((attempt["candidate_id"], directions[attempt["direction_id"]].get("expected_sign")))
             else:
                 with sessions._db() as db:
                     _checkpoint(db, identifier, attempt | {"outcome": "running"})
