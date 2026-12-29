@@ -100,7 +100,7 @@ def _direction_config(raw, available):
 
 def _config(raw, available):
     if not isinstance(raw, dict) or not {"directions"} <= raw.keys() or raw.keys() - {
-        "directions", "reference_factors", "budget", "folds", "shortlist_size", "scheduler",
+        "directions", "reference_factors", "budget", "folds", "shortlist_size", "scheduler", "cost_rate",
     }:
         raise ValueError("Search config needs directions and optional reference_factors, budget, folds, shortlist_size")
     if not isinstance(raw["directions"], list) or not raw["directions"]:
@@ -114,9 +114,14 @@ def _config(raw, available):
         if type(options[name]) is not int or options[name] < minimum:
             raise ValueError(f"{name} must be an integer of at least {minimum}")
     scheduler = raw.get("scheduler", "feedback")
-    if scheduler not in ("feedback", "round_robin"):
-        raise ValueError("scheduler must be feedback or round_robin")
+    if scheduler not in ("feedback", "round_robin", "ucb"):
+        raise ValueError("scheduler must be feedback, round_robin or ucb")
     options["scheduler"] = scheduler
+    if scheduler == "ucb" or "cost_rate" in raw:
+        rate = raw.get("cost_rate", .0001)
+        if type(rate) not in (int, float) or not 0 <= rate <= .05:
+            raise ValueError("Search cost_rate must be in [0, .05]")
+        options["cost_rate"] = rate
     references = {}
     reference_factors = raw.get("reference_factors", [])
     if not isinstance(reference_factors, list):

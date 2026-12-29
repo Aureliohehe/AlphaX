@@ -385,6 +385,10 @@ python run_research_session.py --store "$STORE" show-factor-pool "$POOL_RUN_ID"
 python run_research_session.py --store "$STORE" model-feedback "$POOL_ID" --model trees --candidate "$CANDIDATE_ID" > model-feedback.json
 ```
 
+设置 `reference_model` 的实验还会输出 `joint_attribution`。A 和 B 使用原池，C 和 D 使用增广池。A、C 用参照模型，B、D 用挑战模型。四组在共同股票和日期上报告两个因子效应、两个模型效应和交互效应。1 日实验可设置 `cost_rate`，在下一交易日开盘等权买入、收盘平仓，按成交金额收取标准和双倍成本。报告包括逐笔账本、年度净收益、换手、费用、回撤和累计收益差。共享缺失交易日会记录在报告中。该回放取自面板标签，Qlib 行情回放仍需指定实际行情和成交约束。
+
+下一轮可以用 `parent_run` 记录父实验。系统核对市场、股票池、面板、日历、周期及可用日期，记录原池与新池的差异。新增基线因子需要在父实验获得增量支持。可以继续使用原池来验证替代候选。
+
 ### 假设驱动的本地因子搜索
 
 向 Agent 描述假设、种子表达式和允许的变异，它可用 `register_factor_search` 登记。也可以将下列配置放在会话存储目录的 `search.json`，由 CLI 登记。
@@ -416,7 +420,7 @@ python run_research_session.py --store "$STORE" show-factor-search "$SEARCH_ID"
 
 研究者可通过 CLI 启动，Agent 也可通过同一会话的 `run_factor_search` 启动或续跑。程序按窗口、兼容算子和同方向种子组合生成局部变体。每个名额都有记录，重复、失败和中断也占预算。同一编号可从已有记录续跑。评估只使用训练期已兑现标签，短名单按 1 日目标的逐折稳定性排序，报告同时保留 5 日指标。输出在足够共同样本上过于相似时只保留排名靠前者。封存留出窗和未揭晓的确认窗都禁止用于搜索。
 
-默认 `scheduler: "feedback"`。每轮先给各个仍有候选的方向一个名额，再按上一轮通过稳定性和输出去重的候选数占该方向尝试数的比例分配额外名额。权重为 1 加上该比例乘 2 向上取整，每次尝试记录 `direction_weight`。通过 `scheduler: "round_robin"` 可固定等权轮转。
+默认 `scheduler: "feedback"`。每轮先给各个仍有候选的方向一个名额，再按上一轮通过稳定性和输出去重的候选数占该方向尝试数的比例分配额外名额。权重为 1 加上该比例乘 2 向上取整，每次尝试记录 `direction_weight`。通过 `scheduler: "round_robin"` 可固定等权轮转。也可设置 `scheduler: "ucb"`，以每个方向的首个种子为对照，使用已成熟训练折的 Top 10 开盘到收盘配对净增量分配预算。`cost_rate` 默认每边 1 基点，连续奖励以 1 个百分点为尺度并截断到 [-1, 1]。优先给每个可用方向两次探索机会。重复或失败尝试占用预算。
 
 方向可登记 `required_fields` 和 `expected_sign`。前者要求种子和变体包含列出的全部字段。后者取 1 或 -1，要求原始 1 日 Rank IC 在至少两个覆盖率达到 90% 的有效训练折上可测，且所有这些折均符合预期符号。证据不足或符号不符会记录原因并停止扩展该候选。这两项检验针对研究者从经济假设中提取的可检验条件。
 

@@ -27,7 +27,7 @@ from alphax.statistical_validation import holm, paired_hac
 from research_pair import _TARGETS, _compare, _read_panel
 from research_protocol import validation_policy
 from temporal import calendar_audit, label_end_dates, purged_mask, read_calendar, session_date
-from trader_lite import file_fingerprint
+from trader_lite import file_fingerprint, summarize
 from weekly_xgboost import residual_factor_rank
 
 
@@ -142,6 +142,86 @@ def _portfolio_diagnostic(frame, predictions, target, eligible, sessions, top_k)
             "daily": daily}
 
 
+def _joint_attribution(frame, forecasts, reference, challenger, target, ends, windows, manifest):
+    dates = frame["date"]
+    _, eligible, sessions = windows
+    a, c = (forecasts[reference][key] for key in ("control", "variant"))
+    b, d = (forecasts[challenger][key] for key in ("control", "variant"))
+    arms = {"A": a, "B": b, "C": c, "D": d}
+    rows = frame[["date", "ticker"]].assign(**arms).dropna(subset=list(arms))
+    common = eligible & target.notna() & dates.index.isin(rows.index)
+    sample = rows.loc[common.loc[rows.index]].assign(target=target)
+    groups = sample.groupby("date")
+    valid = groups.size().ge(3) & groups[[*arms, "target"]].nunique().ge(2).all(axis=1)
+    paired = common & dates.isin(valid.index[valid])
+    pairs = {"factor_reference": (a, c), "factor_challenger": (b, d),
+             "model_baseline": (a, b), "model_augmented": (c, d)}
+    deltas = {}
+    for name, (control, variant) in pairs.items():
+        metrics = _compare(dates, frame["ticker"], {"control": control, "variant": variant},
+                           target, paired, ends, session_index=sessions)
+        deltas[name] = metrics["daily_rank_ic_delta"]
+    deltas["interaction"] = [right - left if left is not None and right is not None else None
+                             for left, right in zip(deltas["factor_reference"], deltas["factor_challenger"])]
+    policy = manifest["policy"]
+    count = int((eligible & target.notna()).sum())
+    result = {"arms": {"A": reference, "B": challenger, "C": reference, "D": challenger},
+              "paired_rows": int(paired.sum()), "paired_sessions": int(valid.sum()),
+              "common_coverage": float(paired.sum() / max(1, count)),
+              "contrasts": {name: {"daily_rank_ic_delta": dict(zip(sessions, values)),
+                                   "statistics": paired_hac(values, policy["hac_lags"], policy["min_delta_rank_ic"])}
+                            for name, values in deltas.items()}}
+    if "cost_rate" in manifest:
+        result["execution"] = _intraday_execution(rows, target, ends, eligible, manifest)
+    return result
+
+
+def _intraday_execution(rows, target, ends, eligible, manifest):
+    top_k, cost_rate = manifest["portfolio_top_k"], manifest["cost_rate"]
+    ledger = []
+    unavailable = []
+    for day, sample in rows.groupby("date", sort=True):
+        if not eligible.loc[sample.index].any():
+            continue
+        orders = {arm: sample.sort_values([arm, "ticker"], ascending=[False, True]).head(top_k)
+                  for arm in ("A", "B", "C", "D")}
+        if len(sample) < top_k or any(
+            not eligible.loc[group.index].all() or not target.loc[group.index].ge(-1).all()
+            for group in orders.values()
+        ):
+            unavailable.append(day.date().isoformat())
+            continue
+        for arm, group in orders.items():
+            for index, ticker in group["ticker"].items():
+                ledger.append({"signal_date": day.date().isoformat(), "execution_date": ends.loc[index].date().isoformat(),
+                               "arm": arm, "ticker": ticker, "weight": 1 / top_k,
+                               "open_close_return": float(target.loc[index])})
+    results = {}
+    if ledger:
+        trades = pd.DataFrame(ledger)
+        for arm, sample in trades.groupby("arm"):
+            gross = (sample.weight * sample.open_close_return).groupby(pd.to_datetime(sample.execution_date)).sum()
+            turnover = 2 + gross
+            results[arm] = {}
+            for scenario, rate in (("standard", cost_rate), ("double", 2 * cost_rate)):
+                net = gross - turnover * rate
+                daily = pd.DataFrame({"gross_return": gross, "net_return": net, "turnover": turnover / 2,
+                                      "benchmark_return": 0., "gross_exposure": 1.})
+                summary = summarize(daily, 1.)
+                summary["annual_net_return"] = {str(year): float((1 + block).prod() - 1)
+                                                for year, block in net.groupby(net.index.year)}
+                results[arm][scenario] = summary
+    deltas = {}
+    for scenario in ("standard", "double"):
+        if results:
+            a, b, c, d = (results[arm][scenario]["cumulative_return"] for arm in ("A", "B", "C", "D"))
+            deltas[scenario] = {"factor_reference": c - a, "factor_challenger": d - b,
+                                "model_baseline": b - a, "model_augmented": d - c,
+                                "interaction": (d - b) - (c - a)}
+    return {"policy": "next_open_to_close_equal_weight", "cumulative_net_return_delta": deltas, "cost_rate": cost_rate, "missing_signal_dates": unavailable,
+            "trades": ledger, "arms": results}
+
+
 def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candidate, manifest, spec=None, prediction_path=None, model_scores=None, model_id=None):
     dates = frame["date"]
     train_mask, confirm_mask, confirm_sessions = windows
@@ -183,7 +263,7 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     portfolio = {}
     if spec is not None:
         if model_scores is not None:
-            model_scores[model_id] = predictions["variant"]
+            model_scores[model_id] = predictions
         signals = frame[["date", "ticker"]].assign(prediction=predictions["variant"],
                                                   control_prediction=predictions["control"]).dropna()
         signals = signals.rename(columns={"date": "datetime", "ticker": "instrument"})
@@ -231,6 +311,7 @@ def _compare_pool(manifest, directory):
     correlations = _development_correlations(scores.loc[development], dates.loc[development])
     baseline = list(manifest["baseline"])
     comparisons = []
+    attributions = []
     reference = manifest.get("reference_model")
     if "models" in manifest:
         tests = []
@@ -244,7 +325,9 @@ def _compare_pool(manifest, directory):
             if reference:
                 eligible = confirm_mask & target.notna()
                 for name in sorted(forecasts.keys() - {reference}):
-                    paired = {"control": forecasts[reference], "variant": forecasts[name]}
+                    paired = {"control": forecasts[reference]["variant"], "variant": forecasts[name]["variant"]}
+                    attribution = _joint_attribution(frame, forecasts, reference, name, target, ends, windows, manifest)
+                    attributions.append({"id": candidate, **attribution})
                     metrics = _compare(dates, frame["ticker"], paired, target, eligible, ends, session_index=windows[2])
                     deltas = metrics.pop("daily_rank_ic_delta")
                     sample = metrics["sample"]
@@ -257,7 +340,10 @@ def _compare_pool(manifest, directory):
     else:
         tests = [_evaluate_candidate(frame, scores, ends, target, windows, baseline, candidate, manifest)
                  for candidate in manifest["candidates"]]
-    family = tests + comparisons
+    for attribution in attributions:
+        for contrast in attribution["contrasts"].values():
+            contrast["confirmation"] = {"common_coverage": attribution["common_coverage"]}
+    family = tests + comparisons + [contrast for item in attributions for contrast in item["contrasts"].values()]
     for test, adjusted in zip(family, holm([test["statistics"]["p_value"] for test in family])):
         test["statistics"]["adjusted_p_value"] = adjusted
         reasons = []
@@ -278,7 +364,7 @@ def _compare_pool(manifest, directory):
     return {"evidence_purpose": "development_confirmation", "baseline_pool_id": manifest["baseline_pool_id"],
             **{k: manifest[k] for k in ("model", "models") if k in manifest}, "target": _TARGETS[horizon],
             "development_correlations": correlations, "tests": tests,
-            **({"model_comparisons": comparisons} if reference else {})}
+            **({"model_comparisons": comparisons, "joint_attribution": attributions} if reference else {})}
 
 
 class FactorPoolOptimizer:
@@ -306,7 +392,7 @@ class FactorPoolOptimizer:
     def freeze(self, session_id, config):
         require_authoritative_store(self.sessions.root)
         fields = {"baseline", "candidates", "policy"}
-        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id", "models", "portfolio_top_k", "reference_model"}:
+        if not isinstance(config, dict) or not fields <= config.keys() or config.keys() - fields - {"search_id", "models", "portfolio_top_k", "reference_model", "cost_rate", "parent_run"}:
             raise ValueError("Factor pool config needs baseline, candidates and policy")
         scope = build_scope_snapshot(self.sessions.session(session_id)["scope"])
         verify_scope_snapshot(scope)
@@ -343,6 +429,37 @@ class FactorPoolOptimizer:
             if any(spec["features"] != models[reference]["features"] for spec in models.values()):
                 raise ValueError("Direct model comparisons require identical baseline features")
             manifest["reference_model"] = reference
+        if "cost_rate" in config:
+            rate = config["cost_rate"]
+            if ("reference_model" not in manifest or manifest["policy"]["horizon"] != "1d"
+                    or type(rate) not in (int, float) or not 0 <= rate <= .05):
+                raise ValueError("cost_rate requires a reference model, a 1d horizon and a rate in [0, .05]")
+            manifest["cost_rate"] = rate
+        if "parent_run" in config:
+            parent_id = config["parent_run"]
+            if not isinstance(parent_id, str):
+                raise ValueError("parent_run must be a pool experiment ID")
+            parent = self.show(parent_id)
+            source = parent["protocol"]
+            if (parent["status"] != "completed" or self._identity(source["scope"]) != self._identity(scope)
+                    or source["scope"]["inputs"]["calendar"]["sha256"] != scope["inputs"]["calendar"]["sha256"]
+                    or source["policy"]["horizon"] != manifest["policy"]["horizon"]
+                    or source["policy"]["validation_end"] > scope["windows"]["train"][1]):
+                raise ValueError("Parent feedback must match the data and horizon and be available by training cutoff")
+            if manifest["policy"]["seen_through"] < source["policy"]["validation_end"]:
+                raise ValueError("seen_through must include the parent experiment")
+            previous = source["baseline"]
+            additions = {name: expr for name, expr in baseline.items() if previous.get(name) != expr}
+            if any(source["candidates"].get(name) != expr for name, expr in additions.items()):
+                raise ValueError("New baseline factors must come from the parent experiment")
+            supported = {
+                test["id"] for test in parent["report"]["tests"] if test["verdict"] == "incremental_support"
+            }
+            if additions.keys() - supported:
+                raise ValueError("New baseline factors require independent parent support")
+            manifest["parent_pool"] = {"run_id": parent_id, "report_sha256": parent["report_sha256"],
+                                       "pool_id": source["baseline_pool_id"], "added": sorted(additions),
+                                       "removed": sorted(previous.keys() - baseline.keys())}
         if "search_id" in config:
             source = show_search(self.sessions, config["search_id"], full=True)
             report, original = source["report"], source["protocol"]["scope"]
@@ -421,6 +538,12 @@ class FactorPoolOptimizer:
                     "adjusted_p_value": comparison["statistics"]["adjusted_p_value"],
                     "gross_top_k_delta": comparison["portfolio"]["mean_gross_target_delta"],
                 }
+                break
+
+        for attribution in study["report"].get("joint_attribution", []):
+            if attribution["id"] == candidate and attribution["arms"]["B"] == model_id:
+                execution = attribution.get("execution", {})
+                brief["joint_execution"] = execution.get("cumulative_net_return_delta", {})
                 break
 
         # The CLI pretty-prints JSON and Miner accepts a 4,000-character research brief.

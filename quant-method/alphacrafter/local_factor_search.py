@@ -4,7 +4,7 @@ from collections import Counter
 from functools import lru_cache
 from itertools import combinations, islice
 import json
-from math import ceil
+from math import ceil, log, sqrt
 from pathlib import Path
 
 import numpy as np
@@ -177,6 +177,28 @@ class _Scorer:
         candidate = _candidate(json.loads(key), "")
         return evaluate_candidate_score(candidate, self.frame, self.dates).replace([np.inf, -np.inf], np.nan)
 
+    def _net_reward(self, score, folds, direction):
+        seed = self.seeds[direction["id"]][0]
+        baseline = self.score(encode(expression_identity(seed.expression_spec)))
+        data = self.frame[["date", "ticker"]].assign(baseline=baseline, candidate=score,
+                                                     target=self.targets[1], ends=self.label_ends[1])
+        deltas = []
+        for fold in folds:
+            if fold["horizon"] != 1:
+                continue
+            block = data.loc[data.date.between(fold["start"], fold["end"])].dropna(subset=["baseline", "candidate"])
+            for _, day in block.groupby("date"):
+                if len(day) < 10:
+                    continue
+                picks = [day.sort_values([role, "ticker"], ascending=[False, True]).head(10)
+                         for role in ("baseline", "candidate")]
+                if any(not sample.ends.le(pd.Timestamp(fold["end"])).all()
+                       or not sample.target.ge(-1).all() for sample in picks):
+                    continue
+                base, variant = (sample.target.mean() for sample in picks)
+                deltas.append((variant - base) * (1 - self.config["cost_rate"]))
+        return {"paired_sessions": len(deltas), "net_delta": float(np.mean(deltas)) if deltas else None}
+
     def evaluate(self, entry, direction):
         expression = entry["expression"]
         candidate = _candidate(expression, direction["hypothesis"])
@@ -199,7 +221,10 @@ class _Scorer:
                 verdict = {"outcome": "rejected", "reason": "insufficient_hypothesis_evidence"}
             elif min(signed) <= 0:
                 verdict = {"outcome": "rejected", "reason": "hypothesis_sign_mismatch"}
-        return entry | verdict | {"folds": report["folds"], "stability": stability,
+        reward = {}
+        if "cost_rate" in self.config:
+            reward["development_reward"] = self._net_reward(score, report["folds"], direction)
+        return entry | verdict | reward | {"folds": report["folds"], "stability": stability,
                         "structural_distance": float(structure) if np.isfinite(structure) else None}
 
     def shortlist(self, ledger, *, enforce_capacity=True):
@@ -271,6 +296,30 @@ def _feedback_schedule(generators, weights):
                     yield proposal
 
 
+def _ucb_schedule(generators, entries):
+    active = dict(generators)
+    while active:
+        counts = Counter(item["direction_id"] for item in entries)
+        rewards = Counter()
+        for item in entries:
+            delta = item.get("development_reward", {}).get("net_delta")
+            if delta is not None and item["outcome"] == "evaluated":
+                rewards[item["direction_id"]] += min(1., max(-1., delta / .01))
+
+        def priority(key):
+            count = counts[key]
+            if count < 2:
+                return float("inf")
+            return rewards[key] / count + sqrt(2 * log(max(2, len(entries))) / count)
+
+        key = max(active, key=priority)
+        proposal = next(active[key], None)
+        if proposal is None:
+            del active[key]
+        else:
+            yield proposal
+
+
 def _search(sessions, identifier, manifest, ledger, scorer):
     config = manifest["config"]
     directions = {direction["id"]: direction for direction in config["directions"]}
@@ -296,7 +345,9 @@ def _search(sessions, identifier, manifest, ledger, scorer):
             for key, count in supported.items():
                 weights[key] += ceil(2 * count / attempted[key])
         previous = {key: [] for key in directions}
-        for proposed in islice(_feedback_schedule(generators, weights), limit):
+        schedule = (_ucb_schedule(generators, entries) if config.get("scheduler") == "ucb"
+                    else _feedback_schedule(generators, weights))
+        for proposed in islice(schedule, limit):
             slot = len(entries) + 1
             attempt = proposed | {"slot": slot}
             if config.get("scheduler") == "feedback":

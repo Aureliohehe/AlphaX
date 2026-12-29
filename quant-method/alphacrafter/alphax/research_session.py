@@ -1766,8 +1766,8 @@ class ResearchSessions:
                 "Register a training-only local factor search. "
                 "Pass config.directions, a list of objects containing id, hypothesis, safe seed ASTs in seeds, "
                 "approved fields, permitted operators and allowed windows. Directions can specify required_fields and "
-                "expected_sign (1 or -1 for raw 1-day Rank IC). Optional config keys are scheduler (feedback or "
-                "round_robin), budget, folds, "
+                "expected_sign (1 or -1 for raw 1-day Rank IC). Optional config keys are scheduler (feedback, "
+                "round_robin or ucb), cost_rate, budget, folds, "
                 "shortlist_size and reference_factors (id and expression objects).",
                 ("config",), lambda args: register_search(self, session_id, args["config"]),
             ),

@@ -133,7 +133,7 @@ class FactorPoolOptimizerTests(unittest.TestCase):
         models = [{"id": "control", "family": "ridge"},
                   {"id": "challenger", "family": "ridge", "params": {"penalty": 1.0}}]
         config = self.config | {"models": models, "reference_model": "control",
-                                "candidates": [self.factor("complement")]}
+                                "candidates": [self.factor("complement")], "cost_rate": .0001}
         with self.assertRaisesRegex(ValueError, "identical baseline features"):
             self.optimizer.freeze(self.session, config | {"models": [models[0], models[1] | {"features": ["core"]}]})
         report = self.optimizer.run(self.optimizer.freeze(self.session, config)["id"])["report"]
@@ -144,6 +144,19 @@ class FactorPoolOptimizerTests(unittest.TestCase):
         self.assertGreater(comparison["confirmation"]["sample"]["paired_sessions"], 30)
         self.assertIn("adjusted_p_value", comparison["statistics"])
         self.assertGreater(comparison["portfolio"]["paired_sessions"], 30)
+        joint, = report["joint_attribution"]
+        contrasts = joint["contrasts"]
+        left = contrasts["factor_reference"]["daily_rank_ic_delta"]
+        right = contrasts["factor_challenger"]["daily_rank_ic_delta"]
+        for day, delta in contrasts["interaction"]["daily_rank_ic_delta"].items():
+            if delta is not None:
+                self.assertAlmostEqual(delta, right[day] - left[day])
+        execution = joint["execution"]
+        self.assertTrue(all(row["signal_date"] < row["execution_date"] for row in execution["trades"]))
+        for arm in ("A", "B", "C", "D"):
+            results = execution["arms"][arm]
+            self.assertLess(results["double"]["cumulative_return"], results["standard"]["cumulative_return"])
+
 
     def test_registry_rejects_unregistered_models_and_features(self):
         for spec in ({"family": "custom"}, {"family": "ridge", "params": {"script": "test"}},
