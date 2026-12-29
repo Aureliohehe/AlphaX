@@ -4,6 +4,7 @@ from importlib.metadata import PackageNotFoundError, version
 
 import numpy as np
 import pandas as pd
+from .miner_memory import digest
 
 
 class ModelRegistry:
@@ -20,7 +21,7 @@ class ModelRegistry:
             raise ValueError("Register one to eight model specifications")
         result = {}
         for spec in specs:
-            keys = {"id", "family", "features", "target", "sample_weight", "lookback", "refit_every", "params"}
+            keys = {"id", "family", "features", "target", "sample_weight", "lookback", "refit_every", "params", "preprocess_sessions"}
             if not isinstance(spec, dict) or set(spec) - keys or not {"id", "family"} <= spec.keys():
                 raise ValueError("Unknown or missing model specification fields")
             name, family = spec["id"], spec["family"]
@@ -45,7 +46,8 @@ class ModelRegistry:
             if target not in ("rank", "raw") or weight not in ("uniform", "equal_session"):
                 raise ValueError("Unknown training target or weighting policy")
             lookback, refit = spec.get("lookback"), spec.get("refit_every")
-            for value in (lookback, refit):
+            preprocess = spec.get("preprocess_sessions")
+            for value in (lookback, refit, preprocess):
                 if value is not None and (type(value) is not int or not 1 <= value <= 1260):
                     raise ValueError("Training windows must be positive session counts up to 1260")
             package = "xgboost" if family == "xgboost" else "numpy"
@@ -53,7 +55,7 @@ class ModelRegistry:
                 engine = version(package)
             except PackageNotFoundError as exc:
                 raise ValueError(f"Install {package} before registering this model") from exc
-            result[name] = dict(family=family, features=sorted(features), params=params, target=target,
+            result[name] = dict(preprocess_sessions=preprocess, family=family, features=sorted(features), params=params, target=target,
                                 sample_weight=weight, lookback=lookback, refit_every=refit, engine_version=engine)
         return result
 
@@ -112,6 +114,22 @@ def walk_forward(spec, ranks, target, dates, ends, train_mask, development_days,
         fit_dates = dates.loc[fit.index]
         if spec["target"] == "rank":
             y = y.groupby(fit_dates).rank(pct=True) - .5
-        for role, inputs in (("control", baseline), ("variant", [*baseline, candidate])):
+        if spec.get("preprocess_sessions"):
+            days = development_days.append(sessions[:offset])[-spec["preprocess_sessions"]:]
+            history = ranks.loc[dates.isin(days)]
+            if history.empty:
+                continue
+            mean = history.mean()
+            scale = history.std(ddof=0).replace(0, 1.)
+            state = {"mean": mean.to_dict(), "scale": scale.to_dict(), "features": list(ranks.columns),
+                     "start": days[0].date().isoformat(), "end": days[-1].date().isoformat(),
+                     "rows_sha256": digest(history.index.tolist())}
+            audit[-1]["preprocessor"] = state | {"sha256": digest(state)}
+            fit = (fit - mean) / scale
+            score = (score - mean) / scale
+        roles = {"control": baseline}
+        if candidate is not None:
+            roles["variant"] = [*baseline, candidate]
+        for role, inputs in roles.items():
             predictions[role].loc[score.index] = ModelRegistry.predict(spec, fit[inputs], y, score[inputs], fit_dates)
     return predictions, audit

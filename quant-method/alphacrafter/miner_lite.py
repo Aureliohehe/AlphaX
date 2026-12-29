@@ -210,6 +210,9 @@ def main() -> None:
             memory = MinerMemory(args.memory_db)
         except (OSError, sqlite3.Error) as exc:
             parser.error(str(exc))
+    from pit_snapshot import snapshot_inputs
+    pinned_snapshot = snapshot_inputs(args.input, args.calendar)
+    source_version = pinned_snapshot.get("snapshot", {}).get("sha256")
     frame = pd.read_csv(args.input, compression="infer", parse_dates=["date"])
     try:
         validate_windows(windows)
@@ -226,6 +229,8 @@ def main() -> None:
             check_shared_window(session_date(args.train_start).date().isoformat(), as_of.date().isoformat(),
                                 market=args.research_market, universe=args.memory_universe or "",
                                 panel_sha256=file_fingerprint(args.input)["sha256"])
+        if previous_registry and previous_registry.get("data_snapshot") != source_version:
+            raise ValueError("Registry and current data snapshots differ")
         validate_previous_registry(previous_registry, as_of)
         if previous_registry and args.require_explicit_label_dates:
             previous_sources = previous_registry.get("temporal_audit", {}).get("label_end_source", {})
@@ -713,7 +718,10 @@ def main() -> None:
             json.dumps(llm_candidate_audit, indent=2, ensure_ascii=False) + "\n"
         )
     factor_library_path = args.output_dir / "factor_library.json"
+    if pinned_snapshot != snapshot_inputs(args.input, args.calendar):
+        parser.error("Data snapshot changed during mining")
     library_payload = {
+        "data_snapshot": source_version,
         "library_version": "miner-factor-library-v2",
         "temporal_policy_version": TEMPORAL_POLICY_VERSION,
         "as_of": maintenance["as_of"],
@@ -793,6 +801,7 @@ def main() -> None:
         json.dumps(
             {
                 "registry_version": "miner-lite-v3",
+                "data_snapshot": source_version,
                 "temporal_policy_version": TEMPORAL_POLICY_VERSION,
                 "temporal_audit": temporal_audit,
                 "snapshot_file": str(snapshot_path),

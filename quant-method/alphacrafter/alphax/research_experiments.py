@@ -346,13 +346,13 @@ def build_scope_snapshot(scope: dict) -> dict:
 
 
 def verify_scope_snapshot(snapshot: dict) -> None:
-    """Re-hash pinned panel/calendar files and raise an actionable error on drift."""
+    """Re-hash all pinned data files and raise an actionable error on drift."""
     if not isinstance(snapshot, dict):
         raise ValueError("Scope snapshot must be a JSON object")
     inputs = snapshot.get("inputs")
     if not isinstance(inputs, dict):
         raise ValueError("Scope snapshot is missing pinned inputs")
-    for name in ("panel", "calendar"):
+    for name in sorted({"panel", "calendar"} | inputs.keys()):
         expected = inputs.get(name)
         if not isinstance(expected, dict):
             raise ValueError(f"Pinned {name} fingerprint missing from scope snapshot")
@@ -375,13 +375,13 @@ def verify_scope_snapshot(snapshot: dict) -> None:
 
 
 def dataset_fingerprint(scope: dict) -> str:
-    """Return the canonical SHA-256 of data_version plus pinned panel/calendar hashes."""
+    """Return the canonical SHA-256 of data_version plus all pinned input hashes."""
     if not isinstance(scope, dict):
         raise ValueError("Scope must be a JSON object")
     raw_inputs = scope.get("inputs")
     inputs = raw_inputs if isinstance(raw_inputs, dict) else {}
     hashes = {}
-    for name in ("panel", "calendar"):
+    for name in sorted({"panel", "calendar"} | inputs.keys()):
         entry = inputs.get(name)
         sha256 = entry.get("sha256") if isinstance(entry, dict) else None
         hashes[name] = sha256 if isinstance(sha256, str) else None

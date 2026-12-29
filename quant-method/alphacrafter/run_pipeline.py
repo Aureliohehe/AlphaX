@@ -140,7 +140,13 @@ def verify_fingerprints(fingerprints: Dict[str, object]) -> None:
 
 
 def input_paths(args: argparse.Namespace) -> dict[str, Path]:
+    from pit_snapshot import snapshot_inputs
+    snapshot = snapshot_inputs(args.input, args.calendar)
+    if snapshot and getattr(args, "historical_membership", None):
+        if file_fingerprint(args.historical_membership) != snapshot["membership"]:
+            raise ValueError("Snapshot membership mismatch")
     return {name: path for name, path in {
+        **{key: Path(record["path"]) for key, record in snapshot.items()},
         "panel": args.input, "calendar": args.calendar, "candidate_file": args.candidate_file,
         "historical_membership": getattr(args, "historical_membership", None),
         "data_review": getattr(args, "data_review", None),

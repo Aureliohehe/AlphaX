@@ -26,6 +26,7 @@ from alphax.research_session import code_version_snapshot
 from alphax.statistical_validation import holm, paired_hac
 from research_pair import _TARGETS, _compare, _read_panel
 from research_protocol import validation_policy
+from sample_coverage import population, coverage_failure
 from temporal import calendar_audit, label_end_dates, purged_mask, read_calendar, session_date
 from trader_lite import file_fingerprint, summarize
 from weekly_xgboost import residual_factor_rank
@@ -164,8 +165,12 @@ def _joint_attribution(frame, forecasts, reference, challenger, target, ends, wi
     deltas["interaction"] = [right - left if left is not None and right is not None else None
                              for left, right in zip(deltas["factor_reference"], deltas["factor_challenger"])]
     policy = manifest["policy"]
-    count = int((eligible & target.notna()).sum())
-    result = {"arms": {"A": reference, "B": challenger, "C": reference, "D": challenger},
+    calendar = read_calendar(Path(manifest["scope"]["inputs"]["calendar"]["path"]))
+    _, expected = population(frame, calendar, sessions[0], sessions[-1], int(policy["horizon"][:-1]))
+    count = int(expected.sum())
+    arm_coverage = {key: float((expected & score.notna()).sum() / max(1, count)) for key, score in arms.items()}
+    result = {"expected_rows": count, "arm_coverage": arm_coverage,
+              "arms": {"A": reference, "B": challenger, "C": reference, "D": challenger},
               "paired_rows": int(paired.sum()), "paired_sessions": int(valid.sum()),
               "common_coverage": float(paired.sum() / max(1, count)),
               "contrasts": {name: {"daily_rank_ic_delta": dict(zip(sessions, values)),
@@ -174,6 +179,25 @@ def _joint_attribution(frame, forecasts, reference, challenger, target, ends, wi
     if "cost_rate" in manifest:
         result["execution"] = _intraday_execution(rows, target, ends, eligible, manifest)
     return result
+
+
+def _native_execution(frame, scores, target, expected, manifest):
+    """Select independently before looking at realized returns. A missing fill stays unresolved."""
+    top_k = manifest["portfolio_top_k"]
+    rows = frame.loc[expected, ["date", "ticker"]].assign(score=scores)
+    selected = rows.dropna().sort_values(["date", "score", "ticker"], ascending=[True, False, True])
+    selected = selected.groupby("date").head(top_k).copy()
+    selected["realized"] = target.loc[selected.index]
+    groups = selected.groupby("date")
+    daily = pd.DataFrame(index=pd.DatetimeIndex(rows.date.unique()))
+    daily["orders"] = groups.size().reindex(daily.index, fill_value=0)
+    daily["unresolved"] = daily.orders - groups.realized.count().reindex(daily.index, fill_value=0)
+    daily["cash_weight"] = 1 - daily.orders / top_k
+    gross = groups.realized.sum().reindex(daily.index, fill_value=0) / top_k
+    for scenario, rate in (("standard", manifest["cost_rate"]), ("double", 2 * manifest["cost_rate"])):
+        daily[scenario] = (gross - rate * (2 * daily.orders / top_k + gross)).where(daily.unresolved.eq(0))
+    daily.index = daily.index.strftime("%Y-%m-%d")
+    return {"unresolved": int(daily.unresolved.sum()), "daily": json.loads(daily.to_json(orient="index"))}
 
 
 def _intraday_execution(rows, target, ends, eligible, manifest):
@@ -247,9 +271,27 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
         predictions, train_summary["fits"] = walk_forward(
             spec, ranks, target, dates, ends, train_mask, development_days, confirm_sessions, base_names, candidate)
     elif fit_ready:
+        confirmation = ranks.loc[dates.isin(pd.to_datetime(confirm_sessions))]
         for role, inputs in (("control", base_names), ("variant", columns)):
             fit = _ridge_predict(training[inputs], labels, confirmation[inputs], manifest["model"]["penalty"])
             predictions[role].loc[fit.index] = fit
+    native = scores[base_names].dropna()
+    native = native.groupby(dates.loc[native.index], sort=False).rank(pct=True) - .5
+    independent = pd.Series(np.nan, index=dates.index)
+    if spec is not None:
+        separate, train_summary["independent_fits"] = walk_forward(
+            spec, native, target, dates, ends, train_mask, development_days, confirm_sessions, base_names, None)
+        independent = separate["control"]
+    else:
+        train = native.loc[train_mask & target_present]
+        if len(train) > len(base_names) and dates.loc[train.index].nunique() >= 2:
+            response = target.loc[train.index].groupby(dates.loc[train.index]).rank(pct=True) - .5
+            scored = native.loc[dates.isin(pd.to_datetime(confirm_sessions))]
+            independent.loc[scored.index] = _ridge_predict(train, response, scored, manifest["model"]["penalty"])
+    calendar = read_calendar(Path(manifest["scope"]["inputs"]["calendar"]["path"]))
+    masks = population(frame, calendar, confirm_sessions[0], confirm_sessions[-1], int(manifest["policy"]["horizon"][:-1]))
+    independent_metrics = _compare(dates, frame["ticker"], predictions | {"control": independent}, target,
+                                   confirm_mask, ends, frame=frame, masks=masks)
     comparison = _compare(dates, frame["ticker"], predictions, target, confirm_mask & target_present, ends,
                           session_index=confirm_sessions)
     daily_delta = comparison.pop("daily_rank_ic_delta")
@@ -258,9 +300,14 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
     individual = evaluate_score(dates, scores[candidate], target, comparable & target_present, frame["ticker"])
     rank_ic = individual.mean_daily_rank_ic
     sample = comparison["sample"]
-    coverage = sample["paired_rows"] / sample["eligible_rows"] if sample["eligible_rows"] else 0.
+    coverage = sample["paired_rows"] / max(1, int(masks[1].sum()))
     stats = paired_hac(daily_delta, manifest["policy"]["hac_lags"], manifest["policy"]["min_delta_rank_ic"])
     portfolio = {}
+    if "cost_rate" in manifest:
+        portfolio["native_execution"] = {
+            role: _native_execution(frame, score, target, masks[1], manifest)
+            for role, score in (("control", independent), ("variant", predictions["variant"]))
+        }
     if spec is not None:
         if model_scores is not None:
             model_scores[model_id] = predictions
@@ -277,7 +324,7 @@ def _evaluate_candidate(frame, scores, ends, target, windows, base_names, candid
         portfolio["portfolio"] = _portfolio_diagnostic(frame, predictions, target, confirm_mask, confirm_sessions,
                                                         manifest["portfolio_top_k"])
     return {
-        **portfolio, "id": candidate, "training": train_summary, "development": development,
+        **portfolio, "independent": independent_metrics, "id": candidate, "training": train_summary, "development": development,
         "confirmation": {"sample": sample, "common_coverage": coverage,
                          "candidate_rank_ic": float(rank_ic) if np.isfinite(rank_ic) else None,
                          "baseline": comparison["control"], "augmented": comparison["variant"],
@@ -328,10 +375,12 @@ def _compare_pool(manifest, directory):
                     paired = {"control": forecasts[reference]["variant"], "variant": forecasts[name]["variant"]}
                     attribution = _joint_attribution(frame, forecasts, reference, name, target, ends, windows, manifest)
                     attributions.append({"id": candidate, **attribution})
-                    metrics = _compare(dates, frame["ticker"], paired, target, eligible, ends, session_index=windows[2])
+                    metrics = _compare(dates, frame["ticker"], paired, target, eligible, ends,
+                                       session_index=windows[2], frame=frame,
+                                       masks=population(frame, calendar, start, end, horizon))
                     deltas = metrics.pop("daily_rank_ic_delta")
                     sample = metrics["sample"]
-                    metrics["common_coverage"] = sample["paired_rows"] / max(1, sample["eligible_rows"])
+                    metrics["common_coverage"] = metrics["population"]["coverage"]["paired"]["rows"] or 0.
                     comparisons.append({"id": candidate, "reference_model": reference, "model_id": name,
                                         "confirmation": metrics,
                                         "statistics": paired_hac(deltas, policy["hac_lags"], policy["min_delta_rank_ic"]),
@@ -347,6 +396,13 @@ def _compare_pool(manifest, directory):
     for test, adjusted in zip(family, holm([test["statistics"]["p_value"] for test in family])):
         test["statistics"]["adjusted_p_value"] = adjusted
         reasons = []
+        if any(arm["unresolved"] for arm in test.get("native_execution", {}).values()):
+            reasons.append("Unresolved execution in independent portfolio")
+        report = test.get("independent", test["confirmation"])
+        if "population" in report:
+            failure = coverage_failure(policy, report["population"])
+            if failure:
+                reasons.append(failure)
         if test["statistics"]["observations"] < policy["min_paired_sessions"]:
             reasons.append("Too few paired confirmation sessions")
         if test["confirmation"]["common_coverage"] < policy["min_coverage"]:
@@ -361,7 +417,7 @@ def _compare_pool(manifest, directory):
             test["verdict"] = "not_supported"
             reasons.append("Improvement did not pass the frozen effect threshold after Holm correction")
         test["reasons"] = reasons
-    return {"evidence_purpose": "development_confirmation", "baseline_pool_id": manifest["baseline_pool_id"],
+    return {"data_version": scope["data_version"], "evidence_purpose": "development_confirmation", "baseline_pool_id": manifest["baseline_pool_id"],
             **{k: manifest[k] for k in ("model", "models") if k in manifest}, "target": _TARGETS[horizon],
             "development_correlations": correlations, "tests": tests,
             **({"model_comparisons": comparisons, "joint_attribution": attributions} if reference else {})}

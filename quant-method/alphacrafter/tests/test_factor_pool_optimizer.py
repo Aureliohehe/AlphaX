@@ -103,7 +103,7 @@ class FactorPoolOptimizerTests(unittest.TestCase):
 
     def test_model_registry_walk_forward_and_feedback(self):
         models = [{"id": "recent", "family": "ridge", "features": ["core"], "target": "raw",
-                   "lookback": 25, "refit_every": 10, "sample_weight": "equal_session"}]
+                   "lookback": 25, "preprocess_sessions": 15, "refit_every": 10, "sample_weight": "equal_session"}]
         if find_spec("xgboost"):
             models.append({"id": "trees", "family": "xgboost", "params": {"loss": "pseudo_huber"}})
         config = self.config | {"models": models, "candidates": [self.factor("complement")], "portfolio_top_k": 5}
@@ -114,6 +114,9 @@ class FactorPoolOptimizerTests(unittest.TestCase):
             fits = test["training"]["fits"]
             self.assertEqual(len(fits), 5 if test["model_id"] == "recent" else 1)
             if test["model_id"] == "recent":
+                self.assertEqual(fits[0]["preprocessor"]["start"], self.day(65))
+                self.assertEqual(fits[0]["preprocessor"]["end"], self.day(79))
+                self.assertTrue(all(fit["preprocessor"]["end"] < fit["first_signal"] for fit in fits))
                 self.assertEqual(fits[0]["first_training_signal"], self.day(55))
                 self.assertEqual(fits[-1]["first_training_signal"], self.day(105))
             self.assertTrue(all(fit["last_label_end"] < fit["first_signal"] for fit in fits))

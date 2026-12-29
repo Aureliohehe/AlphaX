@@ -76,3 +76,49 @@
 P0 与 P1 的合成样例可并行推进。P2 依赖版本查询和日历，P3 的正式验收依赖前三阶段。首个合并单元包括样本规则、统一分母、独立对照和选择性缺失回归测试。随后分别交付版本读取与清单、成交对账、预处理状态与重放报告。
 
 验收报告应能从实验编号追溯任意信号的输入版本、目标成员、排除原因、预处理状态、成交和标签。真实数据仍需可核验的历史成分公告与修订、已退出证券行情及结算、公司行动版本和财报发布记录。逐来源列出覆盖区间和未验证项，合成测试与真实数据验收分别记录。
+
+## 实施与验收记录
+
+### 数据入口
+
+在 `quant-method/alphacrafter` 目录执行以下命令。输出目录必须为新目录。
+
+```bash
+python pit_snapshot.py --events facts.jsonl --schedule sessions.csv --output ./v1
+```
+
+会话表使用交易所本地交易日和带时区的开盘、决策时间。首版按美股收盘决策，夏令时和提前收盘由输入日历给定。覆盖末日后至少再提供六个交易日才能生成完整的五日开盘至开盘诊断。每个日期都需要成员状态，退出后仍应提供存量持仓的成交与结算记录。
+
+```csv
+date,open_time,decision_time
+2024-04-25,2024-04-25T09:30:00-04:00,2024-04-25T16:00:00-04:00
+2024-04-26,2024-04-26T09:30:00-04:00,2024-04-26T16:00:00-04:00
+```
+
+事件流每行一个 JSON 对象。以下是同一证券的最小样例。
+
+```jsonl
+{"source":"demo","security_id":"001","field":"member","event_id":"in","revision":1,"event_time":"2024-04-24T19:00Z","available_time":"2024-04-24T19:15Z","effective_time":"2024-04-25T13:30Z","value":true}
+{"source":"demo","security_id":"001","field":"bar","event_id":"apr25","revision":1,"event_time":"2024-04-25T20:00Z","available_time":"2024-04-25T20:00Z","effective_time":"2024-04-25T20:00Z","value":{"status":"traded","open":10,"close":11,"volume":1000}}
+{"source":"demo","security_id":"001","field":"profit","event_id":"2024Q1","revision":1,"event_time":"2024-03-31T20:00Z","available_time":"2024-04-25T21:00Z","effective_time":"2024-03-31T20:00Z","value":10}
+{"source":"demo","security_id":"001","field":"bar","event_id":"apr26","revision":1,"event_time":"2024-04-26T20:00Z","available_time":"2024-04-26T20:00Z","effective_time":"2024-04-26T20:00Z","value":{"status":"traded","open":11,"close":12,"volume":1200}}
+```
+
+- 同一来源、永久 ID、字段和事件 ID 的修订递增 `revision`，保留旧行。撤销用 `withdrawn: true`。可选 `until` 为排他的失效时刻。上游负责确定可获取时间、历史代码映射和供应商延迟。缺时区或只有日期的事实须先由上游核实。
+- 成分加入、退出分别使用布尔值。财报字段映射为 `fact_字段名`。每日行情用独立事件 ID，按当日决策时已知的原始价格固化。无交易状态为 `suspended`、`missing` 或 `delisted`，退市现金结算用 `settlement`。公司行动使用 `action`，同日事件须先合并，`split` 是每股转换份数，`cash` 是每股转换前现金。当前按有效日已知的行动计算总回报，迟到的价格及公司行动修订仅保留在版本账本中。
+- `snapshot.json` 固定面板、日历、成员、规范化修订记录和逐行来源。按证券和时间查看 `lineage.jsonl`，可通过版本摘要追溯到 `revisions.jsonl`。五日开盘至开盘以第六个后继交易日开盘退出，单独写入追溯文件。研究模型使用下一日开盘至第 1 或第 5 日收盘的标签。
+- 在研究配置中使用 `panel: "v1/panel.csv"` 和 `calendar: "v1/calendar.csv"`，系统自动绑定相邻清单，也可显式给出 `snapshot`。旧面板可另传 `membership` 文件，列为 `date,ticker`。Miner、Screener 和流水线使用快照目录内的原文件名。完整性校验覆盖所有登记文件。
+
+### 评价和训练
+
+单因子报告查看 `population`，因子池查看 `independent.population`。决策、应到期、标签可用、共同和最终配对行数依次对应 U、E、L、M、P。未提供成员清单时，`observed_panel` 的覆盖率仅描述已有行。报告包含年度计数、每日成员摘要和对照在丢失样本上的 Rank IC。有 `pit_dollar_volume` 时，另按当日成交额排名三分组。
+
+确认策略中的 `min_coverage` 检查行数与逐日平均覆盖。可另定 `max_coverage_loss`，例如 0.05 允许变体相对对照减少最多五个百分点的决策覆盖。缺失标签和整行缺失会降低目标覆盖率。1 日双成本实验另报 `native_execution`，每臂按独立可用股票选股，空余名额留现金，未决成交令当日收益为空并阻止该候选晋级。
+
+在已登记模型中设置 `preprocess_sessions` 可按指定历史会话数拟合标准化器。每个重训块仅使用该块之前的开发日和已过去的验证日，记录均值、尺度、特征顺序、拟合窗口、行索引摘要与状态指纹。控制组另外独立排名和拟合。查看 `training.independent_fits` 与 `training.fits` 可核对两条路径。
+
+### 验收范围
+
+合成样例覆盖盘后财报与修订、成分延期、拆股分红、停牌、退市结算、乱序重建、输入篡改、变体选择性缺失和未来值扰动。旧版第 06 项两轮美股回放使用原面板重跑，2023 和 2024 年应到期行数分别为 120,471 和 122,204。四组配对日期、Rank IC 差与双成本净收益差和原记录一致。这组面板没有独立的逐日可知成员表。
+
+真实版本验收仍缺同一时间范围内可核验的财报修订、历史证券映射、公司行动与退出后报价。现有公开预览还缺 5,020 条成员行情状态。[真实样本缺口](DATA_PROVENANCE_AUDIT.md) 因此尚无法量化完整版本修正对第 06 项净收益的影响。

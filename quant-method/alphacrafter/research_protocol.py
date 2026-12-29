@@ -15,6 +15,7 @@ from alphax.miner_memory import digest, encode, utc_now
 from alphax.research_experiments import verify_scope_snapshot
 from alphax.research_knowledge import read_validation_report
 from alphax.research_session import ResearchSessions, code_version_snapshot
+from sample_coverage import coverage_failure
 from research_pair import evaluate_validation_pairs
 from temporal import read_calendar, session_date
 from trader_lite import file_fingerprint
@@ -29,7 +30,7 @@ def validation_policy(config, scope, prediction_horizons):
         "validation_start", "validation_end", "seen_through", "horizon",
         "min_delta_rank_ic", "min_paired_sessions", "min_coverage",
     }
-    if not isinstance(config, dict) or not fields <= set(config) or set(config) - fields - {"hac_lags"}:
+    if not isinstance(config, dict) or not fields <= set(config) or set(config) - fields - {"hac_lags", "max_coverage_loss"}:
         raise ValueError(f"Validation config needs these fields: {', '.join(sorted(fields))}. hac_lags is optional")
     start, end, seen = (date.fromisoformat(config[key]).isoformat() if isinstance(config[key], str) else ""
                         for key in ("validation_start", "validation_end", "seen_through"))
@@ -37,6 +38,9 @@ def validation_policy(config, scope, prediction_horizons):
         raise ValueError("Validation must start after both the source as_of and seen_through")
     if config["horizon"] not in prediction_horizons:
         raise ValueError("Validation horizon must be registered in the approved research plan")
+    loss = config.get("max_coverage_loss", 1)
+    if type(loss) not in (int, float) or not 0 <= loss <= 1:
+        raise ValueError("max_coverage_loss must be in [0, 1]")
     minimum_lags = max(1, int(config["horizon"][:-1]) - 1)
     lags = config.get("hac_lags", minimum_lags)
     if type(lags) is not int or not minimum_lags <= lags <= 60:
@@ -75,6 +79,10 @@ def _decision(policy, metrics):
         reasons.append("Paired session count is below the frozen minimum")
     if any(value is None or value < policy["min_coverage"] for value in coverage.values()):
         reasons.append("Control or variant coverage is below the frozen minimum")
+    if "population" in metrics:
+        failure = coverage_failure(policy, metrics["population"])
+        if failure:
+            reasons.append(failure)
     if delta is None:
         reasons.append("Paired Rank IC delta is unavailable")
     if reasons:

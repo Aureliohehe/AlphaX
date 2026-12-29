@@ -444,6 +444,9 @@ def main() -> None:
     if args.lookback_days < 1 or args.max_factors < 1:
         parser.error("lookback and max-factors must be positive")
 
+    from pit_snapshot import snapshot_inputs
+    pinned_snapshot = snapshot_inputs(args.input, args.calendar)
+    source_version = pinned_snapshot.get("snapshot", {}).get("sha256")
     frame = pd.read_csv(args.input, compression="infer", parse_dates=["date"])
     execution_target = "target_open_close" if "target_open_close" in frame else "target_1d"
     # Forward-label availability is not observable at signal time. Retain the
@@ -476,6 +479,8 @@ def main() -> None:
             timeline = [(dates[0], {"factors": load_factor_library(args.factor_library)})]
         else:
             timeline = [(snapshot_date(payload), payload)]
+    if any(library.get("data_snapshot") != source_version for _, library in timeline):
+        parser.error("Miner library and Screener data snapshots differ")
     # Paper-close Miner libraries are metric diagnostics, not execution-aligned
     # factor libraries. Never silently replay them with open-to-close IC labels.
     if any(payload.get("temporal_audit", {}).get("label_mode") == "paper_close" for _, payload in timeline):
@@ -603,6 +608,8 @@ def main() -> None:
             "prediction": predictions.loc[predictions.notna()].to_numpy(dtype=float),
         }
     ).sort_values(["datetime", "instrument"])
+    if pinned_snapshot != snapshot_inputs(args.input, args.calendar):
+        parser.error("Data snapshot changed during screening")
     args.output_dir.mkdir(parents=True, exist_ok=True)
     signal.to_csv(args.output_dir / "predictions.csv", index=False)
     selection_frame = pd.DataFrame(selection_rows) if selection_rows else pd.DataFrame(columns=["date", "candidate_id", "weight", "direction"])
@@ -622,7 +629,7 @@ def main() -> None:
         "library_history": str(args.library_history) if args.library_history else None,
         "snapshot_dates": [str(cutoff.date()) for cutoff, _ in timeline],
         "factor_library": str(args.factor_library),
-        "input": str(args.input),
+        "input": str(args.input), "data_snapshot": source_version,
         "factor_count": len(candidates),
         "selected_signal_days": selected_days,
         "lookback_days": args.lookback_days,
