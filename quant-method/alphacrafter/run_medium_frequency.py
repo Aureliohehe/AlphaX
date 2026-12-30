@@ -18,7 +18,7 @@ from alphax.experiment import (
 from alphax.factor_dsl import evaluate_candidate_score
 from alphax.miner_candidates import load_candidates
 from alphax.miner_metrics import evaluate_score, metric_dict
-from cn_portfolio import simulate_cn
+from cn_portfolio import export_cn, simulate_cn
 from medium_frequency import (TRADER_HORIZONS, anchor_mask, daily_rank_ic, factor_panel,
                               load_member_bars, screen_signals)
 from run_cn_portfolio_research import load_quotes
@@ -242,7 +242,7 @@ def run(args: argparse.Namespace, source: Path) -> dict:
             inputs["feature_panel"] = args.feature_panel.resolve()
         checkout = HERE.parents[1]
         code = [HERE / name for name in (
-            "run_medium_frequency.py", "medium_frequency.py", "cn_portfolio.py", "admission.py",
+            "run_medium_frequency.py", "medium_frequency.py", "cn_portfolio.py", "execution_models.py", "admission.py",
             *MINER_SOURCE_FILES, "trader_lite.py", "trader_harness.py", "run_cn_portfolio_research.py",
             "run_combination_metrics.py", "temporal.py", "weekly_xgboost.py", "alphax/__init__.py",
             "alphax/factor_dsl.py", "alphax/experiment.py",
@@ -451,7 +451,9 @@ def run(args: argparse.Namespace, source: Path) -> dict:
                 for name, members, signals in strategies:
                     tag = f"{h}d" if name == "screened" else f"{h}d_{name}"
                     signals.to_csv(out / f"signals_{tag}.csv.gz", index=False)
-                    report, trades, positions, execution_audit = simulate_cn(signals, quotes, calendar, config, start, end)
+                    orders = []
+                    report, trades, positions, execution_audit = simulate_cn(signals, quotes, calendar, config, start, end, orders=orders)
+                    export_cn(out, report, config, orders, f"{tag}_")
                     metrics = summarize(report, 1_000_000., annual_risk_free_rate=0.)
                     trial = {"horizon": h, "strategy_id": name, "members": members,
                              "config": asdict(config), **metrics, "execution_audit": execution_audit,
@@ -459,7 +461,9 @@ def run(args: argparse.Namespace, source: Path) -> dict:
                     if requires_weekly_stress(h, members):
                         trial.update(weekly_trade_metrics(report))
                         stress_config = replace(config, commission=2 * config.commission, slippage=2 * config.slippage)
-                        stressed, _, _, stress_audit = simulate_cn(signals, quotes, calendar, stress_config, start, end)
+                        orders = []
+                        stressed, _, _, stress_audit = simulate_cn(signals, quotes, calendar, stress_config, start, end, orders=orders)
+                        export_cn(out, stressed, stress_config, orders, f"{tag}_double_cost_")
                         stressed.to_csv(out / f"returns_{tag}_double_cost.csv")
                         trial["double_cost"] = {**summarize(stressed, 1_000_000., annual_risk_free_rate=0.),
                                                 **weekly_trade_metrics(stressed),

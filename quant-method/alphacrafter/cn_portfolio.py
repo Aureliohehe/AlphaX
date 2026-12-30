@@ -6,6 +6,8 @@ from dataclasses import asdict, dataclass
 import numpy as np
 import pandas as pd
 
+from execution_models import ExposureLimit, Fill, OpeningExecution, Order, ProportionalCost, contract, event, write_execution
+
 
 @dataclass(frozen=True)
 class CNConfig:
@@ -56,13 +58,26 @@ def stamp_duty(date):
     return .0005 if pd.Timestamp(date) >= pd.Timestamp("2023-08-28") else .001
 
 
-def simulate_cn(signals, quotes, calendar, config, start, end):
+def export_cn(directory, report, config, orders, prefix):
+    policy = contract("cn_adjusted", asdict(config), holding="next_open_persistent_terminal_winddown",
+                      units="adjusted_units_per_initial_nav", costs="commission_slippage_sell_stamp_duty",
+                      exposure="post_open_equity_per_previous_nav", benchmark="CSI300_price_terminal_open",
+                      constraints="overnight_inventory; gap_guard; stale_close_carry")
+    daily = report.rename_axis("execution_date").reset_index()
+    daily["net_exposure"] = daily["gross_exposure"] = daily.post_open_equity_per_previous_nav
+    daily["previous_nav"] = daily.nav.shift(1, fill_value=1.)
+    write_execution(directory, policy, daily, orders, prefix)
+
+
+def simulate_cn(signals, quotes, calendar, config, start, end, *, orders=None, execution=None, risk=None):
     """Scheduled open rebalances and budgeted exits; sell only overnight inventory.
 
     Quotes use adjusted units; commissions and slippage are notional costs.
     Optional liquidity stress caps opening notional using prior close times
     reported volume. The opening gap guard approximates price constraints.
     """
+    risk = risk or ExposureLimit()
+    execution = execution or OpeningExecution(config.opening_gap_guard)
     calendar = pd.DatetimeIndex(calendar)
     if calendar.has_duplicates or not calendar.is_monotonic_increasing:
         raise ValueError("Calendar must be unique and increasing")
@@ -109,6 +124,8 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
         remaining = len(sessions) - day_index - 1
         winddown = remaining < liquidation_days
         decision_day = day_index % config.rebalance_interval == 0 or winddown
+        if decision_day:
+            decision_signal = source_day
         no_new_buys = remaining < liquidation_days + config.min_holding_sessions if constrained else winddown
         ranked_names = ranking["ticker"].tolist() if not ranking.empty else []
         rank_number = {t: i + 1 for i, t in enumerate(ranked_names)}
@@ -163,21 +180,27 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
             cap = prior_close * prior_volume * config.max_prior_turnover_fraction / config.initial_capital_cny
             return max(0., cap - used_capacity.get(ticker, 0.)) if np.isfinite(cap) else 0.
 
-        def tradable(ticker, side):
-            op, previous = price(current, ticker, "open"), price(yesterday, ticker, "close")
-            if not np.isfinite(op) or not np.isfinite(previous):
-                return False
-            gap = op / previous - 1
-            return gap < config.opening_gap_guard if side == "buy" else gap > -config.opening_gap_guard
+        costs = ProportionalCost(config.commission + config.slippage, stamp_duty(day))
 
-        def trade(ticker, quantity, side):
+        def request(ticker, side, notional, capacity):
+            order = Order(ticker, side, notional)
+            fill = execution.fill(order, {"open": price(current, ticker, "open"),
+                                          "prior_close": price(yesterday, ticker, "close"),
+                                          "capacity": capacity})
+            if orders is not None and not fill.notional and notional > 1e-12:
+                orders.append(event(decision_signal, day, "open", fill, 0.))
+            return fill
+
+        def trade(fill):
             nonlocal cash, cost, traded
-            op = price(current, ticker, "open")
-            notional = quantity * op
+            side, ticker = fill.order.side, fill.order.ticker
+            quantity, op, notional = fill.quantity, fill.price, fill.notional
             if liquidity_stress:
                 used_capacity[ticker] = used_capacity.get(ticker, 0.) + notional
             tax = notional * stamp_duty(day) if side == "sell" else 0.
-            fees = notional * (config.commission + config.slippage) + tax
+            fees = costs.calculate(fill)
+            if orders is not None:
+                orders.append(event(decision_signal, day, "open", fill, fees))
             if side == "sell":
                 if bought_on[ticker] >= day:
                     raise ValueError("T+1 violation")
@@ -211,41 +234,47 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
             if not decision_day or ticker in locked:
                 continue
             op = price(current, ticker, "open")
-            if not np.isfinite(op) or not tradable(ticker, "sell"):
+            mark = op if np.isfinite(op) else marks[ticker]
+            needed = max(0., units[ticker] * mark - targets.get(ticker, 0.))
+            budget = remaining_notional("sell")
+            capacity = remaining_capacity(ticker)
+            fill = request(ticker, "sell", needed, min(budget, capacity))
+            if fill.reason in ("missing_quote", "opening_gap"):
                 blocked_sell += 1
                 continue
-            quantity = max(0., units[ticker] - targets.get(ticker, 0.) / op)
-            quantity = min(quantity, remaining_notional("sell") / op)
-            capacity = remaining_capacity(ticker) / op
-            limited_sell += quantity > capacity + 1e-12
-            quantity = min(quantity, capacity)
-            if quantity > 1e-12:
-                trade(ticker, quantity, "sell")
+            limited_sell += min(needed, budget) > capacity + 1e-12
+            if fill.quantity and fill.quantity > 1e-12:
+                trade(fill)
         requests = {}
         for ticker, target in targets.items():
             if (not decision_day and not config.fill_target_daily) or no_new_buys:
                 continue
-            if not tradable(ticker, "buy"):
+            op = price(current, ticker, "open")
+            mark = op if np.isfinite(op) else marks.get(ticker, 0.)
+            needed = max(0., target - units.get(ticker, 0.) * mark)
+            capacity = remaining_capacity(ticker)
+            fill = request(ticker, "buy", needed, capacity)
+            if fill.reason in ("missing_quote", "opening_gap"):
                 blocked_buy += 1
                 continue
-            op = price(current, ticker, "open")
-            needed = max(0., target - units.get(ticker, 0.) * op)
-            capacity = remaining_capacity(ticker)
             limited_buy += needed > capacity + 1e-12
-            needed = min(needed, capacity)
-            if needed > 1e-12:
-                requests[ticker] = needed
-        funding = sum(requests.values()) * (1 + config.commission + config.slippage)
-        scale = min(1., max(cash, 0.) / funding) if funding else 0.
-        if requests:
-            requested = sum(requests.values())
-            scale = min(scale, remaining_notional("buy") / requested)
-            if constrained:
-                held_value = sum(n * (price(current, t, "open") if np.isfinite(price(current, t, "open")) else marks[t]) for t, n in units.items())
-                scale = min(scale, max(0., nav_open * config.exposure - held_value) / requested)
-        for ticker, notional in requests.items():
-            if notional * scale > 1e-12:
-                trade(ticker, notional * scale / price(current, ticker, "open"), "buy")
+            if fill.notional > 1e-12:
+                requests[ticker] = fill
+        limit = min(max(cash, 0.) / (1 + config.commission + config.slippage), remaining_notional("buy"))
+        if requests and constrained:
+            held_value = sum(n * (price(current, t, "open") if np.isfinite(price(current, t, "open")) else marks[t])
+                             for t, n in units.items())
+            limit = min(limit, max(0., nav_open * config.exposure - held_value))
+        pending = [Order(ticker, "buy", fill.notional) for ticker, fill in requests.items()]
+        allowed = {order.ticker: order.notional for order in risk.constrain({"gross_limit": limit}, pending)}
+        for ticker, fill in requests.items():
+            amount = min(fill.notional, allowed.get(ticker, 0.))
+            if amount < fill.notional:
+                fill = Fill(fill.order, amount, fill.price, amount / fill.price, "funding_or_risk_limit")
+            if amount > 1e-12:
+                trade(fill)
+            elif orders is not None:
+                orders.append(event(decision_signal, day, "open", fill, 0.))
         if cash < -1e-10:
             raise ValueError("Negative cash")
         cash = max(0., cash)
@@ -286,7 +315,7 @@ def simulate_cn(signals, quotes, calendar, config, start, end):
             raise ValueError("Missing index open/prior close for exposure attribution")
         matched_gross = (previous_equity / previous_nav * (index_op / prev_index - 1)
                          + equity_after_open / previous_nav * (index_cl / index_op - 1))
-        daily.append({"date": day, "net_return": net, "gross_return": net + cost / previous_nav,
+        daily.append({"date": day, "signal_date": decision_signal, "net_return": net, "gross_return": net + cost / previous_nav,
                       "benchmark_return": br, "turnover": traded / previous_nav / 2,
                       "transaction_cost": cost / previous_nav, "nav": nav, "cash": cash,
                       "held_assets": len(units), "stale_assets": stale, "blocked_buys": blocked_buy,

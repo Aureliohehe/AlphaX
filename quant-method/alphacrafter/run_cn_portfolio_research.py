@@ -11,7 +11,7 @@ import pandas as pd
 
 from alphax.experiment import MINER_SOURCE_FILES
 from alphax.factor_dsl import candidate_from_dict, evaluate_candidate_score
-from cn_portfolio import CNConfig, simulate_cn
+from cn_portfolio import CNConfig, export_cn, simulate_cn
 from trader_lite import file_fingerprint, is_feasible, select_configuration, summarize
 
 HERE = Path(__file__).resolve().parent
@@ -142,7 +142,7 @@ def main():
         (out / name).write_text(json.dumps(value, indent=2, ensure_ascii=False, allow_nan=False) + "\n")
 
     sources = [root / "research_pool.json", root / "strategy_validation_plan.json", feature_path,
-               source / "daily_pv.h5", source / "qlib_day.txt", Path(__file__), HERE / "cn_portfolio.py",
+               source / "daily_pv.h5", source / "qlib_day.txt", Path(__file__), HERE / "cn_portfolio.py", HERE / "execution_models.py",
                *(HERE / name for name in MINER_SOURCE_FILES), HERE / "alphax/factor_dsl.py", HERE / "trader_lite.py"]
     fingerprints = {str(p): file_fingerprint(p) for p in sources}
     frozen = {"scope": "retrospective_adjusted_unit_A_share_portfolio_proxy_not_live_execution",
@@ -180,7 +180,9 @@ def main():
         trials = []
         for config in configs:
             name = f"top{config.topk}"
-            report, trades, positions, audit = simulate_cn(signals, quotes, calendar, config, start, end)
+            orders = []
+            report, trades, positions, audit = simulate_cn(signals, quotes, calendar, config, start, end, orders=orders)
+            export_cn(out, report, config, orders, f"validation_{name}_")
             # No risk-free cash yield; Sharpe uses zero RF for this CN experiment.
             metrics = summarize(report, 1_000_000., annual_risk_free_rate=0.)
             result = {"name": name, "config": asdict(config), **metrics, "execution_audit": audit}
@@ -202,7 +204,9 @@ def main():
             start, end = plan["holdout"]
             hs = composite_signals(feature_path, pool, calendar, start, end)
             hq = load_quotes(source / "daily_pv.h5", set(hs.ticker), calendar, start, end)
-            report, trades, positions, audit = simulate_cn(hs, hq, calendar, CNConfig(**selected["config"]), start, end)
+            orders = []
+            report, trades, positions, audit = simulate_cn(hs, hq, calendar, CNConfig(**selected["config"]), start, end, orders=orders)
+            export_cn(out, report, CNConfig(**selected["config"]), orders, "holdout_")
             holdout = {**summarize(report, 1_000_000., annual_risk_free_rate=0.), "execution_audit": audit}
             report.to_csv(out / "holdout_returns.csv")
             trades.to_csv(out / "holdout_trades.csv", index=False)

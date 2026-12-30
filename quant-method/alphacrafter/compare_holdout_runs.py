@@ -12,7 +12,8 @@ import pandas as pd
 from alphax.experiment import RECORD_TYPE, SCHEMA_VERSION
 from comparison_protocol import ARMS, read_json_file, validate_generation, validate_protocol, validate_window
 from run_pipeline import CHECKPOINT_VERSION, HOLDOUT_EVALUATION, TRADER_HOLDOUT
-from trader_lite import file_fingerprint, summarize
+from trader_lite import TraderConfig, file_fingerprint, intraday_policy, summarize
+from execution_models import compare_execution
 
 
 def read_object(path: Path) -> dict:
@@ -60,7 +61,15 @@ def load_run(root: Path) -> tuple[dict, dict, pd.DataFrame, dict]:
     for column in ("net_return", "gross_return", "benchmark_return", "turnover", "selected_assets"):
         if not np.isfinite(returns[column].to_numpy(dtype=float)).all():
             raise ValueError(f"Non-finite {column} in {ledger}")
-    return manifest, plan, returns, read_object(frozen)
+    selection = read_object(frozen)
+    if "execution_policy.json" in evaluation["files"]:
+        for name in ("execution_daily.csv", "execution_orders.csv", "execution_policy.json"):
+            checked_file(root / HOLDOUT_EVALUATION / name, evaluation["files"][name])
+        selected = selection["selected_config"]
+        expected = intraday_policy(TraderConfig(**selected) if selected else None, selection["cost_rate"])
+        if read_object(root / HOLDOUT_EVALUATION / "execution_policy.json") != expected:
+            raise ValueError("Execution policy disagrees with frozen selection")
+    return manifest, plan, returns, selection
 
 
 def paired_interval(control: np.ndarray, agent: np.ndarray, block: int) -> list[float]:
@@ -100,6 +109,7 @@ def compare(control: Path, agent: Path, protocol: dict, protocol_path: Path | No
     shared = {}
     rows = {}
     computed = {}
+    policies = {}
     for arm, (manifest, plan, returns, frozen) in runs.items():
         inputs = {name: record["sha256"] for name, record in manifest["inputs"].items()}
         if inputs.pop("candidate_file", None) != candidate_hashes[arm]:
@@ -114,6 +124,8 @@ def compare(control: Path, agent: Path, protocol: dict, protocol_path: Path | No
             "runtime": manifest["runtime"],
             "code": {name: record["sha256"] for name, record in manifest["code"]["files"].items()},
         }
+        selected = frozen["selected_config"]
+        policies[arm] = intraday_policy(TraderConfig(**selected) if selected else None, frozen["cost_rate"])
         rows[arm] = returns
         computed[arm] = {
             **summarize(returns.set_index("execution_date"), frozen["initial_cash"], frozen["annual_risk_free_rate"]),
@@ -132,7 +144,11 @@ def compare(control: Path, agent: Path, protocol: dict, protocol_path: Path | No
     delta = {metric: computed["agent"][metric] - computed["control"][metric]
              for metric in ("cumulative_return", "max_drawdown", "mean_daily_turnover", "cash_days")}
     delta["mean_daily_net_return"] = float((agent_net - control_net).mean())
-    result = {"holdout": protocol["holdout"], "paired_sessions": len(control_net), "candidate_budget_per_arm": budget,
+    gross_delta = rows["agent"].gross_return - rows["control"].gross_return
+    cost_delta = rows["agent"].transaction_cost - rows["control"].transaction_cost
+    delta.update(mean_daily_gross_return=float(gross_delta.mean()), mean_daily_cost=float(cost_delta.mean()))
+    result = {"execution_comparison": compare_execution(policies["control"], policies["agent"]),
+              "holdout": protocol["holdout"], "paired_sessions": len(control_net), "candidate_budget_per_arm": budget,
               "arms": computed, "agent_minus_control": delta,
               "generation_audit": {"status": "verified_against_archive", "arms": generation}
               if generation is not None else {"status": "legacy_unverified"}}

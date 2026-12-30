@@ -28,6 +28,9 @@ from typing import Any, Dict
 import numpy as np
 import pandas as pd
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alphacrafter"))
+from execution_models import Fill, Order, contract, event, write_execution
+
 
 DEFAULT_RAW_DIR = Path(__file__).resolve().parent / "data" / "raw" / "sp500"
 DEFAULT_PREDICTIONS = (
@@ -168,7 +171,7 @@ def build_equal_weight_benchmark(universe: list[str], start: str, end: str) -> p
     return benchmark
 
 
-def run_backtest(args: argparse.Namespace) -> tuple[pd.DataFrame, Any]:
+def run_backtest(args: argparse.Namespace, *, orders=None, signal_dates=None) -> tuple[pd.DataFrame, Any]:
     import qlib
     from qlib.constant import REG_US
     from qlib.contrib.evaluate import backtest_daily
@@ -192,7 +195,33 @@ def run_backtest(args: argparse.Namespace) -> tuple[pd.DataFrame, Any]:
         only_tradable=True,
         forbid_all_trade_at_limit=False,
     )
-    executor = SimulatorExecutor(
+    class RecordingExecutor(SimulatorExecutor):
+        def _collect_data(self, trade_decision, level=0):
+            day = self.trade_calendar.get_step_time()[0]
+            prior = self.trade_calendar.get_step_time(self.trade_calendar.get_trade_step(), shift=1)[0]
+            if signal_dates is not None:
+                signal_dates[day] = prior
+            result, extra = super()._collect_data(trade_decision, level)
+            if orders is not None:
+                for order, amount, fee, price in result:
+                    side = "buy" if order.direction == order.BUY else "sell"
+                    price = float(price) if price is not None and np.isfinite(price) and price > 0 else None
+                    requested = order.amount * price if price else 0.
+                    request = Order(order.stock_id, side, requested)
+                    fill = Fill(request, amount, price, order.deal_amount)
+                    record = event(prior, day, "open", fill, fee)
+                    record["requested_quantity"] = order.amount
+                    if price is None:
+                        record["requested_notional"] = None
+                    if order.deal_amount < order.amount - 1e-12:
+                        record["status"] = "partial" if order.deal_amount else "unfilled"
+                        record["reason"] = "qlib_exchange_constraint"
+                        if not order.deal_amount:
+                            record.update(fill_date=None, fill_phase=None, price=None)
+                    orders.append(record)
+            return result, extra
+
+    executor = RecordingExecutor(
         time_per_step="day",
         generate_portfolio_metrics=True,
         verbose=False,
@@ -291,9 +320,24 @@ def main() -> None:
     args = parser.parse_args()
 
     ensure_qlib_provider(args.raw_dir, args.provider_dir, args.workers, args.rebuild_provider)
-    report, positions = run_backtest(args)
+    orders, signal_dates = [], {}
+    report, positions = run_backtest(args, orders=orders, signal_dates=signal_dates)
     summary = summarize(report, args.initial_cash)
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    parameters = {key: getattr(args, key) for key in (
+        "topk", "n_drop", "risk_degree", "initial_cash", "open_cost", "close_cost", "impact_cost", "min_cost")}
+    policy = contract("qlib_us", parameters, holding="next_open_persistent_mark_close",
+                      units="qlib_provider_units_and_account_currency", costs="exchange_fees_minimum_and_impact",
+                      exposure="close_equity_per_close_nav", benchmark="equal_weight_first_open_then_close",
+                      constraints="topk_dropout; tradable_only; hold_thresh=1; no_lot_rounding")
+    previous = report.account.shift(1, fill_value=args.initial_cash)
+    daily = pd.DataFrame({"signal_date": report.index.map(signal_dates), "execution_date": report.index,
+                          "gross_return": report["return"], "net_return": report.account / previous - 1,
+                          "transaction_cost": report.cost, "turnover": report.turnover / 2,
+                          "gross_exposure": report.value / report.account, "net_exposure": report.value / report.account,
+                          "benchmark_return": report.bench})
+    daily["previous_nav"] = previous
+    write_execution(args.output_dir, policy, daily, orders)
     report.to_csv(args.output_dir / "portfolio_report.csv")
     pd.to_pickle(positions, args.output_dir / "positions.pkl")
     (args.output_dir / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")

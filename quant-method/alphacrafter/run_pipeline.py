@@ -34,7 +34,7 @@ from temporal import (
 )
 from data_contract import research_data_audit
 from trader_lite import (
-    TraderConfig, file_fingerprint, is_feasible, load_inputs, parse_configs,
+    TraderConfig, export_intraday, file_fingerprint, is_feasible, load_inputs, parse_configs,
     select_configuration, simulate, summarize, validate_intervals,
 )
 
@@ -637,9 +637,11 @@ class Pipeline:
         window = self.plan["holdout"]
         frame = load_inputs(predictions, self.args.input, as_of=window["end"], calendar_path=self.args.calendar,
                             require_explicit_label_dates=self.args.require_explicit_label_dates)
-        report, positions = simulate(frame, config, window["start"], window["end"], frozen["cost_rate"])
+        orders = []
+        report, positions = simulate(frame, config, window["start"], window["end"], frozen["cost_rate"], orders=orders)
         output = self.root / ".staging" / TRADER_HOLDOUT
         output.mkdir(parents=True)
+        export_intraday(output, report, orders, config, frozen["cost_rate"])
         report.to_csv(output / "holdout_returns.csv")
         positions.to_csv(output / "holdout_positions.csv", index=False)
         metrics = summarize(report, frozen["initial_cash"], frozen["annual_risk_free_rate"])
@@ -725,7 +727,7 @@ class Pipeline:
         if pinned_inputs is None:
             pinned_inputs = fingerprint_set(list(inputs.values()))
         code = [HERE / name for name in (
-            "run_pipeline.py", "comparison_protocol.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
+            "run_pipeline.py", "execution_models.py", "comparison_protocol.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
             "temporal.py", "admission.py", "alphax/__init__.py", "alphax/factor_dsl.py", "alphax/experiment.py",
             "alphax/checkpoint.py",
         )]

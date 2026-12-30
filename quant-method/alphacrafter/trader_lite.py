@@ -17,6 +17,9 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 import pandas as pd
 
+from execution_models import (CostModel, ExecutionModel, PortfolioConstructor, RiskModel,
+                              ExposureLimit, LabelExecution, Order, ProportionalCost, contract, event,
+                              write_execution)
 from temporal import label_end_dates, label_end_source, read_calendar, session_date
 
 
@@ -137,12 +140,35 @@ def target_weights(group: pd.DataFrame, config: TraderConfig) -> Dict[str, float
     return weights
 
 
+class IntradayPortfolio:
+    def construct(self, signals, constraints):
+        weights = target_weights(signals, constraints) if constraints else {}
+        return [Order(ticker, "buy" if weight > 0 else "sell", abs(weight))
+                for ticker, weight in weights.items()]
+
+
+def intraday_policy(config, rate):
+    return contract("us_intraday", {"strategy": asdict(config) if config else None, "cost_rate": rate},
+                    holding="next_open_to_close", units="opening_nav_fraction_label_only",
+                    costs="both_legs_on_traded_notional", exposure="open_weight",
+                    benchmark="available_assets_equal_weight_intraday",
+                    constraints="gross_beta; flat_overnight; no_margin_borrow_or_liquidity_model")
+
+
+def export_intraday(directory, report, orders, config, rate):
+    daily = report.rename_axis("signal_date").reset_index()
+    daily["previous_nav"] = 1.
+    write_execution(directory, intraday_policy(config, rate), daily, orders)
+
+
 def simulate(
     frame: pd.DataFrame,
     config: Optional[TraderConfig],
     start: str,
     end: str,
     cost_rate: float,
+    *, orders=None, constructor: PortfolioConstructor | None = None, risk: RiskModel | None = None,
+    execution: ExecutionModel | None = None, costs: CostModel | None = None,
 ) -> Tuple[pd.DataFrame, pd.DataFrame]:
     """Flat overnight; missing held-asset returns fail rather than imply zero P&L.
 
@@ -159,19 +185,42 @@ def simulate(
     if selected.empty:
         raise ValueError(f"No settled rows in simulation interval {start} to {end}")
     returns, positions = [], []
+    constructor = constructor or IntradayPortfolio()
+    risk = risk or ExposureLimit()
+    execution = execution or LabelExecution()
+    costs = costs or ProportionalCost(cost_rate)
     for date, group in selected.groupby("date", sort=True):
-        weights = target_weights(group, config) if config is not None else {}
+        day = group.execution_date.iloc[0] if "execution_date" in group else date
+        requests = constructor.construct(group[["ticker", "prediction"]], config)
+        requests = risk.constrain({"gross_limit": config.beta if config else 0.}, requests)
         quotes = group.set_index("ticker")["target_open_close"]
-        held_returns = quotes.reindex(list(weights))
-        if not np.isfinite(held_returns).all() or (held_returns < -1).any():
-            raise ValueError(f"Missing or invalid execution return for selected asset on {date.date()}")
+        weights = {}
+        transaction_cost = entry_notional = exit_notional = 0.
+        for request in requests:
+            value = quotes[request.ticker]
+            entry = execution.fill(request, {"phase": "open", "session": day})
+            fee = costs.calculate(entry)
+            if orders is not None:
+                orders.append(event(date, day, "open", entry, fee))
+            transaction_cost += fee
+            if not entry.notional:
+                continue
+            if not np.isfinite(value) or value < -1:
+                raise ValueError(f"Missing or invalid execution return for selected asset on {date.date()}")
+            weight = entry.notional if request.side == "buy" else -entry.notional
+            weights[request.ticker] = weight
+            close = Order(request.ticker, "sell" if weight > 0 else "buy", entry.notional * (1 + value))
+            exit_fill = execution.fill(close, {"phase": "close", "session": day})
+            exit_fee = costs.calculate(exit_fill)
+            if orders is not None:
+                orders.append(event(date, day, "close", exit_fill, exit_fee))
+            if exit_fill.notional != close.notional:
+                raise ValueError("Intraday simulator requires complete liquidation")
+            entry_notional += entry.notional
+            exit_notional += exit_fill.notional
+            transaction_cost += exit_fee
         gross_return = float(sum(weight * quotes[ticker] for ticker, weight in weights.items()))
-        # Each day opens from cash and closes to cash. Closing notional changes
-        # with price, for both long sales and short covers.
-        entry_notional = sum(abs(weight) for weight in weights.values())
-        exit_notional = sum(abs(weight) * (1.0 + quotes[ticker]) for ticker, weight in weights.items())
         traded_notional = float(entry_notional + exit_notional)
-        transaction_cost = cost_rate * traded_notional
         benchmark_quotes = quotes[np.isfinite(quotes)]
         returns.append({
             "date": date,
@@ -184,6 +233,7 @@ def simulate(
             "traded_notional": traded_notional,
             "transaction_cost": transaction_cost,
             "gross_exposure": entry_notional,
+            "net_exposure": sum(weights.values()),
             "selected_assets": len(weights),
         })
         positions.extend({"date": date, "ticker": ticker, "weight": weight} for ticker, weight in weights.items())
@@ -290,7 +340,8 @@ def main() -> None:
         validation_results.append({"config": asdict(config), "name": config.name, **metrics})
     selected = select_configuration(validation_results)
     config = TraderConfig(**selected["config"]) if selected is not None else None
-    report, positions = simulate(frame, config, args.backtest_start, args.backtest_end, args.cost_rate)
+    orders = []
+    report, positions = simulate(frame, config, args.backtest_start, args.backtest_end, args.cost_rate, orders=orders)
     metrics = summarize(report, args.initial_cash, args.annual_risk_free_rate)
     summary = {
         "trader_version": "trader-lite-v2",
@@ -320,6 +371,7 @@ def main() -> None:
         ],
     }
     args.output_dir.mkdir(parents=True, exist_ok=True)
+    export_intraday(args.output_dir, report, orders, config, args.cost_rate)
     report.to_csv(args.output_dir / "portfolio_returns.csv")
     positions.to_csv(args.output_dir / "positions.csv", index=False)
     (args.output_dir / "summary.json").write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")
