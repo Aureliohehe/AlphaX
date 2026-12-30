@@ -5,14 +5,17 @@
 
 **AlphaX 是一个可复跑的量化因子研究框架，也提供本地 Web 工作台。** 它将研究假设转化为可计算的因子表达式，按历史决策时点筛选候选，在验证期冻结交易规则，并在后续留出区间评估。安装核心依赖后，可用内置合成数据跑通全链路，无需行情文件或模型密钥。
 
-[快速开始](#快速开始) · [运行截图](#运行截图) · [真实数据研究](#真实数据研究) · [部署与持久化](#部署与持久化) · [测试与贡献](#测试与贡献)
+[快速开始](#快速开始) · [运行截图](#运行截图) · [复跑与比较](#复跑与比较) · [研究流程](#研究流程) · [真实数据研究](#真实数据研究) · [部署与持久化](#部署与持久化) · [测试与贡献](#测试与贡献)
 
 ## 核心功能
 
 | 功能 | 实际能力 |
 | --- | --- |
 | 因子挖掘 | 使用内置模板、固定候选 JSON 或 LangGraph 编排的多 Agent 模型提案。Miner 校验表达式、去重，按 1 日和 5 日标签计算 IC、Rank IC、覆盖率和换手等指标。 |
-| 时点控制与策略验证 | 筛选时使用当日可见的因子快照和已兑现的标签。Trader 在验证期选择并冻结规则，在留出期按固定配置评估。没有符合条件的交易配置时可保持现金。 |
+| 本地因子搜索 | 从种子表达式调整窗口、替换算子或组合表达式。按训练期稳定性和输出相似度筛选候选，可按反馈、轮转或 UCB 分配搜索预算。 |
+| 因子与模型联合实验 | 用原始和增广因子池分别训练两套已登记的模型配置，分解因子增量、模型增量及两者的交互效应。支持 Ridge 和 XGBoost。 |
+| 时点与覆盖率 | 有版本记录时可重建历史决策快照。配对评估同时报告完整目标样本覆盖率与公共样本结果，便于发现候选因缺失值而避开的样本。 |
+| 策略验证与成交审计 | Trader 在验证期选择并冻结规则，无可行配置时可保持现金。美股日内、沪深 300 跨日和 Qlib 回测均可导出成交假设、订单与逐日收益账本。 |
 | 研究 Agent 与记忆 | 工作台和 CLI 支持持久化会话、从已完成的回复派生分支，以及由研究者启动的配对评估。Miner 可用 SQLite 保存和检索研究证据。 |
 | 增量实验 | 沪深 300 周频 XGBoost 研究在相同样本与成交规则下比较四因子基线和逐项加入候选后的表现。回放结果可供后续提案使用，回放结束日须不晚于新一轮的信息截止日。 |
 | 本地工作台 | 浏览因子库、配置挖掘和独立回测、查看运行日志和历史结果。研究总览支持切换净值、回撤和超额收益，并导出当前曲线。 |
@@ -73,6 +76,23 @@ python -m json.tool "$DEMO_RUN/pipeline/status.json"
 | `screener_holdout/predictions.csv` | 留出期逐日股票评分 |
 | `trader/selection.json` | 验证期冻结的交易规则 |
 | `summary.json`、`trader/holdout_returns.csv` | 留出评估汇总和逐日收益 |
+| `holdout_evaluation/execution_policy.json` | 成交规则、计量单位、费用参数与口径指纹 |
+| `holdout_evaluation/execution_orders.csv` | 信号、下单和成交的日期与阶段，成交金额、费用及未成交原因 |
+| `holdout_evaluation/execution_daily.csv` | 毛收益、成本率、净收益、基准、换手率及多空敞口 |
+
+### 复跑与比较
+
+在同一终端中再跑一次离线示例。比较工具从两个口径文件所在目录读取对应的逐日账本。
+
+```bash
+REPEAT_RUN="$(mktemp -d)/offline-repeat"
+python quant-method/alphacrafter/run_offline_example.py --output-dir "$REPEAT_RUN"
+python quant-method/alphacrafter/execution_models.py \
+  "$DEMO_RUN/pipeline/holdout_evaluation/execution_policy.json" \
+  "$REPEAT_RUN/pipeline/holdout_evaluation/execution_policy.json"
+```
+
+本次合成数据复跑覆盖 19 个交易日、152 条订单记录。输出中 `comparable` 为 `true`，`mean_daily_delta` 下六项日均差值均为零。比较其他实验时，差值按第二次运行减第一次运行计算。若成交假设、信号日、执行日或基准序列不一致，工具会列出 `different_assumptions` 并省略增量。数据快照和样本覆盖率仍需单独核对。
 
 ### 启动 Web 工作台
 
@@ -112,6 +132,9 @@ flowchart LR
     Data["行情、成分股与交易日历"] --> Features["特征面板与显式标签结束日"]
     Features --> Miner["Miner · 候选评估与准入"]
     Candidates["模板、固定 JSON 或 LangGraph 提案"] --> Miner
+    Search["本地表达式搜索"] -->|候选短名单| Pool["因子池与登记模型的四组对照"]
+    Features --> Pool
+    Pool -.->|可选反馈| Miner
     Miner <-->|"可选"| Memory["SQLite 研究记忆"]
     Miner --> Snapshots["带生效日的因子快照"]
     Snapshots --> Screener["Screener · 历史时点评分"]
@@ -123,7 +146,20 @@ flowchart LR
     Holdout -->|"读取可用实验产物"| Server
 ```
 
-核心计算使用 **Python、NumPy、pandas 和 SciPy**。界面使用 **React 与 esbuild**，由 Python 标准库 HTTP 服务托管。**LangGraph、LiteLLM、Qlib、XGBoost** 按需安装。Qlib 持仓回测、美股主线日内模拟和沪深 300 跨日持仓各自采用独立的成交口径。详见[计算架构与时点约束](docs/ARCHITECTURE.md)。
+核心计算使用 **Python、NumPy、pandas 和 SciPy**。界面使用 **React 与 esbuild**，由 Python 标准库 HTTP 服务托管。**LangGraph、LiteLLM、Qlib、XGBoost** 按需安装。详见[计算架构与时点约束](docs/ARCHITECTURE.md)。
+
+## 研究流程
+
+要判断新因子是否改善了扣费后的表现，可以分四步检查。离线示例演示滚动流水线，本地搜索、模型对照和版本快照需按下表单独配置。
+
+| 研究问题 | 操作与判断依据 |
+| --- | --- |
+| 当时能看到哪些数据？ | 用 [PIT 快照工具](docs/alphacrafter/07_POINT_IN_TIME_DATA_PLAN.md#数据入口)区分事件发生、信息可知、调整生效和标签兑现时间。缺少历史成员或修订记录时，快照无法恢复这些信息。 |
+| 哪些表达式值得确认？ | 在训练期运行[本地因子搜索](quant-method/alphacrafter/README.md#假设驱动的本地因子搜索)，从报告中提取 `pool_candidates`，保留 `search_id` 追溯筛选过程。使用独立窗口确认短名单。 |
+| 收益变化来自因子还是模型？ | 在[联合实验](quant-method/alphacrafter/README.md#因子池与固定模型族联合实验)中设置 `reference_model`，查看 `joint_attribution`。先检查各组目标样本覆盖率，再看公共样本上的预测增量。1 日实验可追加标准和双倍成本回放。 |
+| 成交假设是否影响结论？ | 先固定成交配置比较信号，再固定信号改变费用或容量。结合[成交口径说明](docs/alphacrafter/08_EXECUTION_MODELS.md)核对毛收益差、成本率差和净收益差。 |
+
+三套回测的统一账本采用相同的换手率公式，即双边成交总额除以两倍期初净值。Qlib 原始报告保留原公式，数值为统一账本的两倍。美股日内模拟只使用收益标签，股数和成交价留空。沪深 300 使用复权单位并允许跨日持仓。比较风险敞口时还应核对开盘或收盘的计量时点。
 
 ## 真实数据研究
 
