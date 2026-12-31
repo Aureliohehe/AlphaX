@@ -11,6 +11,7 @@ to ``target_open_close`` for next-open execution.
 from __future__ import annotations
 
 import argparse
+import sys
 import json
 from pathlib import Path
 from typing import Any, Dict, Iterable, Optional
@@ -19,6 +20,8 @@ import numpy as np
 import pandas as pd
 
 from data_contract import is_feature_column
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "alphacrafter"))
 
 
 # Qlib's XGBModel expects the second segment to be named ``valid``.
@@ -87,6 +90,7 @@ def load_frame(path: Path, label_column: str = "target_1d") -> tuple[pd.DataFram
             and (column != "open_to_close_reversal" or label_column == "target_open_close")
         )
     ]
+    counts = frame.groupby("date")[label_column].agg(["size", "count"])
     frame = frame.dropna(subset=feature_columns + [label_column]).copy()
     frame["datetime"] = frame["date"]
     frame["instrument"] = frame["ticker"]
@@ -101,6 +105,8 @@ def load_frame(path: Path, label_column: str = "target_1d") -> tuple[pd.DataFram
         axis=1,
     )
     grouped.columns = pd.MultiIndex.from_tuples(grouped.columns)
+    grouped.attrs["source_counts"] = {
+        str(day.date()): (int(row["size"]), int(row["count"])) for day, row in counts.iterrows()}
     return grouped, feature_columns
 
 
@@ -140,6 +146,7 @@ def evaluate(
     )
     result = {
         "rows": int(len(values)),
+        "ic_days": int(len(daily_ic)), "rank_ic_days": int(len(daily_rank_ic)),
         "mean_daily_ic": float(daily_ic.mean()),
         "daily_ic_std": float(daily_ic.std()),
         "mean_daily_rank_ic": float(daily_rank_ic.mean()),
@@ -287,6 +294,23 @@ def main() -> None:
         "--feature-transform", choices=["cs_rank", "none"], default="cs_rank"
     )
     args = parser.parse_args()
+    from alphax.ledger_adapters import cli_attempt
+    with cli_attempt("xgboost", args) as run:
+        metrics, baseline_column = execute(args)
+        run.artifacts(args.output_dir / name for name in
+                      ("model.ubj", "predictions.csv", "metrics.json", "feature_importance.csv"))
+        for split, values in metrics["evaluation"].items():
+            baseline_metrics = metrics["baselines"][baseline_column][split]
+            payload = {"model": values, "baseline": baseline_metrics}
+            # Each series is evaluated on its own available rows. No paired delta.
+            counts = {arm: {key: v for key, v in data.items() if key.endswith(("rows", "days"))}
+                      for arm, data in payload.items()}
+            run.evidence(split, counts, baseline_column, payload)
+    print(json.dumps(metrics["evaluation"], indent=2))
+    print(f"Predictions and metrics written to {args.output_dir}")
+
+
+def execute(args):
     segments = {
         "train": (args.train_start, args.train_end),
         "valid": (args.valid_start, args.valid_end),
@@ -294,6 +318,7 @@ def main() -> None:
     }
 
     raw_frame, feature_columns = load_frame(args.input, args.label_column)
+    source_counts = raw_frame.attrs.pop("source_counts")
     transformed_frame = apply_feature_transform(raw_frame, args.feature_transform)
     train_frame = apply_label_transform(transformed_frame)
     dataset = prepare_dataset(train_frame, segments=segments)
@@ -369,6 +394,11 @@ def main() -> None:
         result_name = "validation" if split == "valid" else split
         joined = pd.concat([label, prediction, baseline], axis=1).dropna()
         metrics["evaluation"][result_name] = evaluate(label, prediction)
+        start, end = segments[split]
+        counts = [values for day, values in source_counts.items() if start <= day <= end]
+        metrics["evaluation"][result_name].update(
+            panel_rows=sum(row[0] for row in counts), labeled_rows=sum(row[1] for row in counts),
+            complete_feature_rows=len(label), common_rows=len(joined))
         metrics["baselines"].setdefault(baseline_column, {})[result_name] = evaluate(
             label, baseline, include_regression_metrics=True
         )
@@ -376,6 +406,7 @@ def main() -> None:
         output["split"] = result_name
         prediction_frames.append(output)
 
+    model.model.save_model(str(args.output_dir / "model.ubj"))
     importance = feature_importance_table(model, feature_columns)
     importance.to_csv(args.output_dir / "feature_importance.csv", index=False)
     metrics["feature_importance"] = {
@@ -389,8 +420,7 @@ def main() -> None:
     (args.output_dir / "metrics.json").write_text(
         json.dumps(metrics, indent=2, ensure_ascii=False) + "\n"
     )
-    print(json.dumps(metrics["evaluation"], indent=2))
-    print(f"Predictions and metrics written to {args.output_dir}")
+    return metrics, baseline_column
 
 
 if __name__ == "__main__":

@@ -1,5 +1,6 @@
 """Compare 1/5/20-session Miner/Screener/Trader research; never reads holdout performance."""
 import argparse
+from contextlib import ExitStack
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 import json
@@ -206,6 +207,11 @@ def main():
 
 
 def run(args: argparse.Namespace, source: Path) -> dict:
+    with ExitStack() as stack:
+        return _run(args, source, stack)
+
+
+def _run(args, source, stack):
     out = args.output_dir.resolve()
     out.mkdir(parents=True)
     run_id = str(uuid4())
@@ -297,6 +303,14 @@ def run(args: argparse.Namespace, source: Path) -> dict:
         manifest.update(details)
         manifest["miner_source"] = {"generator": generator, "as_of": registry["as_of"]}
         manifest["candidate_provenance"] = "Frozen Miner proposals checked against the research cutoff"
+        from alphax.ledger import ExperimentSpec, attempt, source_version
+        spec = ExperimentSpec(
+            {key: value["sha256"] for key, value in input_fingerprints.items()},
+            {"kind": "medium_frequency", **config}, "CSI300", candidate_defs,
+            {"weekly_xgboost": compare_xgboost, "augmentation_method": method, "weight": weight},
+            details["presets"], source_version(), 42 if compare_xgboost else None)
+        ledger_run = stack.enter_context(attempt(spec, {"run_id": run_id, "output": str(out)}))
+        manifest["ledger_fingerprint"] = spec.fingerprint
         write("manifest.json", manifest)
         write("definitions_frozen.json", candidate_defs)
         snapshots = out / "source_snapshot"
@@ -541,6 +555,21 @@ def run(args: argparse.Namespace, source: Path) -> dict:
                   "Costs, signal definitions, screening rules and source hashes were frozen before strategy iteration.", "", *["- " + line for line in manifest["limitations"]]]
         (out / "report.md").write_text("\n".join(lines) + "\n")
         write("artifacts.json", artifact_inventory(out))
+        ledger_run.artifacts(p for p in out.iterdir() if p.is_file() and p.name != "status.json")
+        for result in clean(results):
+            for horizon, splits in result["horizons"].items():
+                for split, metrics in splits.items():
+                    ledger_run.evidence(f"factor/{result['candidate_id']}/{horizon}/{split}",
+                                        {"window": audit["windows"][split],
+                                         "sampled_signal_days": metrics["sampled_signal_days"]}, None, metrics)
+        for i, trial in enumerate(clean(trials)):
+            if trial["status"] == "not_run_no_research_signals":
+                ledger_run.evidence(f"strategy/{i}", {"window": manifest["strategy_iteration"],
+                                                      "trading_days": 0}, None, trial)
+                continue
+            evidence = ledger_run.evidence(f"strategy/{i}", {key: trial[key] for key in
+                                           ("start", "end", "trading_days")}, "CSI300", trial)
+            ledger_run.decide(evidence, trial["status"], "Frozen medium-frequency strategy gate")
         set_status("completed_research")
     except (Exception, KeyboardInterrupt) as exc:
         try:

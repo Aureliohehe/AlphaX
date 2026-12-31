@@ -331,6 +331,17 @@ def main() -> None:
             validate_trader_pool(pool, args.research_horizon, args.selection_start)
     except ValueError as exc:
         parser.error(str(exc))
+    from alphax.ledger_adapters import cli_attempt, portfolio_result, selection_results
+    with cli_attempt("us_intraday", args) as run:
+        summary, metrics = execute(args, configs)
+        run.artifacts(args.output_dir / name for name in ('portfolio_returns.csv', 'positions.csv', 'report.md', 'config.json', 'summary.json', 'execution_daily.csv', 'execution_orders.csv', 'execution_policy.json'))
+        selection_results(run, summary, "equal_weight_intraday")
+        portfolio_result(run, metrics, "equal_weight_intraday")
+    print(json.dumps(summary, indent=2, allow_nan=False))
+    print(f"Results written to {args.output_dir}")
+
+
+def execute(args, configs):
     frame = load_inputs(args.predictions, args.input, calendar_path=args.calendar,
                         require_explicit_label_dates=args.require_explicit_label_dates)
     validation_results = []
@@ -389,8 +400,7 @@ def main() -> None:
         "> 因子库准入时间必须由上游保证；不能用在 2023 年筛选出的因子再证明 2023 年策略选择无泄漏。",
     ]
     (args.output_dir / "report.md").write_text("\n".join(lines) + "\n")
-    print(json.dumps(summary, indent=2, allow_nan=False))
-    print(f"Results written to {args.output_dir}")
+    return summary, metrics
 
 
 if __name__ == "__main__":

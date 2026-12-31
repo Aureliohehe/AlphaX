@@ -227,6 +227,7 @@ def _catalog_run(directory: Path, manifest: dict, plan: dict, status: dict, reco
         "schema_version": manifest.get("schema_version") if versioned else None,
         "run_id": manifest.get("run_id") if supported else status.get("run_id") if own_status else None,
         "experiment_fingerprint": manifest.get("experiment_fingerprint") if supported else None,
+        "ledger_fingerprint": manifest.get("ledger_fingerprint") if supported else None,
         "status": "completed" if completed else "failed" if state == "failed" else "unknown",
         "failed_stage": status.get("stage") if state == "failed" else None,
         "error": status.get("error") if state == "failed" else None,

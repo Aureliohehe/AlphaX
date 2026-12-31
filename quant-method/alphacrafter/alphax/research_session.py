@@ -1886,31 +1886,42 @@ class ResearchSessions:
                 row = self._evaluation(session_id, evaluation_id)
                 self._register_linked_evaluation_artifacts(session_id, evaluation_id)
                 return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
-            with self._db() as db:
-                gate_issues = self._evaluation_gate_issues(db, session, row)
-            if gate_issues:
-                reason = (
-                    "Evaluation blocked by the research plan gate: "
-                    + "; ".join(dict.fromkeys(gate_issues))
-                    + ". Ensure the experiment plan revision is approved and current."
-                )
-                self._evaluation_state(session_id, evaluation_id, "failed", reason)
-                raise ValueError(reason)
-            self._evaluation_state(session_id, evaluation_id, "running")
-            try:
-                pair = json.loads(row["pair"])
-                metrics = evaluator(session["scope"], pair)
-                result = metrics | {"schema_version": _PAIR_VERSION, "evaluation_id": evaluation_id, "pair": pair}
-                publish_json(directory / "result.json", result)
-            except KeyboardInterrupt:
-                self._evaluation_state(session_id, evaluation_id, "interrupted", "Evaluation interrupted")
-                raise
-            except Exception as error:
-                self._evaluation_state(session_id, evaluation_id, "failed", str(error))
-                raise
-            self._evaluation_state(session_id, evaluation_id, "completed")
-            row = self._evaluation(session_id, evaluation_id)
-            self._register_linked_evaluation_artifacts(session_id, evaluation_id)
+            from .ledger_adapters import attempt, scoped_spec
+
+            pair = json.loads(row["pair"])
+            spec = scoped_spec("paired_evaluation", session["scope"], pair)
+            origin = {"session_id": session_id, "evaluation_id": evaluation_id,
+                      "experiments": self.experiment_evidence_for_evaluation(session_id, evaluation_id)}
+            with attempt(spec, origin) as run:
+                with self._db() as db:
+                    gate_issues = self._evaluation_gate_issues(db, session, row)
+                if gate_issues:
+                    reason = (
+                        "Evaluation blocked by the research plan gate: "
+                        + "; ".join(dict.fromkeys(gate_issues))
+                        + ". Ensure the experiment plan revision is approved and current."
+                    )
+                    self._evaluation_state(session_id, evaluation_id, "failed", reason)
+                    raise ValueError(reason)
+                self._evaluation_state(session_id, evaluation_id, "running")
+                try:
+                    metrics = evaluator(session["scope"], pair)
+                    result = metrics | {"schema_version": _PAIR_VERSION, "evaluation_id": evaluation_id, "pair": pair}
+                    publish_json(directory / "result.json", result)
+                except KeyboardInterrupt:
+                    self._evaluation_state(session_id, evaluation_id, "interrupted", "Evaluation interrupted")
+                    raise
+                except Exception as error:
+                    self._evaluation_state(session_id, evaluation_id, "failed", str(error))
+                    raise
+                self._evaluation_state(session_id, evaluation_id, "completed")
+                row = self._evaluation(session_id, evaluation_id)
+                self._register_linked_evaluation_artifacts(session_id, evaluation_id)
+                run.artifacts([directory / "result.json"])
+                for horizon, block in metrics.get("horizons", {}).items():
+                    if isinstance(block, dict) and block.get("sample"):
+                        run.evidence(horizon, {k: block[k] for k in ("population", "sample", "native_coverage") if k in block},
+                                     pair.get("control") if block.get("control") else None, block)
         return self._evaluation_summary(row, result) | {"artifact": str(directory / "result.json")}
 
     def show(self, session_id, branch_id=MAIN_BRANCH):

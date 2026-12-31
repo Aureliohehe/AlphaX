@@ -1,5 +1,6 @@
 """Frozen cross-market factor test; structural data audit is not PIT certification."""
 import argparse
+from contextlib import ExitStack
 from dataclasses import asdict
 from datetime import datetime, timezone
 import json
@@ -52,6 +53,11 @@ def freeze_candidates(schema: Path, prior: Path) -> tuple[list[str], list[dict]]
 
 
 def run(out: Path, source: Path, prior: Path, schema: Path) -> dict:
+    with ExitStack() as stack:
+        return _run(out, source, prior, schema, stack)
+
+
+def _run(out, source, prior, schema, stack):
     out = out.resolve()
     out.mkdir(parents=True)
     run_id = str(uuid4())
@@ -111,6 +117,12 @@ def run(out: Path, source: Path, prior: Path, schema: Path) -> dict:
             ],
             files=checked_files,
         )
+        from alphax.ledger import ExperimentSpec, attempt, source_version
+        spec = ExperimentSpec({k: v["sha256"] for k, v in input_fingerprints.items()},
+                              {"kind": "cn_factor", **config}, "CSI300", frozen_candidates["sha256"],
+                              "strict_factor_gate", None, source_version(), None)
+        ledger_run = stack.enter_context(attempt(spec, {"run_id": run_id, "output": str(out)}))
+        manifest["ledger_fingerprint"] = spec.fingerprint
         write("manifest.json", manifest)
         snapshots = out / "source_snapshot"
         snapshots.mkdir()
@@ -189,6 +201,11 @@ def run(out: Path, source: Path, prior: Path, schema: Path) -> dict:
                    "holdout_evaluated": bool(accepted), "scope": manifest["scope"]}
         write("summary.json", summary)
         write("artifacts.json", artifact_inventory(out))
+        ledger_run.artifacts(out / name for name in ("manifest.json", "findings.json", "holdout_metrics.json",
+                                                      "artifacts.json", "summary.json", "holdout_selection_frozen.json"))
+        for finding in findings:
+            ledger_run.evidence(finding["candidate_id"], {"train": TRAIN, "validation": VALIDATION},
+                                None, finding)
         set_status("completed_research")
     except (Exception, KeyboardInterrupt) as exc:
         try:

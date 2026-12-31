@@ -16,6 +16,7 @@
 | 因子与模型联合实验 | 用原始和增广因子池分别训练两套已登记的模型配置，分解因子增量、模型增量及两者的交互效应。支持 Ridge 和 XGBoost。 |
 | 时点与覆盖率 | 有版本记录时可重建历史决策快照。配对评估同时报告完整目标样本覆盖率与公共样本结果，便于发现候选因缺失值而避开的样本。 |
 | 策略验证与成交审计 | Trader 在验证期选择并冻结规则，无可行配置时可保持现金。美股日内、沪深 300 跨日和 Qlib 回测均可导出成交假设、订单与逐日收益账本。 |
+| [全局研究账本](docs/alphacrafter/09_RESEARCH_LEDGER.md) | 用统一指纹关联批量流水线、配对评估、模型训练和回测。每次执行单独记录，可追查失败重试、产物变化、统计样本、基线及晋升依据。 |
 | 研究 Agent 与记忆 | 工作台和 CLI 支持持久化会话、从已完成的回复派生分支，以及由研究者启动的配对评估。Miner 可用 SQLite 保存和检索研究证据。 |
 | 增量实验 | 沪深 300 周频 XGBoost 研究在相同样本与成交规则下比较四因子基线和逐项加入候选后的表现。回放结果可供后续提案使用，回放结束日须不晚于新一轮的信息截止日。 |
 | 本地工作台 | 浏览因子库、配置挖掘和独立回测、查看运行日志和历史结果。研究总览支持切换净值、回撤和超额收益，并导出当前曲线。 |
@@ -93,6 +94,17 @@ python quant-method/alphacrafter/execution_models.py \
 ```
 
 本次合成数据复跑覆盖 19 个交易日、152 条订单记录。输出中 `comparable` 为 `true`，`mean_daily_delta` 下六项日均差值均为零。比较其他实验时，差值按第二次运行减第一次运行计算。若成交假设、信号日、执行日或基准序列不一致，工具会列出 `different_assumptions` 并省略增量。数据快照和样本覆盖率仍需单独核对。
+
+### 查询研究账本
+
+运行示例后，在同一环境查看执行历史和审计统计。用 `list` 返回的 `run_id` 运行 `python -m alphax.ledger show RUN_ID --verify`，可核验产物并查看证据与决定。
+
+```bash
+python -m alphax.ledger list
+python -m alphax.ledger audit
+```
+
+同一实验重跑会保留原定义指纹，并分配新的执行 ID。账本从接入后的新执行开始记录。隔离合成示例和正式研究、恢复异常中断及查询旧归档的方法见[全局研究账本](docs/alphacrafter/09_RESEARCH_LEDGER.md)。
 
 ### 启动 Web 工作台
 
@@ -243,6 +255,7 @@ python quant-method/alphacrafter/verify_positive_holdout.py \
 
 | 变量 | 默认值 | 用途 |
 | --- | --- | --- |
+| `ALPHAX_LEDGER` | `~/.local/state/alphax/ledger.sqlite3` | 跨会话共享的本地研究账本文件，建议使用绝对路径。 |
 | `DEEPSEEK_API_KEY` | 无 | DeepSeek 凭据。工作台的 API 基础地址留空时读取该变量。 |
 | `DEEPSEEK_API_BASE` | `https://api.deepseek.com` | CLI Miner 内置 DeepSeek 请求的基础地址。工作台的研究 Agent 通过系统设置选择自定义地址。 |
 | `ALPHAX_LLM_API_BASE` | 无 | CLI Miner 的兼容 Chat Completions 基础地址。设置后优先走自定义端点，需同时设置对应密钥。工作台使用界面中填写的基础地址。 |
@@ -292,7 +305,7 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@research-host
 在已激活的核心环境中使用 GNU Make 和 `unittest`。改动 Python、前端或依赖时，分别检查受影响入口，提交规则见 [AGENTS.md](AGENTS.md)。
 
 ```bash
-make test PYTHON=python
+ALPHAX_LEDGER="$(mktemp -d)/tests.sqlite3" make test PYTHON=python
 python -m unittest discover -s integration -p test_workbench_agent.py -v
 ```
 

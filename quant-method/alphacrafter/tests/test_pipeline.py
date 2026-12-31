@@ -200,6 +200,7 @@ class PipelineIntegrationTests(unittest.TestCase):
             self.assertEqual(first["schema_version"], 1)
             self.assertNotEqual(first["run_id"], second["run_id"])
             self.assertEqual(first["experiment_fingerprint"], second["experiment_fingerprint"])
+            self.assertEqual(first["ledger_fingerprint"], second["ledger_fingerprint"])
             self.assertEqual(first["config"], second["config"])
             self.assertEqual(first["config"]["cost_rate"], .0001)
             for artifact in ("screener_holdout/predictions.csv", "trader/holdout_returns.csv"):

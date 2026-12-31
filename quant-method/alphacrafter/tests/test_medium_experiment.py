@@ -19,6 +19,9 @@ class MediumExperimentTests(unittest.TestCase):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
+        env = patch.dict("os.environ", ALPHAX_LEDGER=str(self.root / "ledger.sqlite3"))
+        env.start()
+        self.addCleanup(env.stop)
         self.source = self.root / "market"
         self.source.mkdir()
         self.miner = self.root / "miner"
@@ -94,6 +97,14 @@ class MediumExperimentTests(unittest.TestCase):
         factor = by_mode["factor_research"]
         comparison = by_mode["strategy_comparison"]
         self.assertEqual(factor["strategy_status"], "not_evaluated")
+        from alphax.ledger import history, show
+        execution, = history(comparison["ledger_fingerprint"])
+        ledger = show(execution["run_id"])
+        self.assertEqual(ledger["status"], "completed")
+        skipped = [e for e in ledger["evidence"] if e["metrics"].get("status") == "not_run_no_research_signals"]
+        self.assertTrue(skipped)
+        self.assertIsNone(skipped[0]["baseline"])
+        self.assertEqual(skipped[0]["population"]["trading_days"], 0)
         self.assertEqual(comparison["experiment_type"], "medium_frequency_research")
         self.assertEqual(comparison["status"], "completed")
         self.assertEqual(comparison["miner_source"], {"generator": "external_json", "as_of": "2021-12-30"})

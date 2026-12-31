@@ -621,24 +621,27 @@ class FactorPoolOptimizer:
             if study["report"] is not None:
                 return study
             manifest = study["protocol"]
-            scope = manifest["scope"]
-            if code_version_snapshot(exclude_paths=(self.sessions.root,)) != manifest["code_version"]:
-                raise ValueError("Factor pool code changed since preregistration")
-            for item in scope["inputs"].values():
-                assert_development_evidence(None, Path(item["path"]))
-            verify_scope_snapshot(scope)
-            with self.sessions._db() as db:
-                db.execute("BEGIN IMMEDIATE")
-                self._guard(db, manifest)
-                db.execute("UPDATE factor_pool_runs SET started_at=COALESCE(started_at,?) WHERE id=?",
-                           (utc_now(), identifier))
-            report = _compare_pool(manifest, directory) | {"factor_pool_run_id": identifier}
-            verify_scope_snapshot(scope)
-            if code_version_snapshot(exclude_paths=(self.sessions.root,)) != manifest["code_version"]:
-                raise ValueError("Factor pool code changed during confirmation")
-            with self.sessions._db() as db:
-                db.execute("BEGIN IMMEDIATE")
-                self._guard(db, manifest)
-                db.execute("UPDATE factor_pool_runs SET report_json=?,report_sha256=? WHERE id=?",
-                           (encode(report), digest(report), identifier))
+            from alphax.ledger_adapters import pool_attempt, pool_results
+            with pool_attempt(manifest, identifier) as run:
+                scope = manifest["scope"]
+                if code_version_snapshot(exclude_paths=(self.sessions.root,)) != manifest["code_version"]:
+                    raise ValueError("Factor pool code changed since preregistration")
+                for item in scope["inputs"].values():
+                    assert_development_evidence(None, Path(item["path"]))
+                verify_scope_snapshot(scope)
+                with self.sessions._db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    self._guard(db, manifest)
+                    db.execute("UPDATE factor_pool_runs SET started_at=COALESCE(started_at,?) WHERE id=?",
+                               (utc_now(), identifier))
+                report = _compare_pool(manifest, directory) | {"factor_pool_run_id": identifier}
+                pool_results(run, report, manifest)
+                verify_scope_snapshot(scope)
+                if code_version_snapshot(exclude_paths=(self.sessions.root,)) != manifest["code_version"]:
+                    raise ValueError("Factor pool code changed during confirmation")
+                with self.sessions._db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    self._guard(db, manifest)
+                    db.execute("UPDATE factor_pool_runs SET report_json=?,report_sha256=? WHERE id=?",
+                               (encode(report), digest(report), identifier))
         return self.show(identifier)

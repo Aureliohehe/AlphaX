@@ -320,6 +320,16 @@ def main() -> None:
     args = parser.parse_args()
 
     ensure_qlib_provider(args.raw_dir, args.provider_dir, args.workers, args.rebuild_provider)
+    from alphax.ledger_adapters import cli_attempt, portfolio_result
+    with cli_attempt("qlib", args) as run:
+        summary = execute(args)
+        run.artifacts(args.output_dir / name for name in ('portfolio_report.csv', 'positions.pkl', 'config.json', 'summary.json', 'execution_daily.csv', 'execution_orders.csv', 'execution_policy.json'))
+        portfolio_result(run, summary, "equal_weight_first_open_then_close")
+    print(json.dumps(summary, indent=2))
+    print(f"Results written to {args.output_dir}")
+
+
+def execute(args):
     orders, signal_dates = [], {}
     report, positions = run_backtest(args, orders=orders, signal_dates=signal_dates)
     summary = summarize(report, args.initial_cash)
@@ -344,8 +354,7 @@ def main() -> None:
     (args.output_dir / "config.json").write_text(
         json.dumps({k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()}, indent=2) + "\n"
     )
-    print(json.dumps(summary, indent=2))
-    print(f"Results written to {args.output_dir}")
+    return summary
 
 
 if __name__ == "__main__":

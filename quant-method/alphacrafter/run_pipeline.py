@@ -168,7 +168,8 @@ def normalized_config(args: argparse.Namespace) -> dict:
 
 
 class Pipeline:
-    def __init__(self, args: argparse.Namespace, plan: Dict[str, object]):
+    def __init__(self, args: argparse.Namespace, plan: Dict[str, object], ledger_fingerprint=None):
+        self.ledger_fingerprint = ledger_fingerprint
         self.args = args
         self.plan = plan
         self.root = args.output_dir.resolve()
@@ -727,7 +728,7 @@ class Pipeline:
         if pinned_inputs is None:
             pinned_inputs = fingerprint_set(list(inputs.values()))
         code = [HERE / name for name in (
-            "run_pipeline.py", "execution_models.py", "comparison_protocol.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
+            "run_pipeline.py", "alphax/ledger.py", "alphax/ledger_adapters.py", "execution_models.py", "comparison_protocol.py", *MINER_SOURCE_FILES, "screener_lite.py", "trader_lite.py",
             "temporal.py", "admission.py", "alphax/__init__.py", "alphax/factor_dsl.py", "alphax/experiment.py",
             "alphax/checkpoint.py",
         )]
@@ -747,6 +748,8 @@ class Pipeline:
             {path.relative_to(checkout).as_posix(): pinned[str(path.resolve())] for path in code},
             pinned, self.plan, checkout,
         )
+        if self.ledger_fingerprint:
+            manifest["ledger_fingerprint"] = self.ledger_fingerprint
         if "research_promotion" in self.plan:
             manifest["research_promotion"] = self.plan["research_promotion"]
             manifest["candidate_provenance"] = "Promoted through a registered independent factor validation"
@@ -996,7 +999,19 @@ def main() -> None:
         if args.dry_run:
             print(json.dumps(plan, indent=2))
             return
-        summary = Pipeline(args, plan).run(pinned_inputs)
+        from alphax.ledger_adapters import pipeline_attempt, portfolio_result, selection_results
+        snapshots = {key: pinned_inputs[str(path.resolve())]["sha256"] for key, path in input_paths(args).items()}
+        with pipeline_attempt(normalized_config(args), snapshots, args.output_dir, bool(args.final_holdout_id)) as run:
+            summary = Pipeline(args, plan, run.fingerprint).run(pinned_inputs)
+            if not args.final_holdout_id:
+                run.artifacts(args.output_dir / name for name in
+                              ("manifest.json", "artifacts.json", "summary.json", "trader/selection.json",
+                               "screener_holdout/predictions.csv"))
+                run.artifacts((args.output_dir / HOLDOUT_EVALUATION).glob("execution_*"))
+                selection_results(run, json.loads((args.output_dir / "trader/selection.json").read_text()),
+                                  "equal_weight_intraday")
+                portfolio_result(run, summary["holdout"], "equal_weight_intraday")
+
     except (ValueError, OSError, RuntimeError, subprocess.TimeoutExpired) as exc:
         parser.exit(1, f"Pipeline failed: {exc}\n")
     if args.final_holdout_id:

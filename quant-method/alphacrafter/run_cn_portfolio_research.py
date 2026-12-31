@@ -164,6 +164,22 @@ def main():
               "rule_sources": ["https://fgk.chinatax.gov.cn/zcfgk/c102416/c5211343/content.html",
                                "https://www.chinatax.gov.cn/chinatax/n810219/n810780/c5211220/content.html",
                                "https://www.sse.com.cn/lawandrules/sselawsrules2025/repeal/rules/c/c_20250612_10824490.shtml"]}
+    from alphax.ledger import ExperimentSpec, attempt, source_version
+    from alphax.ledger_adapters import portfolio_result, selection_results
+    spec = ExperimentSpec(
+        {p.name: fingerprints[str(p)]["sha256"] for p in sources[:5]},
+        {"kind": "cn_portfolio", "validation": plan["validation"], "holdout": plan["holdout"]},
+        "CSI300", frozen["research_pool"]["sha256"], frozen["weights"], frozen["configs"], source_version(), None)
+    with attempt(spec, {"output": str(out)}) as run:
+        summary = simulate_frozen(write, frozen, out, sources, plan, feature_path, pool, calendar,
+                                  source, configs, fingerprints)
+        run.artifacts(p for p in out.iterdir() if p.is_file())
+        selection_results(run, summary, "CSI300")
+        if summary["holdout_evaluated"]:
+            portfolio_result(run, summary["holdout"], "CSI300")
+
+
+def simulate_frozen(write, frozen, out, sources, plan, feature_path, pool, calendar, source, configs, fingerprints):
     write("strategy_frozen.json", frozen)
     snapshot = out / "source_snapshot"
     snapshot.mkdir()
@@ -226,6 +242,7 @@ def main():
     except BaseException as exc:
         write("status.json", {"status": "failed", "error": str(exc)})
         raise
+    return summary
 
 
 if __name__ == "__main__":

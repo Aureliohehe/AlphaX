@@ -305,28 +305,31 @@ class ResearchProtocol:
                     self._assert_current(db, manifest)
                     self._assert_development(db, manifest)
                     self._assert_unexposed(db, manifest)
-            self._assert_code(manifests[0])
-            reports = self._evaluate_family(family_id, family, manifests)
-            self._assert_code(manifests[0])
-            with self.sessions._db() as db:
-                db.execute("BEGIN IMMEDIATE")
-                for manifest in manifests:
-                    self._assert_current(db, manifest)
-                    self._assert_development(db, manifest)
-                    self._assert_unexposed(db, manifest)
-                for report in reports:
-                    member = report["validation_id"]
-                    path = self._report_path(member)
-                    if path.exists():
-                        if json.loads(path.read_bytes()) != report:
-                            raise ValueError("Existing uncommitted report differs from re-executed family")
-                    else:
-                        publish_json(path, report)
-                    db.execute(
-                        "UPDATE candidate_validations SET verdict=?, report_sha256=? WHERE id=?",
-                        (report["verdict"], file_fingerprint(path)["sha256"], member),
-                    )
-                    db.execute("INSERT INTO research_knowledge_publications VALUES(?,?)", (member, utc_now()))
+            from alphax.ledger_adapters import validation_attempt, validation_results
+            with validation_attempt(family, manifests, family_id) as run:
+                self._assert_code(manifests[0])
+                reports = self._evaluate_family(family_id, family, manifests)
+                self._assert_code(manifests[0])
+                with self.sessions._db() as db:
+                    db.execute("BEGIN IMMEDIATE")
+                    for manifest in manifests:
+                        self._assert_current(db, manifest)
+                        self._assert_development(db, manifest)
+                        self._assert_unexposed(db, manifest)
+                    for report in reports:
+                        member = report["validation_id"]
+                        path = self._report_path(member)
+                        if path.exists():
+                            if json.loads(path.read_bytes()) != report:
+                                raise ValueError("Existing uncommitted report differs from re-executed family")
+                        else:
+                            publish_json(path, report)
+                        db.execute(
+                            "UPDATE candidate_validations SET verdict=?, report_sha256=? WHERE id=?",
+                            (report["verdict"], file_fingerprint(path)["sha256"], member),
+                        )
+                        db.execute("INSERT INTO research_knowledge_publications VALUES(?,?)", (member, utc_now()))
+                validation_results(run, reports, manifests, self._report_path)
         return self.show(validation_id)
 
     @staticmethod
@@ -384,6 +387,8 @@ class ResearchProtocol:
                 "UPDATE candidate_validations SET promoted_at=? WHERE id=? AND promoted_at IS NULL AND verdict='passed'",
                 (utc_now(), validation_id),
             )
+        from alphax.ledger import record_promotion
+        record_promotion(validation_id, file_fingerprint(self._report_path(validation_id))["sha256"])
         return self.show(validation_id)
 
     def _assert_family_evidence(self, db, validation_id):
