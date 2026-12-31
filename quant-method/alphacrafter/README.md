@@ -38,6 +38,13 @@ python quant-method/alphacrafter/run_benchmark.py --mode full --output-dir /tmp/
 
 输出 `raw.jsonl`、`raw.csv`、`summary.json`、`summary.md` 和 `run_meta.json`；设计、实测结果与瓶颈分析见 [`SYSTEM_BENCHMARK.md`](../../docs/alphacrafter/11_SYSTEM_BENCHMARK.md)，已提交结果位于 `report/benchmarks/2026-12-31-{fast,full}/`。
 
+第二阶段工程优化与复测：
+
+- [Runtime 统一资源治理](../../docs/alphacrafter/12_RUNTIME_RESOURCE_GOVERNANCE.md)：共享模型调用预算、摘要子预算、Token 事后守卫、完整 usage/失败调用追踪，compaction 未记账调用/Token 归零。
+- [DSL 滚动算子性能](../../docs/alphacrafter/13_DSL_ROLLING_PERFORMANCE.md)：`ts_rank`/`ts_slope`/`ts_rsquare`/`ts_resi` 分块向量化，多形状矩阵与语义一致性报告；`run_dsl_benchmark.py` 可复测。
+- [真实研究 Agent 评估](../../docs/alphacrafter/14_REAL_AGENT_EVALUATION.md)：固定 5 任务真实模型评估任务集、单轮基线、成功标准与付费确认门禁；默认仅输出估算，不调用 provider。
+- 优化后联合基线：`report/benchmarks/2026-12-31-post-optimization-full/`（full 242 行、0 失败）。
+
 ## 固定预算批量候选研究
 
 `run_candidate_batch.py` 将已冻结的 12 个 LLM 提案与确定性技术候选按结构去重、受预算约束，逐项报告严格准入失败原因，并在**同一个历史准入窗口**做扣费模拟诊断；不会把事后生成的候选输出为历史可交易快照。已运行 32 候选研究实验，严格通过 0 个；命令和限制见 [`CANDIDATE_BATCH.md`](../../docs/alphacrafter/CANDIDATE_BATCH.md)。对其中 12 个冻结 LLM 因子的放宽准入敏感性实验见 [`LLM_GATE_SWEEP.md`](../../docs/alphacrafter/LLM_GATE_SWEEP.md)：仅 1 日弱正值准入能进 1 个，同时保留 1/5 日须把命中率降至 >49% 才进 1 个。进一步的 101 级连续放宽轨迹已让 12/12 全部进入**回溯研究名单**，但终点必须允许负 IC/ICIR 和仅约 43% 的方向命中，故不能当作有效准入规则。以上都不是新样本外收益，也不改变下述严格流程。阶梯各因子集合在已看过的 2023 历史窗口逐个运行 Screener 和本地 Trader 的扣费对比见 [`GATE_LADDER_COMPARISON.md`](../../docs/alphacrafter/GATE_LADDER_COMPARISON.md)；历史最高收益不能据此选择有效门槛。

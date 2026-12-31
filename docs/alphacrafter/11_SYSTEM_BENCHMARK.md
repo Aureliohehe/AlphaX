@@ -8,6 +8,8 @@
 - 回归测试：`quant-method/alphacrafter/tests/test_benchmark.py`
 - 快速结果：`report/benchmarks/2026-12-31-fast/`
 - 完整结果：`report/benchmarks/2026-12-31-full/`
+- 第二阶段工程优化：[Runtime 资源治理](12_RUNTIME_RESOURCE_GOVERNANCE.md) · [DSL 滚动算子性能](13_DSL_ROLLING_PERFORMANCE.md) · [真实 Agent 评估与成本门禁](14_REAL_AGENT_EVALUATION.md)
+- 优化后联合复测：`report/benchmarks/2026-12-31-post-optimization-full/`
 
 ## 1. 源码调查结论
 
