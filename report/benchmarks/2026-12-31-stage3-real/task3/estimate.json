@@ -1,0 +1,144 @@
+{
+  "plan_version": "stage3-ablation-plan-v1",
+  "task_set_version": "alphax-stage3-tasks-v1",
+  "task_set_sha256": "1a76f2335b014b526ce20190ca33bd0b1ea35eed7d3ea48224e4081acae1d10e",
+  "experiment": "task3",
+  "repeats_override": null,
+  "max_requests": 96,
+  "conservative_input_token_bound": 600456,
+  "max_completion_tokens": 192000,
+  "pricing_assumption": {
+    "input_per_million": 0.15,
+    "output_per_million": 0.6
+  },
+  "estimated_cost_usd": 0.2052684,
+  "per_experiment": {
+    "task3": {
+      "cases": 8,
+      "runs": 24,
+      "max_requests": 96,
+      "conservative_input_token_bound": 600456,
+      "max_completion_tokens": 192000
+    }
+  },
+  "per_case": [
+    {
+      "experiment": "task3",
+      "task_id": "repair_future_return",
+      "arm": "alphax_runtime",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1004,
+      "conservative_input_token_bound": 75048,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_future_return",
+      "arm": "alphax_runtime",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1004,
+      "conservative_input_token_bound": 75048,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_momentum_20d",
+      "arm": "alphax_runtime",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1003,
+      "conservative_input_token_bound": 75036,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_momentum_20d",
+      "arm": "alphax_runtime",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1003,
+      "conservative_input_token_bound": 75036,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_bad_window",
+      "arm": "alphax_runtime",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1007,
+      "conservative_input_token_bound": 75084,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_bad_window",
+      "arm": "alphax_runtime",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1007,
+      "conservative_input_token_bound": 75084,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_unknown_op",
+      "arm": "alphax_runtime",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1005,
+      "conservative_input_token_bound": 75060,
+      "max_completion_tokens": 24000
+    },
+    {
+      "experiment": "task3",
+      "task_id": "repair_unknown_op",
+      "arm": "alphax_runtime",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "repeats": 3,
+      "max_model_calls_per_run": 4,
+      "max_request_count": 12,
+      "first_prompt_token_estimate": 1005,
+      "conservative_input_token_bound": 75060,
+      "max_completion_tokens": 24000
+    }
+  ],
+  "assumptions": [
+    "request count is the sum of per-case RunLimits.model_calls × repeats",
+    "completion tokens bounded by 2000 per request",
+    "input token bound uses first-prompt estimate and assumes 2000 response + 1500 tool-output tokens added per prior call",
+    "pricing only computed when explicit per-million prices supplied"
+  ]
+}

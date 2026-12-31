@@ -10,8 +10,8 @@ from alphax.real_agent import _session_context
 from alphax.research_agent import Message, ResearchContext, RunLimits, ToolCall, _tool_result
 from alphax.research_session import ResearchSessions
 from alphax.stage3 import (
-    STAGE3_TOOLS, _parse_cited_ids, _run_stage3_case, _score_stage3, build_prompt,
-    build_stage3_fixture, load_stage3_tasks,
+    STAGE3_TOOLS, BudgetExhausted, BudgetTracker, BudgetedModel, _parse_cited_ids,
+    _run_stage3_case, _score_stage3, build_prompt, build_stage3_fixture, load_stage3_tasks,
 )
 from alphax.stage3_faults import run_fault_matrix
 from alphax.tool_loop import basic_toolset
@@ -201,6 +201,49 @@ class Stage3Tests(unittest.TestCase):
             )
             self.assertFalse(row_empty["success"])
             self.assertEqual(row_empty["metrics"]["sanity_empty_citation"], 1)
+
+    def test_write_stage3_results_creates_raw_and_summary(self):
+        from alphax.stage3 import write_stage3_results
+        row = {
+            "experiment": "task3", "arm": "alphax_runtime", "task_id": "repair_future_return",
+            "category": "tool_error_repair", "repeat": 0, "feedback_mode": "structured",
+            "memory_mode": None, "memory_scale": None, "model_kind": "injected",
+            "model_name": "fake", "status": "ok", "success": True, "metrics": {"model_calls": 3},
+            "details": {"criteria": {"completed": True}},
+        }
+        meta = {
+            "plan_version": "stage3-ablation-plan-v1", "experiment": "task3",
+            "task_set_version": self.spec["task_set_version"], "task_set_sha256": self.sha,
+            "model_kind": "injected", "model_name": "fake", "repeats": 1,
+            "started_at": "2026-01-01T00:00:00+00:00", "finished_at": "2026-01-01T00:00:00+00:00",
+            "duration_s": 0.1,
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            summary = write_stage3_results(Path(tmp), meta, [row], {"max_requests": 0})
+            self.assertEqual(summary["row_count"], 1)
+            for name in ("raw.jsonl", "raw.csv", "summary.json", "summary.md", "estimate.json"):
+                self.assertTrue((Path(tmp) / name).is_file(), name)
+
+    def test_budget_guard_persists_and_stops_before_next_request(self):
+        from alphax.research_agent import ModelReply
+        class OneShot:
+            def __call__(self, messages, tools, control):
+                yield ModelReply(Message("assistant", "ok"), "stop",
+                                 {"prompt_tokens": 100, "completion_tokens": 10, "total_tokens": 110})
+        with tempfile.TemporaryDirectory() as tmp:
+            state_file = Path(tmp) / "budget.json"
+            tracker = BudgetTracker(0.00001, state_file, 0.15, 0.60)
+            model = BudgetedModel(OneShot(), tracker)
+            first = list(model((Message("user", "hi"),), (), None))
+            self.assertEqual(len(first), 1)
+            self.assertTrue(tracker.exhausted)
+            self.assertEqual(json.loads(state_file.read_text())["requests"], 1)
+            with self.assertRaises(BudgetExhausted):
+                list(model((Message("user", "again"),), (), None))
+            reloaded = BudgetTracker(0.00001, state_file, 0.15, 0.60)
+            self.assertTrue(reloaded.exhausted)
+            with self.assertRaises(BudgetExhausted):
+                reloaded.before_call()
 
 
 if __name__ == "__main__":

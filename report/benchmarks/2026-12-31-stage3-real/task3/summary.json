@@ -1,0 +1,1028 @@
+{
+  "plan_version": "stage3-ablation-plan-v1",
+  "experiment": "task3",
+  "task_set_version": "alphax-stage3-tasks-v1",
+  "task_set_sha256": "1a76f2335b014b526ce20190ca33bd0b1ea35eed7d3ea48224e4081acae1d10e",
+  "model_kind": "live",
+  "model_name": "deepseek-flash",
+  "repeats": 3,
+  "started_at": "2026-12-31T14:00:19.670128+00:00",
+  "finished_at": "2026-12-31T14:02:40.164223+00:00",
+  "duration_s": 140.4940997929989,
+  "budget_stopped": false,
+  "budget_state_after": {
+    "budget_spent_usd": 0.0478077,
+    "requests": 169,
+    "prompt_tokens": 213986,
+    "completion_tokens": 26183,
+    "max_budget_usd": 2.0,
+    "remaining_budget_usd": 1.9521923,
+    "pricing_usd_per_million": {
+      "input_cache_miss": 0.15,
+      "output": 0.6
+    },
+    "cost_basis": "conservative_all_input_cache_miss",
+    "updated_at_utc": "2026-12-31T14:02:40.103613+00:00"
+  },
+  "row_count": 24,
+  "cases": [
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_bad_window",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 594.0,
+          "median": 653.0,
+          "stdev": 114.5294721894762,
+          "min": 462.0,
+          "max": 667.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 5288.103473000471,
+          "median": 5141.989422001643,
+          "stdev": 1004.4395305718766,
+          "min": 4364.723454000341,
+          "max": 6357.597542999429
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3712.0,
+          "median": 3712.0,
+          "stdev": 0.0,
+          "min": 3712.0,
+          "max": 3712.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 1033.3333333333333,
+          "median": 1034.0,
+          "stdev": 29.005746557076122,
+          "min": 1004.0,
+          "max": 1062.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4745.333333333333,
+          "median": 4746.0,
+          "stdev": 29.005746557076122,
+          "min": 4716.0,
+          "max": 4774.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 5339.333333333333,
+          "median": 5413.0,
+          "stdev": 139.89400749615166,
+          "min": 5178.0,
+          "max": 5427.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_bad_window",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 0.6666666666666666,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 2,
+          "mean": 543.0,
+          "median": 543.0,
+          "stdev": 80.61017305526642,
+          "min": 486.0,
+          "max": 600.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 10924.40223900121,
+          "median": 5319.667889001721,
+          "stdev": 10783.968557878467,
+          "min": 4096.909990999848,
+          "max": 23356.628837002063
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.0,
+          "stdev": 0.5773502691896257,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.6666666666666665,
+          "median": 3.0,
+          "stdev": 0.5773502691896257,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2645.3333333333335,
+          "median": 3456.0,
+          "stdev": 1404.11585466917,
+          "min": 1024.0,
+          "max": 3456.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 483.6666666666667,
+          "median": 623.0,
+          "stdev": 252.6743622398864,
+          "min": 192.0,
+          "max": 636.0
+        },
+        "prompt_tokens": {
+          "n": 2,
+          "mean": 4085.5,
+          "median": 4085.5,
+          "stdev": 9.192388155425117,
+          "min": 4079.0,
+          "max": 4092.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 1.0,
+          "stdev": 0.5773502691896257,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5
+        },
+        "total_tokens": {
+          "n": 2,
+          "mean": 4628.5,
+          "median": 4628.5,
+          "stdev": 89.80256121069154,
+          "min": 4565.0,
+          "max": 4692.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_future_return",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 540.3333333333334,
+          "median": 556.0,
+          "stdev": 30.664855018951798,
+          "min": 505.0,
+          "max": 560.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 5872.570709999612,
+          "median": 6041.56111300108,
+          "stdev": 1969.6776142049157,
+          "min": 3823.842429999786,
+          "max": 7752.3085869979695
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.6666666666666665,
+          "median": 4.0,
+          "stdev": 0.5773502691896257,
+          "min": 3.0,
+          "max": 4.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3541.3333333333335,
+          "median": 3584.0,
+          "stdev": 73.9008344562721,
+          "min": 3456.0,
+          "max": 3584.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 942.0,
+          "median": 1079.0,
+          "stdev": 243.37830634631345,
+          "min": 661.0,
+          "max": 1086.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4483.333333333333,
+          "median": 4663.0,
+          "stdev": 317.273278631109,
+          "min": 4117.0,
+          "max": 4670.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 5023.666666666667,
+          "median": 5223.0,
+          "stdev": 347.85677129148047,
+          "min": 4622.0,
+          "max": 5226.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_future_return",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 468.3333333333333,
+          "median": 466.0,
+          "stdev": 70.52895386529799,
+          "min": 399.0,
+          "max": 540.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 5060.291701001309,
+          "median": 5277.9454740011715,
+          "stdev": 680.0456002862309,
+          "min": 4298.064367001643,
+          "max": 5604.865262001113
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3626.6666666666665,
+          "median": 3584.0,
+          "stdev": 73.9008344562721,
+          "min": 3584.0,
+          "max": 3712.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 554.0,
+          "median": 552.0,
+          "stdev": 13.114877048604,
+          "min": 542.0,
+          "max": 568.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4180.666666666667,
+          "median": 4152.0,
+          "stdev": 64.0104158190941,
+          "min": 4136.0,
+          "max": 4254.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.3333333333333335,
+          "median": 2.0,
+          "stdev": 0.5773502691896257,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.4444444444444444,
+          "median": 0.5,
+          "stdev": 0.09622504486493764,
+          "min": 0.3333333333333333,
+          "max": 0.5
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.5555555555555555,
+          "median": 0.5,
+          "stdev": 0.0962250448649376,
+          "min": 0.5,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 4649.0,
+          "median": 4692.0,
+          "stdev": 99.71459271340379,
+          "min": 4535.0,
+          "max": 4720.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_momentum_20d",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 564.3333333333334,
+          "median": 605.0,
+          "stdev": 103.19560714164791,
+          "min": 447.0,
+          "max": 641.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 5510.6074536658225,
+          "median": 5775.354911998875,
+          "stdev": 545.2552071046972,
+          "min": 4883.526913999958,
+          "max": 5872.940534998634
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3626.6666666666665,
+          "median": 3584.0,
+          "stdev": 73.9008344562721,
+          "min": 3584.0,
+          "max": 3712.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 1101.6666666666667,
+          "median": 1101.0,
+          "stdev": 11.015141094572204,
+          "min": 1091.0,
+          "max": 1113.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4728.333333333333,
+          "median": 4697.0,
+          "stdev": 74.14400402819727,
+          "min": 4675.0,
+          "max": 4813.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 5292.666666666667,
+          "median": 5302.0,
+          "stdev": 166.19667064455092,
+          "min": 5122.0,
+          "max": 5454.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_momentum_20d",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 567.3333333333334,
+          "median": 523.0,
+          "stdev": 126.46870495633824,
+          "min": 469.0,
+          "max": 710.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 4942.6410713337345,
+          "median": 5075.963756000419,
+          "stdev": 804.5391702419322,
+          "min": 4079.768655999942,
+          "max": 5672.190802000841
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.3333333333333335,
+          "median": 3.0,
+          "stdev": 0.5773502691896257,
+          "min": 3.0,
+          "max": 4.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3754.6666666666665,
+          "median": 3712.0,
+          "stdev": 73.9008344562721,
+          "min": 3712.0,
+          "max": 3840.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 775.0,
+          "median": 590.0,
+          "stdev": 382.65519727294964,
+          "min": 520.0,
+          "max": 1215.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4529.666666666667,
+          "median": 4360.0,
+          "stdev": 345.32062396175144,
+          "min": 4302.0,
+          "max": 4927.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 5097.0,
+          "median": 4829.0,
+          "stdev": 467.65799469270274,
+          "min": 4825.0,
+          "max": 5637.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_unknown_op",
+      "feedback_mode": "legacy",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 491.6666666666667,
+          "median": 449.0,
+          "stdev": 77.39078325830107,
+          "min": 445.0,
+          "max": 581.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 4435.154300666909,
+          "median": 4615.387420999468,
+          "stdev": 750.7776819662118,
+          "min": 3610.6644399988,
+          "max": 5079.411041002459
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3584.0,
+          "median": 3584.0,
+          "stdev": 0.0,
+          "min": 3584.0,
+          "max": 3584.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 575.0,
+          "median": 566.0,
+          "stdev": 17.349351572897472,
+          "min": 564.0,
+          "max": 595.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4159.0,
+          "median": 4150.0,
+          "stdev": 17.349351572897472,
+          "min": 4148.0,
+          "max": 4179.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 4650.666666666667,
+          "median": 4624.0,
+          "stdev": 68.98067362191625,
+          "min": 4599.0,
+          "max": 4729.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "experiment": "task3",
+      "arm": "alphax_runtime",
+      "task_id": "repair_unknown_op",
+      "feedback_mode": "structured",
+      "memory_mode": null,
+      "memory_scale": null,
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 3,
+          "mean": 544.6666666666666,
+          "median": 542.0,
+          "stdev": 32.08322510804257,
+          "min": 514.0,
+          "max": 578.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 4526.352127665935,
+          "median": 4068.496388998028,
+          "stdev": 849.8419371446341,
+          "min": 4003.6102490012127,
+          "max": 5506.949744998565
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.3333333333333335,
+          "median": 3.0,
+          "stdev": 0.5773502691896257,
+          "min": 3.0,
+          "max": 4.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 3626.6666666666665,
+          "median": 3584.0,
+          "stdev": 73.9008344562721,
+          "min": 3584.0,
+          "max": 3712.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 781.6666666666666,
+          "median": 627.0,
+          "stdev": 277.47131983924635,
+          "min": 616.0,
+          "max": 1102.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 4408.333333333333,
+          "median": 4211.0,
+          "stdev": 351.3606883721247,
+          "min": 4200.0,
+          "max": 4814.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": 0.0,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 4953.0,
+          "median": 4753.0,
+          "stdev": 380.68490907836104,
+          "min": 4714.0,
+          "max": 5392.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    }
+  ],
+  "failures": [
+    {
+      "task_id": "repair_bad_window",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": false,
+          "expected_error_seen": true,
+          "corrected_validation_ok": false,
+          "answer_mentions_field": false
+        },
+        "trace": [
+          {
+            "name": "validate_expression",
+            "ok": false,
+            "error_code": "invalid_arguments"
+          },
+          {
+            "name": "list_features",
+            "ok": true,
+            "error_code": null
+          }
+        ],
+        "runtime_status": "timed_out",
+        "reason": "Model connection or read timed out",
+        "answer_preview": "",
+        "feedback_mode": "structured",
+        "memory_mode": null,
+        "memory_scale": null,
+        "tool_names": [
+          "list_features",
+          "validate_expression",
+          "recall_evidence",
+          "propose_research_plan",
+          "submit_planned_pair_evaluation"
+        ],
+        "case_limits": {
+          "model_calls": 4,
+          "tool_calls": 5,
+          "seconds": 90
+        }
+      }
+    }
+  ]
+}

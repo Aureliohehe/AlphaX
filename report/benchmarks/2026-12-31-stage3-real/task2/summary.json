@@ -1,0 +1,6479 @@
+{
+  "plan_version": "stage3-ablation-plan-v1",
+  "experiment": "task2",
+  "task_set_version": "alphax-stage3-tasks-v1",
+  "task_set_sha256": "1a76f2335b014b526ce20190ca33bd0b1ea35eed7d3ea48224e4081acae1d10e",
+  "model_kind": "live",
+  "model_name": "deepseek-flash",
+  "repeats": 3,
+  "started_at": "2026-12-31T14:03:05.684407+00:00",
+  "finished_at": "2026-12-31T14:04:49.325159+00:00",
+  "duration_s": 103.64075731400226,
+  "budget_stopped": false,
+  "budget_state_after": {
+    "budget_spent_usd": 0.0816141,
+    "requests": 277,
+    "prompt_tokens": 424150,
+    "completion_tokens": 29986,
+    "max_budget_usd": 2.0,
+    "remaining_budget_usd": 1.9183859,
+    "pricing_usd_per_million": {
+      "input_cache_miss": 0.15,
+      "output": 0.6
+    },
+    "cost_basis": "conservative_all_input_cache_miss",
+    "updated_at_utc": "2026-12-31T14:04:49.240421+00:00"
+  },
+  "row_count": 81,
+  "cases": [
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 44.0,
+          "median": 44.0,
+          "stdev": 0.0,
+          "min": 44.0,
+          "max": 44.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 867.0480803327033,
+          "median": 876.1159690002387,
+          "stdev": 17.40373586126505,
+          "min": 846.9828749985027,
+          "max": 878.0453969993687
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 6954.666666666667,
+          "median": 9472.0,
+          "stdev": 4360.149232920054,
+          "min": 1920.0,
+          "max": 9472.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 2674.3333333333335,
+          "median": 157.0,
+          "stdev": 4360.149232920054,
+          "min": 157.0,
+          "max": 7709.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 9629.0,
+          "median": 9629.0,
+          "stdev": 0.0,
+          "min": 9629.0,
+          "max": 9629.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 9673.0,
+          "median": 9673.0,
+          "stdev": 0.0,
+          "min": 9673.0,
+          "max": 9673.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 44.0,
+          "median": 44.0,
+          "stdev": 0.0,
+          "min": 44.0,
+          "max": 44.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 875.2988906671817,
+          "median": 861.8140649996349,
+          "stdev": 113.1870402896679,
+          "min": 769.4583310003509,
+          "max": 994.6242760015593
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2517.3333333333335,
+          "median": 3328.0,
+          "stdev": 1404.11585466917,
+          "min": 896.0,
+          "max": 3328.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 946.6666666666666,
+          "median": 136.0,
+          "stdev": 1404.11585466917,
+          "min": 136.0,
+          "max": 2568.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 3464.0,
+          "median": 3464.0,
+          "stdev": 0.0,
+          "min": 3464.0,
+          "max": 3464.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 3508.0,
+          "median": 3508.0,
+          "stdev": 0.0,
+          "min": 3508.0,
+          "max": 3508.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 44.0,
+          "median": 44.0,
+          "stdev": 0.0,
+          "min": 44.0,
+          "max": 44.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1080.0713403332338,
+          "median": 1164.7184909998032,
+          "stdev": 154.66720867409668,
+          "min": 901.5563909997582,
+          "max": 1173.9391390001401
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 853.3333333333334,
+          "median": 1152.0,
+          "stdev": 517.3058411939047,
+          "min": 256.0,
+          "max": 1152.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 479.6666666666667,
+          "median": 181.0,
+          "stdev": 517.3058411939047,
+          "min": 181.0,
+          "max": 1077.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1333.0,
+          "median": 1333.0,
+          "stdev": 0.0,
+          "min": 1333.0,
+          "max": 1333.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1377.0,
+          "median": 1377.0,
+          "stdev": 0.0,
+          "min": 1377.0,
+          "max": 1377.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 791.4244406674698,
+          "median": 751.5321670034609,
+          "stdev": 135.43716661931478,
+          "min": 680.4137869985425,
+          "max": 942.3273680004058
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 230.0,
+          "median": 230.0,
+          "stdev": 0.0,
+          "min": 230.0,
+          "max": 230.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 358.0,
+          "median": 358.0,
+          "stdev": 0.0,
+          "min": 358.0,
+          "max": 358.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 364.0,
+          "median": 364.0,
+          "stdev": 0.0,
+          "min": 364.0,
+          "max": 364.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 765.4260153334084,
+          "median": 738.7123359985708,
+          "stdev": 66.19095796963217,
+          "min": 716.7665070010116,
+          "max": 840.7992030006426
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 230.0,
+          "median": 230.0,
+          "stdev": 0.0,
+          "min": 230.0,
+          "max": 230.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 358.0,
+          "median": 358.0,
+          "stdev": 0.0,
+          "min": 358.0,
+          "max": 358.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 364.0,
+          "median": 364.0,
+          "stdev": 0.0,
+          "min": 364.0,
+          "max": 364.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 863.9989569977237,
+          "median": 808.2170429988764,
+          "stdev": 177.56840427355618,
+          "min": 721.0191389967804,
+          "max": 1062.760688997514
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 230.0,
+          "median": 230.0,
+          "stdev": 0.0,
+          "min": 230.0,
+          "max": 230.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 358.0,
+          "median": 358.0,
+          "stdev": 0.0,
+          "min": 358.0,
+          "max": 358.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 364.0,
+          "median": 364.0,
+          "stdev": 0.0,
+          "min": 364.0,
+          "max": 364.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 67.0,
+          "median": 67.0,
+          "stdev": 0.0,
+          "min": 67.0,
+          "max": 67.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 2259.2478900005517,
+          "median": 2329.7543810003845,
+          "stdev": 589.2183341428482,
+          "min": 1637.9486810001254,
+          "max": 2810.0406080011453
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2261.3333333333335,
+          "median": 2432.0,
+          "stdev": 295.6033378250884,
+          "min": 1920.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 546.6666666666666,
+          "median": 376.0,
+          "stdev": 295.6033378250884,
+          "min": 376.0,
+          "max": 888.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2808.0,
+          "median": 2808.0,
+          "stdev": 0.0,
+          "min": 2808.0,
+          "max": 2808.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2875.0,
+          "median": 2875.0,
+          "stdev": 0.0,
+          "min": 2875.0,
+          "max": 2875.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 67.0,
+          "median": 67.0,
+          "stdev": 0.0,
+          "min": 67.0,
+          "max": 67.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1627.4002126665437,
+          "median": 1538.2742829970084,
+          "stdev": 259.6380400910249,
+          "min": 1424.0633219997108,
+          "max": 1919.8630330029118
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2261.3333333333335,
+          "median": 2432.0,
+          "stdev": 295.6033378250884,
+          "min": 1920.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 544.6666666666666,
+          "median": 374.0,
+          "stdev": 295.6033378250884,
+          "min": 374.0,
+          "max": 886.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2806.0,
+          "median": 2806.0,
+          "stdev": 0.0,
+          "min": 2806.0,
+          "max": 2806.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2873.0,
+          "median": 2873.0,
+          "stdev": 0.0,
+          "min": 2873.0,
+          "max": 2873.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_10",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 67.0,
+          "median": 67.0,
+          "stdev": 0.0,
+          "min": 67.0,
+          "max": 67.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 2232.3191266659705,
+          "median": 1817.0098810005584,
+          "stdev": 1232.5497968400418,
+          "min": 1261.0684629980824,
+          "max": 3618.879035999271
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 1365.3333333333333,
+          "median": 1792.0,
+          "stdev": 739.0083445627209,
+          "min": 512.0,
+          "max": 1792.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 862.6666666666666,
+          "median": 436.0,
+          "stdev": 739.0083445627209,
+          "min": 436.0,
+          "max": 1716.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2228.0,
+          "median": 2228.0,
+          "stdev": 0.0,
+          "min": 2228.0,
+          "max": 2228.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2295.0,
+          "median": 2295.0,
+          "stdev": 0.0,
+          "min": 2295.0,
+          "max": 2295.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 86.66666666666667,
+          "median": 87.0,
+          "stdev": 0.5773502691896257,
+          "min": 86.0,
+          "max": 87.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1078.564878001392,
+          "median": 989.8369760012429,
+          "stdev": 165.00022910296107,
+          "min": 976.9130930035317,
+          "max": 1268.9445649994013
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 6954.666666666667,
+          "median": 9472.0,
+          "stdev": 4360.149232920054,
+          "min": 1920.0,
+          "max": 9472.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 2679.3333333333335,
+          "median": 162.0,
+          "stdev": 4360.149232920054,
+          "min": 162.0,
+          "max": 7714.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 9634.0,
+          "median": 9634.0,
+          "stdev": 0.0,
+          "min": 9634.0,
+          "max": 9634.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 9720.666666666666,
+          "median": 9721.0,
+          "stdev": 0.5773502691896257,
+          "min": 9720.0,
+          "max": 9721.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 86.0,
+          "median": 86.0,
+          "stdev": 0.0,
+          "min": 86.0,
+          "max": 86.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1074.298062332673,
+          "median": 954.7845859997324,
+          "stdev": 220.30198139733704,
+          "min": 939.5802269973501,
+          "max": 1328.5293740009365
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2517.3333333333335,
+          "median": 3328.0,
+          "stdev": 1404.11585466917,
+          "min": 896.0,
+          "max": 3328.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 951.6666666666666,
+          "median": 141.0,
+          "stdev": 1404.11585466917,
+          "min": 141.0,
+          "max": 2573.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 3469.0,
+          "median": 3469.0,
+          "stdev": 0.0,
+          "min": 3469.0,
+          "max": 3469.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 3555.0,
+          "median": 3555.0,
+          "stdev": 0.0,
+          "min": 3555.0,
+          "max": 3555.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 0.3333333333333333,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.6666666666666667,
+          "median": 2.0,
+          "stdev": 0.5773502691896257,
+          "min": 1.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 73.66666666666667,
+          "median": 86.0,
+          "stdev": 22.233608194203057,
+          "min": 48.0,
+          "max": 87.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1007.7746153341044,
+          "median": 1045.4739989982045,
+          "stdev": 84.210839272316,
+          "min": 911.3006180014054,
+          "max": 1066.5492290027032
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 768.0,
+          "median": 1152.0,
+          "stdev": 665.1075101064489,
+          "min": 0.0,
+          "max": 1152.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 570.0,
+          "median": 186.0,
+          "stdev": 665.1075101064489,
+          "min": 186.0,
+          "max": 1338.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1338.0,
+          "median": 1338.0,
+          "stdev": 0.0,
+          "min": 1338.0,
+          "max": 1338.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1411.6666666666667,
+          "median": 1424.0,
+          "stdev": 22.233608194203057,
+          "min": 1386.0,
+          "max": 1425.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 1.0,
+          "stdev": 0.5773502691896257,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.5,
+          "stdev": 0.28867513459481287,
+          "min": 0.0,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 946.0920183337294,
+          "median": 982.2959610028192,
+          "stdev": 127.81400819361879,
+          "min": 804.0813039988279,
+          "max": 1051.898789999541
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 235.0,
+          "median": 235.0,
+          "stdev": 0.0,
+          "min": 235.0,
+          "max": 235.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 363.0,
+          "median": 363.0,
+          "stdev": 0.0,
+          "min": 363.0,
+          "max": 363.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 369.0,
+          "median": 369.0,
+          "stdev": 0.0,
+          "min": 369.0,
+          "max": 369.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 886.2842916666219,
+          "median": 828.6075509968214,
+          "stdev": 179.06800328280872,
+          "min": 743.1622160002007,
+          "max": 1087.0831080028438
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 235.0,
+          "median": 235.0,
+          "stdev": 0.0,
+          "min": 235.0,
+          "max": 235.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 363.0,
+          "median": 363.0,
+          "stdev": 0.0,
+          "min": 363.0,
+          "max": 363.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 369.0,
+          "median": 369.0,
+          "stdev": 0.0,
+          "min": 369.0,
+          "max": 369.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1170.1033776674496,
+          "median": 1092.1211800014134,
+          "stdev": 527.3228433396872,
+          "min": 686.1141100016539,
+          "max": 1732.0748429992818
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 235.0,
+          "median": 235.0,
+          "stdev": 0.0,
+          "min": 235.0,
+          "max": 235.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 363.0,
+          "median": 363.0,
+          "stdev": 0.0,
+          "min": 363.0,
+          "max": 363.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 369.0,
+          "median": 369.0,
+          "stdev": 0.0,
+          "min": 369.0,
+          "max": 369.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 0.6666666666666666,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.3333333333333333,
+          "median": 1.0,
+          "stdev": 0.5773502691896257,
+          "min": 1.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 86.33333333333333,
+          "median": 78.0,
+          "stdev": 20.79262689833426,
+          "min": 71.0,
+          "max": 110.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1469.844912999785,
+          "median": 1488.8448540004902,
+          "stdev": 43.71022287888242,
+          "min": 1419.850063000922,
+          "max": 1500.8398219979426
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 1664.0,
+          "median": 1920.0,
+          "stdev": 923.0211265187812,
+          "min": 640.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 1156.3333333333333,
+          "median": 898.0,
+          "stdev": 926.9047056377119,
+          "min": 386.0,
+          "max": 2185.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2820.3333333333335,
+          "median": 2818.0,
+          "stdev": 4.041451884327381,
+          "min": 2818.0,
+          "max": 2825.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2906.6666666666665,
+          "median": 2903.0,
+          "stdev": 19.75685535031659,
+          "min": 2889.0,
+          "max": 2928.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.0,
+          "stdev": 0.5773502691896257,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.16666666666666666,
+          "median": 0.0,
+          "stdev": 0.28867513459481287,
+          "min": 0.0,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 109.66666666666667,
+          "median": 110.0,
+          "stdev": 0.5773502691896257,
+          "min": 109.0,
+          "max": 110.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1739.688372999808,
+          "median": 1656.5643409994664,
+          "stdev": 256.07849566802093,
+          "min": 1535.498496999935,
+          "max": 2027.0022810000228
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2261.3333333333335,
+          "median": 2432.0,
+          "stdev": 295.6033378250884,
+          "min": 1920.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 554.6666666666666,
+          "median": 384.0,
+          "stdev": 295.6033378250884,
+          "min": 384.0,
+          "max": 896.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2816.0,
+          "median": 2816.0,
+          "stdev": 0.0,
+          "min": 2816.0,
+          "max": 2816.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2925.6666666666665,
+          "median": 2926.0,
+          "stdev": 0.5773502691896257,
+          "min": 2925.0,
+          "max": 2926.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_low_vol_20",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 0.3333333333333333,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.6666666666666667,
+          "median": 2.0,
+          "stdev": 0.5773502691896257,
+          "min": 1.0,
+          "max": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 97.0,
+          "median": 110.0,
+          "stdev": 22.516660498395403,
+          "min": 71.0,
+          "max": 110.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1602.3043316672556,
+          "median": 1510.5766609995044,
+          "stdev": 213.42462735902183,
+          "min": 1450.078295001731,
+          "max": 1846.2580390005314
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 1237.3333333333333,
+          "median": 1792.0,
+          "stdev": 960.7108479315373,
+          "min": 128.0,
+          "max": 1792.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 1000.6666666666666,
+          "median": 446.0,
+          "stdev": 960.7108479315373,
+          "min": 446.0,
+          "max": 2110.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2238.0,
+          "median": 2238.0,
+          "stdev": 0.0,
+          "min": 2238.0,
+          "max": 2238.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2335.0,
+          "median": 2348.0,
+          "stdev": 22.516660498395403,
+          "min": 2309.0,
+          "max": 2348.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 1.0,
+          "stdev": 0.5773502691896257,
+          "min": 0.0,
+          "max": 1.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.3333333333333333,
+          "median": 0.5,
+          "stdev": 0.28867513459481287,
+          "min": 0.0,
+          "max": 0.5
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 45.0,
+          "median": 45.0,
+          "stdev": 0.0,
+          "min": 45.0,
+          "max": 45.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1025.2641660008521,
+          "median": 1050.5663069998263,
+          "stdev": 148.77701695737346,
+          "min": 865.4585780022899,
+          "max": 1159.7676130004402
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 6954.666666666667,
+          "median": 9472.0,
+          "stdev": 4360.149232920054,
+          "min": 1920.0,
+          "max": 9472.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 2671.3333333333335,
+          "median": 154.0,
+          "stdev": 4360.149232920054,
+          "min": 154.0,
+          "max": 7706.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 9626.0,
+          "median": 9626.0,
+          "stdev": 0.0,
+          "min": 9626.0,
+          "max": 9626.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 9671.0,
+          "median": 9671.0,
+          "stdev": 0.0,
+          "min": 9671.0,
+          "max": 9671.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 45.0,
+          "median": 45.0,
+          "stdev": 0.0,
+          "min": 45.0,
+          "max": 45.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1037.4888926659576,
+          "median": 980.8083659991098,
+          "stdev": 188.0460120117538,
+          "min": 884.3028740011505,
+          "max": 1247.3554379976122
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2516.6666666666665,
+          "median": 3327.0,
+          "stdev": 1403.5385043999802,
+          "min": 896.0,
+          "max": 3327.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 944.3333333333334,
+          "median": 134.0,
+          "stdev": 1403.5385043999802,
+          "min": 134.0,
+          "max": 2565.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 3461.0,
+          "median": 3461.0,
+          "stdev": 0.0,
+          "min": 3461.0,
+          "max": 3461.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 3506.0,
+          "median": 3506.0,
+          "stdev": 0.0,
+          "min": 3506.0,
+          "max": 3506.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "full_prompt",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 45.0,
+          "median": 45.0,
+          "stdev": 0.0,
+          "min": 45.0,
+          "max": 45.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1251.5206259995466,
+          "median": 1013.9787900006922,
+          "stdev": 468.2030902235723,
+          "min": 949.7032170002058,
+          "max": 1790.8798709977418
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 853.3333333333334,
+          "median": 1152.0,
+          "stdev": 517.3058411939047,
+          "min": 256.0,
+          "max": 1152.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 476.6666666666667,
+          "median": 178.0,
+          "stdev": 517.3058411939047,
+          "min": 178.0,
+          "max": 1074.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1330.0,
+          "median": 1330.0,
+          "stdev": 0.0,
+          "min": 1330.0,
+          "max": 1330.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1375.0,
+          "median": 1375.0,
+          "stdev": 0.0,
+          "min": 1375.0,
+          "max": 1375.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 832.9306039995572,
+          "median": 727.8230039992195,
+          "stdev": 260.94970686502603,
+          "min": 640.9255280013895,
+          "max": 1130.0432799980626
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 227.0,
+          "median": 227.0,
+          "stdev": 0.0,
+          "min": 227.0,
+          "max": 227.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 355.0,
+          "median": 355.0,
+          "stdev": 0.0,
+          "min": 355.0,
+          "max": 355.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 361.0,
+          "median": 361.0,
+          "stdev": 0.0,
+          "min": 361.0,
+          "max": 361.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 786.1720453329326,
+          "median": 753.3718429986038,
+          "stdev": 92.42132516928373,
+          "min": 714.6243700008199,
+          "max": 890.5199229993741
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 227.0,
+          "median": 227.0,
+          "stdev": 0.0,
+          "min": 227.0,
+          "max": 227.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 355.0,
+          "median": 355.0,
+          "stdev": 0.0,
+          "min": 355.0,
+          "max": 355.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 361.0,
+          "median": 361.0,
+          "stdev": 0.0,
+          "min": 361.0,
+          "max": 361.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "no_evidence",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 6.0,
+          "median": 6.0,
+          "stdev": 0.0,
+          "min": 6.0,
+          "max": 6.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 847.6075266650392,
+          "median": 809.6780629966815,
+          "stdev": 139.20714123593024,
+          "min": 731.296078000014,
+          "max": 1001.8484389984224
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 0.0,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 227.0,
+          "median": 227.0,
+          "stdev": 0.0,
+          "min": 227.0,
+          "max": 227.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 355.0,
+          "median": 355.0,
+          "stdev": 0.0,
+          "min": 355.0,
+          "max": 355.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 361.0,
+          "median": 361.0,
+          "stdev": 0.0,
+          "min": 361.0,
+          "max": 361.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "large",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 70.33333333333333,
+          "median": 68.0,
+          "stdev": 4.041451884327381,
+          "min": 68.0,
+          "max": 75.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1866.4438660004332,
+          "median": 1845.564960000047,
+          "stdev": 525.5072302329213,
+          "min": 1351.687258000311,
+          "max": 2402.0793800009415
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 1664.0,
+          "median": 1920.0,
+          "stdev": 923.0211265187812,
+          "min": 640.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 1140.3333333333333,
+          "median": 882.0,
+          "stdev": 926.9047056377119,
+          "min": 370.0,
+          "max": 2169.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2804.3333333333335,
+          "median": 2802.0,
+          "stdev": 4.041451884327381,
+          "min": 2802.0,
+          "max": 2809.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2874.6666666666665,
+          "median": 2870.0,
+          "stdev": 8.082903768654761,
+          "min": 2870.0,
+          "max": 2884.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "medium",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 68.0,
+          "median": 68.0,
+          "stdev": 0.0,
+          "min": 68.0,
+          "max": 68.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1570.1224246658967,
+          "median": 1567.6054789983027,
+          "stdev": 84.83059553412738,
+          "min": 1486.578310999903,
+          "max": 1656.1834839994845
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 2261.3333333333335,
+          "median": 2432.0,
+          "stdev": 295.6033378250884,
+          "min": 1920.0,
+          "max": 2432.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 538.6666666666666,
+          "median": 368.0,
+          "stdev": 295.6033378250884,
+          "min": 368.0,
+          "max": 880.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2800.0,
+          "median": 2800.0,
+          "stdev": 0.0,
+          "min": 2800.0,
+          "max": 2800.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2868.0,
+          "median": 2868.0,
+          "stdev": 0.0,
+          "min": 2868.0,
+          "max": 2868.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    },
+    {
+      "experiment": "task2",
+      "arm": "alphax_runtime",
+      "task_id": "memory_volume_trend",
+      "feedback_mode": "structured",
+      "memory_mode": "tool_retrieval",
+      "memory_scale": "small",
+      "rows": 3,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 3
+      },
+      "metrics": {
+        "cited_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 68.0,
+          "median": 68.0,
+          "stdev": 0.0,
+          "min": 68.0,
+          "max": 68.0
+        },
+        "duration_ms": {
+          "n": 3,
+          "mean": 1755.4560406667104,
+          "median": 1724.29387900047,
+          "stdev": 55.95644405305479,
+          "min": 1722.0186209997337,
+          "max": 1820.055621999927
+        },
+        "evidence_citation_accuracy": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 3,
+          "mean": 1365.3333333333333,
+          "median": 1792.0,
+          "stdev": 739.0083445627209,
+          "min": 512.0,
+          "max": 1792.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 3,
+          "mean": 856.6666666666666,
+          "median": 430.0,
+          "stdev": 739.0083445627209,
+          "min": 430.0,
+          "max": 1710.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2222.0,
+          "median": 2222.0,
+          "stdev": 0.0,
+          "min": 2222.0,
+          "max": 2222.0
+        },
+        "recall_tool_ok": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "required_evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "retrieved_required_evidence": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "sanity_empty_citation": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "status_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2290.0,
+          "median": 2290.0,
+          "stdev": 0.0,
+          "min": 2290.0,
+          "max": 2290.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "wrong_citation_count": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "wrong_citation_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        }
+      }
+    }
+  ],
+  "failures": [
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\",\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033",
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "small",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\", \"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\",\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033",
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "medium",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\", \"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\", \"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\",\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033",
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "medium",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\",\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\", \"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\",\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033",
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "medium",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\", \"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\":[\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\",\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "large",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\", \"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0",
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "full_prompt",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\", \"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_20",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 2,
+          "required_count": 1,
+          "correct_citation_count": 1,
+          "wrong_citation_count": 1
+        },
+        "required_ids": [
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "cited_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033",
+          "2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0"
+        ],
+        "wrong_categories": {
+          "other_core_irrelevant": 1
+        },
+        "memory_mode": "tool_retrieval",
+        "memory_scale": "small",
+        "trace": [
+          {
+            "name": "recall_evidence",
+            "ok": true
+          }
+        ],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": [\"04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033\", \"2b57dd23f1d5c7ce24a9554a144a9e08d10b0f5ef361672cc31f4be771bb49e0\"]}",
+        "feedback_mode": "structured",
+        "tool_names": [
+          "recall_evidence"
+        ],
+        "case_limits": {
+          "model_calls": 2,
+          "tool_calls": 1,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_low_vol_10",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "04efc3732378b677e6aa231277ae94d5edb5c5730f72f02337ef7a4b5700a033"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 0,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 1,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "small",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "medium",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    },
+    {
+      "task_id": "memory_volume_trend",
+      "arm": "alphax_runtime",
+      "repeat": 2,
+      "status": "ok",
+      "details": {
+        "criteria": {
+          "completed": true,
+          "exact_evidence_match": false,
+          "cited_count": 0,
+          "required_count": 1,
+          "correct_citation_count": 0,
+          "wrong_citation_count": 0
+        },
+        "required_ids": [
+          "fe63c81792c37fecf8dca2108886779383f2e9d016010cb53dca6d07f69e03c7"
+        ],
+        "cited_ids": [],
+        "wrong_categories": {},
+        "memory_mode": "no_evidence",
+        "memory_scale": "large",
+        "trace": [],
+        "runtime_status": "completed",
+        "reason": null,
+        "answer_preview": "{\"evidence_ids\": []}",
+        "feedback_mode": "structured",
+        "tool_names": [],
+        "case_limits": {
+          "model_calls": 1,
+          "tool_calls": 0,
+          "seconds": 90
+        }
+      }
+    }
+  ]
+}

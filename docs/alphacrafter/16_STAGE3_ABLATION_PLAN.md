@@ -1,6 +1,6 @@
 # 16 Stage 3 Agent 架构消融与效率优化方案（执行前估算与确定性验证）
 
-本文记录 Stage 3 的实验设计、实现、确定性故障注入结果、最大请求数与费用估算。**付费真实模型实验尚未执行**；需确认估算后再运行。所有确定性结果来自脚本化模型/故障注入，不代表真实 LLM 任务能力；真实模型结果将在确认后单独写入报告。
+本文记录 Stage 3 的实验设计、实现、确定性故障注入结果、最大请求数与费用估算。**执行更新：付费真实模型实验已按 Task 3 → Task 2 → Task 1 执行（195 条完成记录，严格保留失败/超时样本），完整真实结果、费用与权衡分析见 [17 Stage 3 真实模型消融与效率优化结果](17_STAGE3_RESULTS.md)**。以下保留执行前的设计、任务集、评分与门禁说明，作为协议记录。
 
 - 任务集：`quant-method/alphacrafter/benchmarks/stage3_tasks_v1.json`（`alphax-stage3-tasks-v1`，15 个真实模型任务）
 - 计划配置：`alphax/stage3.py::EXPERIMENTS`（`stage3-ablation-plan-v1`）

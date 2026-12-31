@@ -1,0 +1,14 @@
+{
+  "budget_spent_usd": 0.1495215,
+  "requests": 508,
+  "prompt_tokens": 730522,
+  "completion_tokens": 66572,
+  "max_budget_usd": 2.0,
+  "remaining_budget_usd": 1.8504785,
+  "pricing_usd_per_million": {
+    "input_cache_miss": 0.15,
+    "output": 0.6
+  },
+  "cost_basis": "conservative_all_input_cache_miss",
+  "updated_at_utc": "2026-12-31T14:09:53.164873+00:00"
+}

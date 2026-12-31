@@ -10,7 +10,7 @@
 - 完整结果：`report/benchmarks/2026-12-31-full/`
 - 第二阶段工程优化：[Runtime 资源治理](12_RUNTIME_RESOURCE_GOVERNANCE.md) · [DSL 滚动算子性能](13_DSL_ROLLING_PERFORMANCE.md) · [真实 Agent 评估与成本门禁](14_REAL_AGENT_EVALUATION.md) · [真实 Agent 评估执行结果](15_REAL_AGENT_EVALUATION_RESULTS.md)
 - 优化后联合复测：`report/benchmarks/2026-12-31-post-optimization-full/`
-- Stage 3 消融实验方案与执行前估算：[Stage 3 Agent 架构消融与效率优化](16_STAGE3_ABLATION_PLAN.md)
+- Stage 3 消融实验方案与执行前估算：[Stage 3 Agent 架构消融与效率优化](16_STAGE3_ABLATION_PLAN.md) · [真实执行结果](17_STAGE3_RESULTS.md)
 
 ## 1. 源码调查结论
 

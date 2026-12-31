@@ -25,7 +25,7 @@ from .real_agent import (
     _make_panel, _metrics_from_run, _session_context, _terminal_event, _tool_trace,
 )
 from .research_agent import (
-    Message, ResearchContext, RunLimits, ToolCall, _tool_result, run_agent,
+    Message, ModelReply, ResearchContext, RunLimits, ToolCall, _tool_result, run_agent,
 )
 from .research_context import research_prompt
 from .research_experiments import validate_research_plan
@@ -38,6 +38,88 @@ STAGE3_PLAN_VERSION = "stage3-ablation-plan-v1"
 STAGE3_TOOLS = BASIC_STAGE3_TOOLS
 MAX_COMPLETION_TOKENS_PER_CALL = 2000
 ASSUMED_TOOL_OUTPUT_TOKENS = 1500
+
+
+class BudgetExhausted(RuntimeError):
+    """Raised before a provider request when the configured budget is spent."""
+
+
+class BudgetTracker:
+    """Conservative cumulative request/cost guard persisted across CLI runs."""
+
+    def __init__(self, max_budget_usd: float | None, state_path: Path | None,
+                 input_price: float | None, output_price: float | None):
+        self.max_budget_usd = max_budget_usd
+        self.state_path = Path(state_path) if state_path is not None else None
+        self.input_price = max(float(input_price or 0.0), 0.0)
+        self.output_price = max(float(output_price or 0.0), 0.0)
+        self.exhausted = False
+        state = {"budget_spent_usd": 0.0, "requests": 0, "prompt_tokens": 0, "completion_tokens": 0}
+        if self.state_path is not None and self.state_path.is_file():
+            try:
+                loaded = json.loads(self.state_path.read_text())
+                for key in state:
+                    if isinstance(loaded.get(key), (int, float)) and not isinstance(loaded.get(key), bool):
+                        state[key] = loaded[key]
+            except (OSError, ValueError):
+                pass
+        self.state = state
+        if self.max_budget_usd is not None and self.state["budget_spent_usd"] >= self.max_budget_usd:
+            self.exhausted = True
+
+    def before_call(self):
+        if self.max_budget_usd is not None and self.state["budget_spent_usd"] >= self.max_budget_usd:
+            self.exhausted = True
+            self.save()
+            raise BudgetExhausted(
+                f"Budget cap reached: conservative spent ${self.state['budget_spent_usd']:.6f} "
+                f">= ${self.max_budget_usd:.6f}"
+            )
+
+    def record_usage(self, usage):
+        usage = usage if isinstance(usage, dict) else {}
+        prompt = usage.get("prompt_tokens")
+        completion = usage.get("completion_tokens")
+        prompt = prompt if type(prompt) is int and prompt >= 0 else 0
+        completion = completion if type(completion) is int and completion >= 0 else 0
+        # Conservative budget guard treats all input as cache-miss; actual cost is
+        # reconstructed separately from provider cache hit/miss usage.
+        cost = prompt * self.input_price / 1_000_000 + completion * self.output_price / 1_000_000
+        self.state["requests"] += 1
+        self.state["prompt_tokens"] += prompt
+        self.state["completion_tokens"] += completion
+        self.state["budget_spent_usd"] = round(self.state["budget_spent_usd"] + cost, 12)
+        if self.max_budget_usd is not None and self.state["budget_spent_usd"] >= self.max_budget_usd:
+            self.exhausted = True
+        self.save()
+
+    def save(self):
+        if self.state_path is None:
+            return
+        self.state_path.parent.mkdir(parents=True, exist_ok=True)
+        payload = dict(self.state) | {
+            "max_budget_usd": self.max_budget_usd,
+            "remaining_budget_usd": (round(self.max_budget_usd - self.state["budget_spent_usd"], 12)
+                                     if self.max_budget_usd is not None else None),
+            "pricing_usd_per_million": {"input_cache_miss": self.input_price, "output": self.output_price},
+            "cost_basis": "conservative_all_input_cache_miss",
+            "updated_at_utc": _utc_now(),
+        }
+        self.state_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n")
+
+
+class BudgetedModel:
+    def __init__(self, inner, tracker: BudgetTracker):
+        self.inner = inner
+        self.tracker = tracker
+
+    def __call__(self, messages, tools, control):
+        self.tracker.before_call()
+        stream = iter(self.inner(messages, tools, control))
+        for event in stream:
+            if isinstance(event, ModelReply):
+                self.tracker.record_usage(event.usage)
+            yield event
 
 EXPERIMENTS = {
     "task1": {
@@ -542,6 +624,17 @@ def _run_stage3_case(task: dict, spec: dict, fixture: dict, *, arm: str, experim
             "success": bool(success), "metrics": metrics, "details": details,
             "duration_s": duration, "started_at": _utc_now(),
         }
+    except BudgetExhausted as error:
+        duration = time.perf_counter() - started
+        return {
+            "task_set_version": spec["task_set_version"], "experiment": experiment, "arm": arm,
+            "task_id": task["id"], "category": task["category"], "repeat": repeat,
+            "feedback_mode": feedback, "memory_mode": memory_mode, "memory_scale": memory_scale,
+            "model_kind": model_kind, "model_name": model_name, "status": "budget_stopped",
+            "success": False, "metrics": {}, "details": {
+                "error_type": type(error).__name__, "error": str(error)[:500],
+            }, "duration_s": duration, "started_at": _utc_now(),
+        }
     except Exception as error:
         duration = time.perf_counter() - started
         return {
@@ -677,7 +770,8 @@ def estimate_plan(spec: dict, experiment: str = "all", repeats: int | None = Non
 
 def run_experiment(spec: dict, experiment: str, *, model_factory, model_kind: str,
                    model_name: str, repeats: int | None = None,
-                   task_set_path: Path | None = None) -> tuple[dict, list[dict]]:
+                   task_set_path: Path | None = None,
+                   budget_tracker: BudgetTracker | None = None) -> tuple[dict, list[dict]]:
     tasks_spec, sha = load_stage3_tasks(task_set_path)
     config = EXPERIMENTS[experiment]
     repeat_count = int(repeats if repeats is not None else config["repeats"])
@@ -686,36 +780,64 @@ def run_experiment(spec: dict, experiment: str, *, model_factory, model_kind: st
     started_at = _utc_now()
     started = time.perf_counter()
     rows = []
+    tasks = _task_groups(tasks_spec)[config["task_groups"][0]] if len(config["task_groups"]) == 1 else tasks_spec["tasks"]
+    if config["task_groups"] == ["all"]:
+        tasks = tasks_spec["tasks"]
+    stopped = False
     with tempfile.TemporaryDirectory(prefix=f"alphax-stage3-{experiment}-") as tmp:
         root = Path(tmp)
         fixtures = {}
-        for task, scale, mode in _iter_plan_cases(tasks_spec, experiment):
-            scale_key = scale or "medium"
-            if scale_key not in fixtures:
-                fixtures[scale_key] = build_stage3_fixture(root / f"fixture-{scale_key}", tasks_spec, scale_key)
-            fixture = fixtures[scale_key]
-            for repeat in range(repeat_count):
+        for task in tasks:
+            if stopped:
+                break
+            conditions = []
+            if task["scenario"] == "memory_evidence":
+                memory_modes = config.get("memory_modes", [config.get("memory_mode")])
+                scales = config.get("memory_scales", [config.get("memory_scale")])
+                for scale in scales:
+                    for mode in memory_modes:
+                        for arm in config["arms"]:
+                            for feedback in config["feedback_modes"]:
+                                conditions.append({"arm": arm, "feedback": feedback,
+                                                   "memory_mode": mode, "memory_scale": scale})
+            else:
+                feedbacks = config["feedback_modes"] if task["scenario"] == "tool_error_repair" else ["structured"]
                 for arm in config["arms"]:
-                    feedbacks = config["feedback_modes"] if task["scenario"] == "tool_error_repair" else ["structured"]
                     for feedback in feedbacks:
-                        case_root = root / f"case-{uuid4().hex}"
-                        row = _run_stage3_case(
-                            task, tasks_spec, fixture, arm=arm, experiment=experiment,
-                            model_factory=model_factory, model_kind=model_kind, model_name=model_name,
-                            repeat=repeat, feedback=feedback, memory_mode=mode, memory_scale=scale,
-                            case_root=case_root,
-                        )
-                        row["task_set_sha256"] = sha
-                        rows.append(row)
+                        conditions.append({"arm": arm, "feedback": feedback,
+                                           "memory_mode": config.get("memory_mode") if task["scenario"] == "memory_evidence" else None,
+                                           "memory_scale": config.get("memory_scale") if task["scenario"] == "memory_evidence" else None})
+            for repeat in range(repeat_count):
+                if stopped:
+                    break
+                offset = repeat % len(conditions)
+                ordered = conditions[offset:] + conditions[:offset]
+                for condition in ordered:
+                    scale_key = condition["memory_scale"] or "medium"
+                    if scale_key not in fixtures:
+                        fixtures[scale_key] = build_stage3_fixture(root / f"fixture-{scale_key}", tasks_spec, scale_key)
+                    case_root = root / f"case-{uuid4().hex}"
+                    row = _run_stage3_case(
+                        task, tasks_spec, fixtures[scale_key], arm=condition["arm"], experiment=experiment,
+                        model_factory=model_factory, model_kind=model_kind, model_name=model_name,
+                        repeat=repeat, feedback=condition["feedback"],
+                        memory_mode=condition["memory_mode"], memory_scale=condition["memory_scale"],
+                        case_root=case_root,
+                    )
+                    row["task_set_sha256"] = sha
+                    rows.append(row)
+                    if row["status"] == "budget_stopped" or (budget_tracker is not None and budget_tracker.exhausted):
+                        stopped = True
+                        break
     meta = {
         "plan_version": STAGE3_PLAN_VERSION, "experiment": experiment,
         "task_set_version": tasks_spec["task_set_version"], "task_set_sha256": sha,
         "model_kind": model_kind, "model_name": model_name,
         "repeats": repeat_count, "started_at": started_at, "finished_at": _utc_now(),
         "duration_s": time.perf_counter() - started,
+        "budget_stopped": stopped,
     }
     return meta, rows
-
 
 def _describe(values) -> dict:
     numbers = []
@@ -764,6 +886,7 @@ def write_stage3_results(output_dir: Path, meta: dict, rows: list[dict], estimat
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
     summary = summarize_stage3(meta, rows)
+    cases = summary["cases"]
     (output_dir / "estimate.json").write_text(json.dumps(estimate_payload, indent=2, ensure_ascii=False) + "\n")
     with (output_dir / "raw.jsonl").open("w", encoding="utf-8") as stream:
         for row in rows:
