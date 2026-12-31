@@ -17,6 +17,7 @@
 | 时点与覆盖率 | 有版本记录时可重建历史决策快照。配对评估同时报告完整目标样本覆盖率与公共样本结果，便于发现候选因缺失值而避开的样本。 |
 | 策略验证与成交审计 | Trader 在验证期选择并冻结规则，无可行配置时可保持现金。美股日内、沪深 300 跨日和 Qlib 回测均可导出成交假设、订单与逐日收益账本。 |
 | [ResearchBench](docs/alphacrafter/10_RESEARCH_BENCH.md) | 用相同候选预算比较随机、模板、无记忆模型、记忆、结构化知识与混合搜索。记录失败提案、样本外存活率、配对预测增量和双成本组合表现。 |
+| [系统 Benchmark](docs/alphacrafter/11_SYSTEM_BENCHMARK.md) | 版本化任务集评估 Agent 运行时、会话恢复、DSL/PIT、计算吞吐和 ResearchBench 离线策略；区分 Mock 与真实模型，保留成功/失败/超时/异常原始行并输出重复统计、JSON/CSV 和 Markdown 报告。 |
 | [全局研究账本](docs/alphacrafter/09_RESEARCH_LEDGER.md) | 用统一指纹关联批量流水线、配对评估、模型训练和回测。每次执行单独记录，可追查失败重试、产物变化、统计样本、基线及晋升依据。 |
 | 研究 Agent 与记忆 | 工作台和 CLI 支持持久化会话、从已完成的回复派生分支，以及由研究者启动的配对评估。Miner 可用 SQLite 保存和检索研究证据。 |
 | 增量实验 | 沪深 300 周频 XGBoost 研究在相同样本与成交规则下比较四因子基线和逐项加入候选后的表现。回放结果可供后续提案使用，回放结束日须不晚于新一轮的信息截止日。 |
@@ -298,6 +299,7 @@ ssh -N -L 127.0.0.1:8765:127.0.0.1:8765 user@research-host
 | [`quant-method/alphacrafter/`](quant-method/alphacrafter/) | Miner、Screener、Trader、滚动实验、因子 DSL 和研究会话 |
 | [`quant-method/machine-learn/`](quant-method/machine-learn/) | 行情、特征构建、Qlib 与 XGBoost 模型对照 |
 | [`report/web/`](report/web/) | React 工作台及 Python 服务 |
+| [`report/benchmarks/`](report/benchmarks/) | 系统 Benchmark 的 fast/full 原始 JSON/CSV 和汇总报告 |
 | [`requirements/`](requirements/) | Python 环境锁文件、平台要求和维护方法 |
 | [`docs/`](docs/) | 架构、实验报告、数据审计和[工程规划](docs/ENGINEERING_ROADMAP.md) |
 
