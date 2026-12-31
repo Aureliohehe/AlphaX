@@ -1,0 +1,4989 @@
+{
+  "schema_version": 1,
+  "benchmark_version": "alphax-system-benchmark-v1",
+  "task_set_version": "alphax-system-benchmark-tasks-v1",
+  "task_set_sha256": "3455b64f69472703fb5296dc10fe6210e5fedeb256d9613e6e33b456dc8a86b7",
+  "mode": "full",
+  "model": {
+    "kind": "mock",
+    "name": "scripted-estimated-usage-v1",
+    "version": "scripted-estimated-usage-v1",
+    "token_accounting": "utf8_bytes_over_4_estimate",
+    "pricing_per_million": {
+      "input": null,
+      "output": null
+    }
+  },
+  "runtime": {
+    "python": "3.13.13 | packaged by Anaconda, Inc. | (main, Apr 14 2026, 06:19:41) [GCC 14.3.0]",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "git_commit": "91c004360ca1e7a00d79614148a7f7c423633fbc"
+  },
+  "datasets": {
+    "session": {
+      "panel_sha256": "7df1937eab2544b93aeb481ad4ab39966e6fbe453297dc8d34339014f74f6103",
+      "calendar_sha256": "d32872a592c3b81ce70f603a6f62c38efcb8b8e9f66d1a1df9ae54fcf183dd4e",
+      "days": 60,
+      "assets": 8,
+      "rows": 480
+    }
+  },
+  "started_at": "2026-12-31T11:43:53.831673+00:00",
+  "finished_at": "2026-12-31T11:44:16.990242+00:00",
+  "duration_s": 23.158531229999426,
+  "row_count": 84,
+  "failure_count": 0,
+  "failures": [],
+  "highlights": {
+    "agent_runtime": {
+      "task_completion_rate": 1.0,
+      "recovery_success_rate": 1.0,
+      "abnormal_handling_success_rate": 1.0,
+      "budget_control_success_rate": 1.0,
+      "budget_sweep_success_rate": 1.0,
+      "overall_expected_behavior_rate": 1.0,
+      "avg_model_calls": 2.0555555555555554,
+      "avg_tool_calls": 1.1111111111111112,
+      "avg_total_tokens": 1495.5625,
+      "median_duration_ms": 0.1718499997878098
+    },
+    "session_reliability": {
+      "success_rate": 1.0,
+      "recovery_success_rate": 1.0,
+      "reproduction_success_rate": 1.0,
+      "persistence_success_rate": 1.0,
+      "compaction_success_rate": 1.0,
+      "idempotency_success_rate": 1.0,
+      "branch_isolation_success_rate": 1.0,
+      "gate_success_rate": 1.0,
+      "ledger_success_rate": 1.0,
+      "research_flow_success_rate": 1.0,
+      "max_unaccounted_model_calls": 0
+    }
+  },
+  "suites": {
+    "agent_runtime": {
+      "rows": 54,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 54
+      },
+      "duration_s": {
+        "n": 54,
+        "mean": 0.0001661298702620789,
+        "median": 0.0001718499997878098,
+        "stdev": 7.829116152383596e-05,
+        "min": 6.463399950007442e-05,
+        "max": 0.00039275000017369166,
+        "p95": 0.0002908244498030398
+      },
+      "tags": {
+        "abnormal": {
+          "rows": 9,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 9,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "completion_tokens": {
+              "n": 3,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "duplicate_tool_call_rate": {
+              "n": 0,
+              "mean": null,
+              "median": null,
+              "stdev": null,
+              "min": null,
+              "max": null,
+              "p95": null
+            },
+            "duplicate_tool_calls": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "missing_usage_calls": {
+              "n": 9,
+              "mean": 0.6666666666666666,
+              "median": 1.0,
+              "stdev": 0.5,
+              "min": 0.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "model_calls": {
+              "n": 9,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "prompt_tokens": {
+              "n": 3,
+              "mean": 636.0,
+              "median": 636.0,
+              "stdev": 0.0,
+              "min": 636.0,
+              "max": 636.0,
+              "p95": 636.0
+            },
+            "successful_tool_calls": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "tokens_per_successful_tool": {
+              "n": 0,
+              "mean": null,
+              "median": null,
+              "stdev": null,
+              "min": null,
+              "max": null,
+              "p95": null
+            },
+            "tool_calls": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "tool_error_rate": {
+              "n": 0,
+              "mean": null,
+              "median": null,
+              "stdev": null,
+              "min": null,
+              "max": null,
+              "p95": null
+            },
+            "tool_success_rate": {
+              "n": 0,
+              "mean": null,
+              "median": null,
+              "stdev": null,
+              "min": null,
+              "max": null,
+              "p95": null
+            },
+            "total_tokens": {
+              "n": 3,
+              "mean": 639.0,
+              "median": 639.0,
+              "stdev": 0.0,
+              "min": 639.0,
+              "max": 639.0,
+              "p95": 639.0
+            }
+          }
+        },
+        "agent_runtime": {
+          "rows": 54,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 54,
+              "mean": 2.0555555555555554,
+              "median": 2.0,
+              "stdev": 0.9793464641562484,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 3.3499999999999943
+            },
+            "completion_tokens": {
+              "n": 48,
+              "mean": 16.1875,
+              "median": 12.0,
+              "stdev": 15.566817204308029,
+              "min": 2.0,
+              "max": 58.0,
+              "p95": 52.74999999999998
+            },
+            "duplicate_tool_call_rate": {
+              "n": 33,
+              "mean": 0.19696969696969696,
+              "median": 0.0,
+              "stdev": 0.2682716849943299,
+              "min": 0.0,
+              "max": 0.6666666666666666,
+              "p95": 0.6666666666666666
+            },
+            "duplicate_tool_calls": {
+              "n": 54,
+              "mean": 0.2777777777777778,
+              "median": 0.0,
+              "stdev": 0.5635690400413083,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 1.3499999999999943
+            },
+            "missing_usage_calls": {
+              "n": 54,
+              "mean": 0.1111111111111111,
+              "median": 0.0,
+              "stdev": 0.31722063428725766,
+              "min": 0.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "model_call_limit": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "model_calls": {
+              "n": 54,
+              "mean": 2.0555555555555554,
+              "median": 2.0,
+              "stdev": 0.9793464641562484,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 3.3499999999999943
+            },
+            "observed_model_calls": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "prompt_tokens": {
+              "n": 48,
+              "mean": 1479.375,
+              "median": 1421.5,
+              "stdev": 756.6429953025572,
+              "min": 456.0,
+              "max": 2856.0,
+              "p95": 2656.149999999999
+            },
+            "successful_tool_calls": {
+              "n": 54,
+              "mean": 0.9444444444444444,
+              "median": 1.0,
+              "stdev": 0.9197347170165616,
+              "min": 0.0,
+              "max": 3.0,
+              "p95": 2.3499999999999943
+            },
+            "tokens_per_successful_tool": {
+              "n": 33,
+              "mean": 1395.121212121212,
+              "median": 1185.0,
+              "stdev": 566.8251590130342,
+              "min": 757.5,
+              "max": 2343.0,
+              "p95": 2343.0
+            },
+            "tool_calls": {
+              "n": 54,
+              "mean": 1.1111111111111112,
+              "median": 1.0,
+              "stdev": 1.0031397251510383,
+              "min": 0.0,
+              "max": 3.0,
+              "p95": 2.3499999999999943
+            },
+            "tool_error_rate": {
+              "n": 33,
+              "mean": 0.13636363636363635,
+              "median": 0.0,
+              "stdev": 0.22613350843332272,
+              "min": 0.0,
+              "max": 0.5,
+              "p95": 0.5
+            },
+            "tool_success_rate": {
+              "n": 33,
+              "mean": 0.8636363636363636,
+              "median": 1.0,
+              "stdev": 0.22613350843332272,
+              "min": 0.5,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "total_tokens": {
+              "n": 48,
+              "mean": 1495.5625,
+              "median": 1446.5,
+              "stdev": 765.8016216163379,
+              "min": 460.0,
+              "max": 2872.0,
+              "p95": 2686.8499999999995
+            }
+          }
+        },
+        "budget": {
+          "rows": 12,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 12,
+              "mean": 1.75,
+              "median": 1.5,
+              "stdev": 0.8660254037844386,
+              "min": 1.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "completion_tokens": {
+              "n": 12,
+              "mean": 8.5,
+              "median": 9.0,
+              "stdev": 3.0895719032666236,
+              "min": 4.0,
+              "max": 12.0,
+              "p95": 12.0
+            },
+            "duplicate_tool_call_rate": {
+              "n": 6,
+              "mean": 0.25,
+              "median": 0.25,
+              "stdev": 0.27386127875258304,
+              "min": 0.0,
+              "max": 0.5,
+              "p95": 0.5
+            },
+            "duplicate_tool_calls": {
+              "n": 12,
+              "mean": 0.25,
+              "median": 0.0,
+              "stdev": 0.45226701686664544,
+              "min": 0.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "missing_usage_calls": {
+              "n": 12,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "model_calls": {
+              "n": 12,
+              "mean": 1.75,
+              "median": 1.5,
+              "stdev": 0.8660254037844386,
+              "min": 1.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "prompt_tokens": {
+              "n": 12,
+              "mean": 1061.75,
+              "median": 906.5,
+              "stdev": 616.9856525516177,
+              "min": 457.0,
+              "max": 1977.0,
+              "p95": 1977.0
+            },
+            "successful_tool_calls": {
+              "n": 12,
+              "mean": 0.75,
+              "median": 0.5,
+              "stdev": 0.8660254037844386,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "tokens_per_successful_tool": {
+              "n": 6,
+              "mean": 1089.75,
+              "median": 1089.75,
+              "stdev": 104.34114720473414,
+              "min": 994.5,
+              "max": 1185.0,
+              "p95": 1185.0
+            },
+            "tool_calls": {
+              "n": 12,
+              "mean": 0.75,
+              "median": 0.5,
+              "stdev": 0.8660254037844386,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "tool_error_rate": {
+              "n": 6,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "tool_success_rate": {
+              "n": 6,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "total_tokens": {
+              "n": 12,
+              "mean": 1070.25,
+              "median": 915.5,
+              "stdev": 619.7747574724224,
+              "min": 461.0,
+              "max": 1989.0,
+              "p95": 1989.0
+            }
+          }
+        },
+        "budget_sweep": {
+          "rows": 12,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "completion_tokens": {
+              "n": 12,
+              "mean": 10.0,
+              "median": 10.0,
+              "stdev": 4.670993664969138,
+              "min": 4.0,
+              "max": 16.0,
+              "p95": 16.0
+            },
+            "duplicate_tool_call_rate": {
+              "n": 9,
+              "mean": 0.3888888888888889,
+              "median": 0.5,
+              "stdev": 0.3004626062886658,
+              "min": 0.0,
+              "max": 0.6666666666666666,
+              "p95": 0.6666666666666666
+            },
+            "duplicate_tool_calls": {
+              "n": 12,
+              "mean": 0.75,
+              "median": 0.5,
+              "stdev": 0.8660254037844386,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "missing_usage_calls": {
+              "n": 12,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "model_call_limit": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "model_calls": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "observed_model_calls": {
+              "n": 12,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 1.1677484162422844,
+              "min": 1.0,
+              "max": 4.0,
+              "p95": 4.0
+            },
+            "prompt_tokens": {
+              "n": 12,
+              "mean": 1616.25,
+              "median": 1576.5,
+              "stdev": 935.00424160438,
+              "min": 456.0,
+              "max": 2856.0,
+              "p95": 2856.0
+            },
+            "successful_tool_calls": {
+              "n": 12,
+              "mean": 1.5,
+              "median": 1.5,
+              "stdev": 1.1677484162422844,
+              "min": 0.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "tokens_per_successful_tool": {
+              "n": 9,
+              "mean": 1045.4444444444443,
+              "median": 994.0,
+              "stdev": 105.8640375408214,
+              "min": 957.3333333333334,
+              "max": 1185.0,
+              "p95": 1185.0
+            },
+            "tool_calls": {
+              "n": 12,
+              "mean": 1.5,
+              "median": 1.5,
+              "stdev": 1.1677484162422844,
+              "min": 0.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "tool_error_rate": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "tool_success_rate": {
+              "n": 9,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "total_tokens": {
+              "n": 12,
+              "mean": 1626.25,
+              "median": 1586.5,
+              "stdev": 939.6706507166124,
+              "min": 460.0,
+              "max": 2872.0,
+              "p95": 2872.0
+            }
+          }
+        },
+        "normal": {
+          "rows": 12,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 12,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.7385489458759964,
+              "min": 1.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "completion_tokens": {
+              "n": 12,
+              "mean": 16.75,
+              "median": 14.0,
+              "stdev": 13.260501841593669,
+              "min": 2.0,
+              "max": 37.0,
+              "p95": 37.0
+            },
+            "duplicate_tool_call_rate": {
+              "n": 9,
+              "mean": 0.16666666666666666,
+              "median": 0.0,
+              "stdev": 0.25,
+              "min": 0.0,
+              "max": 0.5,
+              "p95": 0.5
+            },
+            "duplicate_tool_calls": {
+              "n": 12,
+              "mean": 0.25,
+              "median": 0.0,
+              "stdev": 0.45226701686664544,
+              "min": 0.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "missing_usage_calls": {
+              "n": 12,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "model_calls": {
+              "n": 12,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.7385489458759964,
+              "min": 1.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "prompt_tokens": {
+              "n": 12,
+              "mean": 1405.5,
+              "median": 1421.5,
+              "stdev": 559.7813696597823,
+              "min": 634.0,
+              "max": 2145.0,
+              "p95": 2145.0
+            },
+            "successful_tool_calls": {
+              "n": 12,
+              "mean": 1.25,
+              "median": 1.5,
+              "stdev": 0.8660254037844386,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "tokens_per_successful_tool": {
+              "n": 9,
+              "mean": 1071.8333333333333,
+              "median": 1080.0,
+              "stdev": 268.75418601391124,
+              "min": 757.5,
+              "max": 1378.0,
+              "p95": 1378.0
+            },
+            "tool_calls": {
+              "n": 12,
+              "mean": 1.25,
+              "median": 1.5,
+              "stdev": 0.8660254037844386,
+              "min": 0.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "tool_error_rate": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "tool_success_rate": {
+              "n": 9,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "total_tokens": {
+              "n": 12,
+              "mean": 1422.25,
+              "median": 1446.5,
+              "stdev": 565.6110332278631,
+              "min": 636.0,
+              "max": 2160.0,
+              "p95": 2160.0
+            }
+          }
+        },
+        "recovery": {
+          "rows": 9,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 9,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "completion_tokens": {
+              "n": 9,
+              "mean": 38.333333333333336,
+              "median": 43.0,
+              "stdev": 19.371370627810517,
+              "min": 14.0,
+              "max": 58.0,
+              "p95": 58.0
+            },
+            "duplicate_tool_call_rate": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "duplicate_tool_calls": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "missing_usage_calls": {
+              "n": 9,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "model_calls": {
+              "n": 9,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "prompt_tokens": {
+              "n": 9,
+              "mean": 2233.3333333333335,
+              "median": 2252.0,
+              "stdev": 54.65116650173169,
+              "min": 2163.0,
+              "max": 2285.0,
+              "p95": 2285.0
+            },
+            "successful_tool_calls": {
+              "n": 9,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "tokens_per_successful_tool": {
+              "n": 9,
+              "mean": 2271.6666666666665,
+              "median": 2295.0,
+              "stdev": 73.97972695272672,
+              "min": 2177.0,
+              "max": 2343.0,
+              "p95": 2343.0
+            },
+            "tool_calls": {
+              "n": 9,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "tool_error_rate": {
+              "n": 9,
+              "mean": 0.5,
+              "median": 0.5,
+              "stdev": 0.0,
+              "min": 0.5,
+              "max": 0.5,
+              "p95": 0.5
+            },
+            "tool_success_rate": {
+              "n": 9,
+              "mean": 0.5,
+              "median": 0.5,
+              "stdev": 0.0,
+              "min": 0.5,
+              "max": 0.5,
+              "p95": 0.5
+            },
+            "total_tokens": {
+              "n": 9,
+              "mean": 2271.6666666666665,
+              "median": 2295.0,
+              "stdev": 73.97972695272672,
+              "min": 2177.0,
+              "max": 2343.0,
+              "p95": 2343.0
+            }
+          }
+        }
+      }
+    },
+    "session_reliability": {
+      "rows": 30,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 30
+      },
+      "duration_s": {
+        "n": 30,
+        "mean": 0.7710277262334785,
+        "median": 0.734488359500574,
+        "stdev": 0.3752014838839746,
+        "min": 0.29534153699933086,
+        "max": 1.5185786639995058,
+        "p95": 1.4857456428002478
+      },
+      "tags": {
+        "branch": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "branch_turns": {
+              "n": 3,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "context_leak": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "main_turns": {
+              "n": 3,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            }
+          }
+        },
+        "compaction": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 3,
+              "mean": 8.0,
+              "median": 8.0,
+              "stdev": 0.0,
+              "min": 8.0,
+              "max": 8.0,
+              "p95": 8.0
+            },
+            "adapter_total_tokens": {
+              "n": 3,
+              "mean": 50898.0,
+              "median": 50898.0,
+              "stdev": 0.0,
+              "min": 50898.0,
+              "max": 50898.0,
+              "p95": 50898.0
+            },
+            "compaction_persisted": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "context_compacted_usage_tokens": {
+              "n": 3,
+              "mean": 551.0,
+              "median": 551.0,
+              "stdev": 0.0,
+              "min": 551.0,
+              "max": 551.0,
+              "p95": 551.0
+            },
+            "reported_model_calls": {
+              "n": 3,
+              "mean": 8.0,
+              "median": 8.0,
+              "stdev": 0.0,
+              "min": 8.0,
+              "max": 8.0,
+              "p95": 8.0
+            },
+            "reported_model_finished_tokens": {
+              "n": 3,
+              "mean": 50898.0,
+              "median": 50898.0,
+              "stdev": 0.0,
+              "min": 50898.0,
+              "max": 50898.0,
+              "p95": 50898.0
+            },
+            "summary_calls": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "turns_sent": {
+              "n": 3,
+              "mean": 7.0,
+              "median": 7.0,
+              "stdev": 0.0,
+              "min": 7.0,
+              "max": 7.0,
+              "p95": 7.0
+            },
+            "unaccounted_model_calls": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "unaccounted_tokens": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            }
+          }
+        },
+        "gate": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "allowed_after_approval": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "blocked_before_approval": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evaluations_before_approval": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            }
+          }
+        },
+        "idempotency": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "conflict_rejected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "duplicate_model_calls": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "turns_created": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            }
+          }
+        },
+        "ledger": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "artifact_integrity_before": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "artifact_tamper_detected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "attempts": {
+              "n": 3,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "audit_completed": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "unique_fingerprints": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "unique_run_ids": {
+              "n": 3,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            }
+          }
+        },
+        "persistence": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "persisted_turns": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "reported_model_calls": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            }
+          }
+        },
+        "recovery": {
+          "rows": 6,
+          "success_rate": 1.0,
+          "metrics": {
+            "attempts": {
+              "n": 3,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "completed_after_recovery": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "interrupted": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "interrupted_turns": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "remaining_running_turns": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "result_matches_direct": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            }
+          }
+        },
+        "reproduction": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "child_clean": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "child_evaluated": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "duplicate_detected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "parent_evaluated": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "reproduction_results_equal": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            }
+          }
+        },
+        "research_flow": {
+          "rows": 3,
+          "success_rate": 1.0,
+          "metrics": {
+            "artifact_count": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evaluation_check_state_checked": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evaluation_completed": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evidence_count": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "plan_status_approved": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "plan_status_awaiting": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            }
+          }
+        },
+        "session_reliability": {
+          "rows": 30,
+          "success_rate": 1.0,
+          "metrics": {
+            "adapter_model_calls": {
+              "n": 3,
+              "mean": 8.0,
+              "median": 8.0,
+              "stdev": 0.0,
+              "min": 8.0,
+              "max": 8.0,
+              "p95": 8.0
+            },
+            "adapter_total_tokens": {
+              "n": 3,
+              "mean": 50898.0,
+              "median": 50898.0,
+              "stdev": 0.0,
+              "min": 50898.0,
+              "max": 50898.0,
+              "p95": 50898.0
+            },
+            "allowed_after_approval": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "artifact_count": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "artifact_integrity_before": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "artifact_tamper_detected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "attempts": {
+              "n": 6,
+              "mean": 2.5,
+              "median": 2.5,
+              "stdev": 0.5477225575051661,
+              "min": 2.0,
+              "max": 3.0,
+              "p95": 3.0
+            },
+            "audit_completed": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "blocked_before_approval": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "branch_turns": {
+              "n": 3,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "child_clean": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "child_evaluated": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "compaction_persisted": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "completed_after_recovery": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "conflict_rejected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "context_compacted_usage_tokens": {
+              "n": 3,
+              "mean": 551.0,
+              "median": 551.0,
+              "stdev": 0.0,
+              "min": 551.0,
+              "max": 551.0,
+              "p95": 551.0
+            },
+            "context_leak": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "duplicate_detected": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "duplicate_model_calls": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "evaluation_check_state_checked": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evaluation_completed": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "evaluations_before_approval": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "evidence_count": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "interrupted": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "interrupted_turns": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "main_turns": {
+              "n": 3,
+              "mean": 2.0,
+              "median": 2.0,
+              "stdev": 0.0,
+              "min": 2.0,
+              "max": 2.0,
+              "p95": 2.0
+            },
+            "parent_evaluated": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "persisted_turns": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "plan_status_approved": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "plan_status_awaiting": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "remaining_running_turns": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "reported_model_calls": {
+              "n": 6,
+              "mean": 4.5,
+              "median": 4.5,
+              "stdev": 3.8340579025361627,
+              "min": 1.0,
+              "max": 8.0,
+              "p95": 8.0
+            },
+            "reported_model_finished_tokens": {
+              "n": 3,
+              "mean": 50898.0,
+              "median": 50898.0,
+              "stdev": 0.0,
+              "min": 50898.0,
+              "max": 50898.0,
+              "p95": 50898.0
+            },
+            "reproduction_results_equal": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "result_matches_direct": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "summary_calls": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "turns_created": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "turns_sent": {
+              "n": 3,
+              "mean": 7.0,
+              "median": 7.0,
+              "stdev": 0.0,
+              "min": 7.0,
+              "max": 7.0,
+              "p95": 7.0
+            },
+            "unaccounted_model_calls": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "unaccounted_tokens": {
+              "n": 3,
+              "mean": 0.0,
+              "median": 0.0,
+              "stdev": 0.0,
+              "min": 0.0,
+              "max": 0.0,
+              "p95": 0.0
+            },
+            "unique_fingerprints": {
+              "n": 3,
+              "mean": 1.0,
+              "median": 1.0,
+              "stdev": 0.0,
+              "min": 1.0,
+              "max": 1.0,
+              "p95": 1.0
+            },
+            "unique_run_ids": {
+              "n": 3,
+              "mean": 3.0,
+              "median": 3.0,
+              "stdev": 0.0,
+              "min": 3.0,
+              "max": 3.0,
+              "p95": 3.0
+            }
+          }
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/batch_two_tools",
+      "tags": [
+        "agent_runtime",
+        "normal"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00017140466722291117,
+        "median": 0.00017093600035877898,
+        "stdev": 8.206043381615392e-06,
+        "min": 0.00016344300092896447,
+        "max": 0.0001798350003809901,
+        "p95": 0.00017894510037876898
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 37.0,
+          "median": 37.0,
+          "stdev": 0.0,
+          "min": 37.0,
+          "max": 37.0,
+          "p95": 37.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1478.0,
+          "median": 1478.0,
+          "stdev": 0.0,
+          "min": 1478.0,
+          "max": 1478.0,
+          "p95": 1478.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 757.5,
+          "median": 757.5,
+          "stdev": 0.0,
+          "min": 757.5,
+          "max": 757.5,
+          "p95": 757.5
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1515.0,
+          "median": 1515.0,
+          "stdev": 0.0,
+          "min": 1515.0,
+          "max": 1515.0,
+          "p95": 1515.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/cancelled_stream",
+      "tags": [
+        "abnormal",
+        "agent_runtime"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 7.14993329893332e-05,
+        "median": 7.244199878186919e-05,
+        "stdev": 4.878788114130821e-06,
+        "min": 6.62179991195444e-05,
+        "max": 7.5838001066586e-05,
+        "p95": 7.549840083811432e-05
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 636.0,
+          "median": 636.0,
+          "stdev": 0.0,
+          "min": 636.0,
+          "max": 636.0,
+          "p95": 636.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 639.0,
+          "median": 639.0,
+          "stdev": 0.0,
+          "min": 639.0,
+          "max": 639.0,
+          "p95": 639.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/deadline_timeout",
+      "tags": [
+        "abnormal",
+        "agent_runtime"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 8.085466652119067e-05,
+        "median": 7.536200064350851e-05,
+        "stdev": 1.7426768946667013e-05,
+        "min": 6.68359989504097e-05,
+        "max": 0.00010036599996965379,
+        "p95": 9.786560003703926e-05
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/direct_answer",
+      "tags": [
+        "agent_runtime",
+        "normal"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00016110866636154242,
+        "median": 0.00011791299948527012,
+        "stdev": 9.841908050368562e-05,
+        "min": 9.167399912257679e-05,
+        "max": 0.00027373900047678035,
+        "p95": 0.0002581564003776293
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 634.0,
+          "median": 634.0,
+          "stdev": 0.0,
+          "min": 634.0,
+          "max": 634.0,
+          "p95": 634.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 636.0,
+          "median": 636.0,
+          "stdev": 0.0,
+          "min": 636.0,
+          "max": 636.0,
+          "p95": 636.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/duplicate_tool_calls",
+      "tags": [
+        "agent_runtime",
+        "normal"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.0002554163335541186,
+        "median": 0.00027941799999098293,
+        "stdev": 4.3767347683360085e-05,
+        "min": 0.00020489900089160074,
+        "max": 0.000281931999779772,
+        "p95": 0.0002816805998008931
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 15.0,
+          "median": 15.0,
+          "stdev": 0.0,
+          "min": 15.0,
+          "max": 15.0,
+          "p95": 15.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2145.0,
+          "median": 2145.0,
+          "stdev": 0.0,
+          "min": 2145.0,
+          "max": 2145.0,
+          "p95": 2145.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 1080.0,
+          "median": 1080.0,
+          "stdev": 0.0,
+          "min": 1080.0,
+          "max": 1080.0,
+          "p95": 1080.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2160.0,
+          "median": 2160.0,
+          "stdev": 0.0,
+          "min": 2160.0,
+          "max": 2160.0,
+          "p95": 2160.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/invalid_then_repair",
+      "tags": [
+        "agent_runtime",
+        "recovery"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.0002487759999591314,
+        "median": 0.000254477999988012,
+        "stdev": 2.6652449834763356e-05,
+        "min": 0.00021973399998387322,
+        "max": 0.00027211599990550894,
+        "p95": 0.00027035219991375923
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 58.0,
+          "median": 58.0,
+          "stdev": 0.0,
+          "min": 58.0,
+          "max": 58.0,
+          "p95": 58.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2285.0,
+          "median": 2285.0,
+          "stdev": 0.0,
+          "min": 2285.0,
+          "max": 2285.0,
+          "p95": 2285.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 2343.0,
+          "median": 2343.0,
+          "stdev": 0.0,
+          "min": 2343.0,
+          "max": 2343.0,
+          "p95": 2343.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2343.0,
+          "median": 2343.0,
+          "stdev": 0.0,
+          "min": 2343.0,
+          "max": 2343.0,
+          "p95": 2343.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/list_features_then_answer",
+      "tags": [
+        "agent_runtime",
+        "normal"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00015892100054770708,
+        "median": 0.00015932600035739597,
+        "stdev": 1.674117556477549e-05,
+        "min": 0.0001419809996150434,
+        "max": 0.00017545600167068187,
+        "p95": 0.00017384300153935328
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 13.0,
+          "median": 13.0,
+          "stdev": 0.0,
+          "min": 13.0,
+          "max": 13.0,
+          "p95": 13.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1365.0,
+          "median": 1365.0,
+          "stdev": 0.0,
+          "min": 1365.0,
+          "max": 1365.0,
+          "p95": 1365.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 1378.0,
+          "median": 1378.0,
+          "stdev": 0.0,
+          "min": 1378.0,
+          "max": 1378.0,
+          "p95": 1378.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1378.0,
+          "median": 1378.0,
+          "stdev": 0.0,
+          "min": 1378.0,
+          "max": 1378.0,
+          "p95": 1378.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/malformed_arguments_then_repair",
+      "tags": [
+        "agent_runtime",
+        "recovery"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.0002717579997503587,
+        "median": 0.00021297199964465108,
+        "stdev": 0.00010479609833000576,
+        "min": 0.00020955199943273328,
+        "max": 0.00039275000017369166,
+        "p95": 0.00037477220012078756
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 43.0,
+          "median": 43.0,
+          "stdev": 0.0,
+          "min": 43.0,
+          "max": 43.0,
+          "p95": 43.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2252.0,
+          "median": 2252.0,
+          "stdev": 0.0,
+          "min": 2252.0,
+          "max": 2252.0,
+          "p95": 2252.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 2295.0,
+          "median": 2295.0,
+          "stdev": 0.0,
+          "min": 2295.0,
+          "max": 2295.0,
+          "p95": 2295.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2295.0,
+          "median": 2295.0,
+          "stdev": 0.0,
+          "min": 2295.0,
+          "max": 2295.0,
+          "p95": 2295.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/model_budget_exhausted",
+      "tags": [
+        "agent_runtime",
+        "budget"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00010260799960330284,
+        "median": 7.858499884605408e-05,
+        "stdev": 5.122366815236005e-05,
+        "min": 6.781099909858312e-05,
+        "max": 0.00016142800086527131,
+        "p95": 0.00015314370066334959
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 457.0,
+          "median": 457.0,
+          "stdev": 0.0,
+          "min": 457.0,
+          "max": 457.0,
+          "p95": 457.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 461.0,
+          "median": 461.0,
+          "stdev": 0.0,
+          "min": 461.0,
+          "max": 461.0,
+          "p95": 461.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/provider_failure",
+      "tags": [
+        "abnormal",
+        "agent_runtime"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 8.91766661273626e-05,
+        "median": 9.449800018046517e-05,
+        "stdev": 2.2362006922572518e-05,
+        "min": 6.463399950007442e-05,
+        "max": 0.0001083979987015482,
+        "p95": 0.0001070079988494399
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/reserve_final_reply",
+      "tags": [
+        "agent_runtime",
+        "budget"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00021230499927090327,
+        "median": 0.0001727639992168406,
+        "stdev": 8.268743876032843e-05,
+        "min": 0.0001568119987496175,
+        "max": 0.0003073389998462517,
+        "p95": 0.00029388149978331056
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 10.0,
+          "median": 10.0,
+          "stdev": 0.0,
+          "min": 10.0,
+          "max": 10.0,
+          "p95": 10.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1175.0,
+          "median": 1175.0,
+          "stdev": 0.0,
+          "min": 1175.0,
+          "max": 1175.0,
+          "p95": 1175.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 1185.0,
+          "median": 1185.0,
+          "stdev": 0.0,
+          "min": 1185.0,
+          "max": 1185.0,
+          "p95": 1185.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1185.0,
+          "median": 1185.0,
+          "stdev": 0.0,
+          "min": 1185.0,
+          "max": 1185.0,
+          "p95": 1185.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/stubborn_budget_stop",
+      "tags": [
+        "agent_runtime",
+        "budget"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00020016600077118105,
+        "median": 0.0002035430006799288,
+        "stdev": 1.4186230008286425e-05,
+        "min": 0.00018459600141795818,
+        "max": 0.00021235900021565612,
+        "p95": 0.0002114774002620834
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 12.0,
+          "median": 12.0,
+          "stdev": 0.0,
+          "min": 12.0,
+          "max": 12.0,
+          "p95": 12.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1977.0,
+          "median": 1977.0,
+          "stdev": 0.0,
+          "min": 1977.0,
+          "max": 1977.0,
+          "p95": 1977.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 994.5,
+          "median": 994.5,
+          "stdev": 0.0,
+          "min": 994.5,
+          "max": 994.5,
+          "p95": 994.5
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1989.0,
+          "median": 1989.0,
+          "stdev": 0.0,
+          "min": 1989.0,
+          "max": 1989.0,
+          "p95": 1989.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/tool_budget_exhausted",
+      "tags": [
+        "agent_runtime",
+        "budget"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 7.619100021353613e-05,
+        "median": 7.730600009381305e-05,
+        "stdev": 1.945109154236863e-06,
+        "min": 7.394500062218867e-05,
+        "max": 7.732199992460664e-05,
+        "p95": 7.732039994152728e-05
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 8.0,
+          "median": 8.0,
+          "stdev": 0.0,
+          "min": 8.0,
+          "max": 8.0,
+          "p95": 8.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 638.0,
+          "median": 638.0,
+          "stdev": 0.0,
+          "min": 638.0,
+          "max": 638.0,
+          "p95": 638.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 646.0,
+          "median": 646.0,
+          "stdev": 0.0,
+          "min": 646.0,
+          "max": 646.0,
+          "p95": 646.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "agent/unknown_tool_then_answer",
+      "tags": [
+        "agent_runtime",
+        "recovery"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00018442666623741388,
+        "median": 0.00018553799964138307,
+        "stdev": 2.1387845144029773e-06,
+        "min": 0.00018196099881606642,
+        "max": 0.00018578100025479216,
+        "p95": 0.00018575670019345126
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 14.0,
+          "median": 14.0,
+          "stdev": 0.0,
+          "min": 14.0,
+          "max": 14.0,
+          "p95": 14.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2163.0,
+          "median": 2163.0,
+          "stdev": 0.0,
+          "min": 2163.0,
+          "max": 2163.0,
+          "p95": 2163.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 2177.0,
+          "median": 2177.0,
+          "stdev": 0.0,
+          "min": 2177.0,
+          "max": 2177.0,
+          "p95": 2177.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2177.0,
+          "median": 2177.0,
+          "stdev": 0.0,
+          "min": 2177.0,
+          "max": 2177.0,
+          "p95": 2177.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "budget_sweep/model_calls=1",
+      "tags": [
+        "agent_runtime",
+        "budget_sweep"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 7.346466615369233e-05,
+        "median": 7.102299969119485e-05,
+        "stdev": 8.542349719021998e-06,
+        "min": 6.640900028287433e-05,
+        "max": 8.29619984870078e-05,
+        "p95": 8.176809860742651e-05
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_call_limit": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "observed_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 456.0,
+          "median": 456.0,
+          "stdev": 0.0,
+          "min": 456.0,
+          "max": 456.0,
+          "p95": 456.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null,
+          "p95": null
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 460.0,
+          "median": 460.0,
+          "stdev": 0.0,
+          "min": 460.0,
+          "max": 460.0,
+          "p95": 460.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "budget_sweep/model_calls=2",
+      "tags": [
+        "agent_runtime",
+        "budget_sweep"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.0001998230000026524,
+        "median": 0.00015154299944697414,
+        "stdev": 9.452702538385307e-05,
+        "min": 0.00013918600052420516,
+        "max": 0.00030874000003677793,
+        "p95": 0.00029302029997779755
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 8.0,
+          "median": 8.0,
+          "stdev": 0.0,
+          "min": 8.0,
+          "max": 8.0,
+          "p95": 8.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_call_limit": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "observed_model_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1177.0,
+          "median": 1177.0,
+          "stdev": 0.0,
+          "min": 1177.0,
+          "max": 1177.0,
+          "p95": 1177.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 1185.0,
+          "median": 1185.0,
+          "stdev": 0.0,
+          "min": 1185.0,
+          "max": 1185.0,
+          "p95": 1185.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1185.0,
+          "median": 1185.0,
+          "stdev": 0.0,
+          "min": 1185.0,
+          "max": 1185.0,
+          "p95": 1185.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "budget_sweep/model_calls=3",
+      "tags": [
+        "agent_runtime",
+        "budget_sweep"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.00019855533294806568,
+        "median": 0.00019482400057313498,
+        "stdev": 1.647795795749403e-05,
+        "min": 0.00018426299902785104,
+        "max": 0.000216578999243211,
+        "p95": 0.0002144034993762034
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 12.0,
+          "median": 12.0,
+          "stdev": 0.0,
+          "min": 12.0,
+          "max": 12.0,
+          "p95": 12.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.5,
+          "median": 0.5,
+          "stdev": 0.0,
+          "min": 0.5,
+          "max": 0.5,
+          "p95": 0.5
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_call_limit": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "observed_model_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 1976.0,
+          "median": 1976.0,
+          "stdev": 0.0,
+          "min": 1976.0,
+          "max": 1976.0,
+          "p95": 1976.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 994.0,
+          "median": 994.0,
+          "stdev": 0.0,
+          "min": 994.0,
+          "max": 994.0,
+          "p95": 994.0
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 1988.0,
+          "median": 1988.0,
+          "stdev": 0.0,
+          "min": 1988.0,
+          "max": 1988.0,
+          "p95": 1988.0
+        }
+      }
+    },
+    {
+      "suite": "agent_runtime",
+      "case_id": "budget_sweep/model_calls=4",
+      "tags": [
+        "agent_runtime",
+        "budget_sweep"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.000233882666483017,
+        "median": 0.00023496099856856745,
+        "stdev": 4.661011003595112e-06,
+        "min": 0.00022877700030221604,
+        "max": 0.0002379100005782675,
+        "p95": 0.0002376151003772975
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "completion_tokens": {
+          "n": 3,
+          "mean": 16.0,
+          "median": 16.0,
+          "stdev": 0.0,
+          "min": 16.0,
+          "max": 16.0,
+          "p95": 16.0
+        },
+        "duplicate_tool_call_rate": {
+          "n": 3,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": 0.0,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666,
+          "p95": 0.6666666666666666
+        },
+        "duplicate_tool_calls": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "missing_usage_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "model_call_limit": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "model_calls": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "observed_model_calls": {
+          "n": 3,
+          "mean": 4.0,
+          "median": 4.0,
+          "stdev": 0.0,
+          "min": 4.0,
+          "max": 4.0,
+          "p95": 4.0
+        },
+        "prompt_tokens": {
+          "n": 3,
+          "mean": 2856.0,
+          "median": 2856.0,
+          "stdev": 0.0,
+          "min": 2856.0,
+          "max": 2856.0,
+          "p95": 2856.0
+        },
+        "successful_tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "tokens_per_successful_tool": {
+          "n": 3,
+          "mean": 957.3333333333334,
+          "median": 957.3333333333334,
+          "stdev": 0.0,
+          "min": 957.3333333333334,
+          "max": 957.3333333333334,
+          "p95": 957.3333333333334
+        },
+        "tool_calls": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "tool_error_rate": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "tool_success_rate": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "total_tokens": {
+          "n": 3,
+          "mean": 2872.0,
+          "median": 2872.0,
+          "stdev": 0.0,
+          "min": 2872.0,
+          "max": 2872.0,
+          "p95": 2872.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/branch_isolation",
+      "tags": [
+        "branch",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.5233512840010613,
+        "median": 0.521234744001049,
+        "stdev": 0.02205799639212597,
+        "min": 0.5024278480013891,
+        "max": 0.5463912600007461,
+        "p95": 0.5438756084007764
+      },
+      "metrics": {
+        "branch_turns": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "context_leak": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "main_turns": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/compaction_checkpoint_persistence",
+      "tags": [
+        "compaction",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 1.0463215770002232,
+        "median": 1.04740492000019,
+        "stdev": 0.025393830873332995,
+        "min": 1.0204034119997232,
+        "max": 1.0711563990007562,
+        "p95": 1.0687812511006995
+      },
+      "metrics": {
+        "adapter_model_calls": {
+          "n": 3,
+          "mean": 8.0,
+          "median": 8.0,
+          "stdev": 0.0,
+          "min": 8.0,
+          "max": 8.0,
+          "p95": 8.0
+        },
+        "adapter_total_tokens": {
+          "n": 3,
+          "mean": 50898.0,
+          "median": 50898.0,
+          "stdev": 0.0,
+          "min": 50898.0,
+          "max": 50898.0,
+          "p95": 50898.0
+        },
+        "compaction_persisted": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "context_compacted_usage_tokens": {
+          "n": 3,
+          "mean": 551.0,
+          "median": 551.0,
+          "stdev": 0.0,
+          "min": 551.0,
+          "max": 551.0,
+          "p95": 551.0
+        },
+        "reported_model_calls": {
+          "n": 3,
+          "mean": 8.0,
+          "median": 8.0,
+          "stdev": 0.0,
+          "min": 8.0,
+          "max": 8.0,
+          "p95": 8.0
+        },
+        "reported_model_finished_tokens": {
+          "n": 3,
+          "mean": 50898.0,
+          "median": 50898.0,
+          "stdev": 0.0,
+          "min": 50898.0,
+          "max": 50898.0,
+          "p95": 50898.0
+        },
+        "summary_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "turns_sent": {
+          "n": 3,
+          "mean": 7.0,
+          "median": 7.0,
+          "stdev": 0.0,
+          "min": 7.0,
+          "max": 7.0,
+          "p95": 7.0
+        },
+        "unaccounted_model_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "unaccounted_tokens": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/evaluation_interrupt_retry",
+      "tags": [
+        "recovery",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 1.0320647993333598,
+        "median": 1.0252503489991796,
+        "stdev": 0.02546787566231088,
+        "min": 1.010697337000238,
+        "max": 1.0602467120006622,
+        "p95": 1.056747075700514
+      },
+      "metrics": {
+        "attempts": {
+          "n": 3,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": 0.0,
+          "min": 2.0,
+          "max": 2.0,
+          "p95": 2.0
+        },
+        "interrupted": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "result_matches_direct": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/experiment_reproduction_consistency",
+      "tags": [
+        "reproduction",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 1.494921439333363,
+        "median": 1.5096209849998559,
+        "stdev": 0.03351852287956802,
+        "min": 1.456564669000727,
+        "max": 1.5185786639995058,
+        "p95": 1.5176828960995408
+      },
+      "metrics": {
+        "child_clean": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "child_evaluated": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "duplicate_detected": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "parent_evaluated": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "reproduction_results_equal": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/idempotent_request",
+      "tags": [
+        "idempotency",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.3040712433333586,
+        "median": 0.3042898730000161,
+        "stdev": 0.003854930093070646,
+        "min": 0.3001116510004067,
+        "max": 0.3078122059996531,
+        "p95": 0.3074599726996894
+      },
+      "metrics": {
+        "conflict_rejected": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "duplicate_model_calls": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        },
+        "turns_created": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/interrupted_turn_recovery",
+      "tags": [
+        "recovery",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.46059284033314424,
+        "median": 0.45810717399945133,
+        "stdev": 0.007435835433148237,
+        "min": 0.4547182480000629,
+        "max": 0.46895309899991844,
+        "p95": 0.4678685064998717
+      },
+      "metrics": {
+        "completed_after_recovery": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "interrupted_turns": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "remaining_running_turns": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/ledger_lifecycle",
+      "tags": [
+        "ledger",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.7454526156670909,
+        "median": 0.7429327850004483,
+        "stdev": 0.004628929716801168,
+        "min": 0.7426302730000316,
+        "max": 0.7507947890007927,
+        "p95": 0.7500085886007583
+      },
+      "metrics": {
+        "artifact_integrity_before": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "artifact_tamper_detected": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "attempts": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        },
+        "audit_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "unique_fingerprints": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "unique_run_ids": {
+          "n": 3,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": 0.0,
+          "min": 3.0,
+          "max": 3.0,
+          "p95": 3.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/persistence_restart",
+      "tags": [
+        "persistence",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.30413434933325334,
+        "median": 0.30691073600064556,
+        "stdev": 0.007785218348490195,
+        "min": 0.29534153699933086,
+        "max": 0.3101507749997836,
+        "p95": 0.3098267710998698
+      },
+      "metrics": {
+        "persisted_turns": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "reported_model_calls": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/plan_gate_rejects_unapproved",
+      "tags": [
+        "gate",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 0.7234250016669345,
+        "median": 0.7229762370006938,
+        "stdev": 0.0027249193991418946,
+        "min": 0.7209523219989933,
+        "max": 0.7263464460011164,
+        "p95": 0.7260094251010741
+      },
+      "metrics": {
+        "allowed_after_approval": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "blocked_before_approval": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "evaluations_before_approval": {
+          "n": 3,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0,
+          "p95": 0.0
+        }
+      }
+    },
+    {
+      "suite": "session_reliability",
+      "case_id": "session/research_task_end_to_end",
+      "tags": [
+        "research_flow",
+        "session_reliability"
+      ],
+      "repeats": 3,
+      "status_counts": {
+        "ok": 3
+      },
+      "success_rate": 1.0,
+      "error_types": {},
+      "duration_s": {
+        "n": 3,
+        "mean": 1.0759421123329957,
+        "median": 1.100086497999655,
+        "stdev": 0.042440471729130486,
+        "min": 1.0269378180000786,
+        "max": 1.1008020209992537,
+        "p95": 1.1007304686992938
+      },
+      "metrics": {
+        "artifact_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "evaluation_check_state_checked": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "evaluation_completed": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "evidence_count": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "plan_status_approved": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        },
+        "plan_status_awaiting": {
+          "n": 3,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0,
+          "p95": 1.0
+        }
+      }
+    }
+  ]
+}

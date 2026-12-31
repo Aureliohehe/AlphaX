@@ -96,10 +96,23 @@ def _references(messages):
                 yield "factor_search", result.get("search_id")
 
 
-def compact_history(rows, previous, model, is_cancelled):
-    """Summarize newly omitted turns, keeping exact references independently."""
+def compact_history(rows, previous, model, is_cancelled, *, resources=None, emit=None):
+    """Summarize newly omitted turns, keeping exact references independently.
+
+    The optional summary call is governed by the same ``TurnResources`` object
+    as normal agent inference: it consumes the shared model-call budget, its
+    dedicated sub-budget, its usage is returned for terminal reporting, and it
+    emits ordinary ``model_started``/``model_finished`` trace events.
+    """
     # Import here because the runtime also uses the prompt builder in this module.
-    from .research_agent import Message, RunControl, read_model_reply
+    from .research_agent import Message, RunLimits, TurnResources, invoke_model
+
+    if resources is None:
+        # Standalone callers retain the previous 15s summary window; the default
+        # two-call task leaves one call reserved for the caller's final reply.
+        resources = TurnResources(
+            RunLimits(model_calls=2, summary_model_calls=1, seconds=15), is_cancelled,
+        )
 
     notes = previous["notes"] if previous else dict.fromkeys(_NOTES, "")
     references = {(item["kind"], item["id"]): None for item in previous["references"]} if previous else {}
@@ -133,25 +146,32 @@ def compact_history(rows, previous, model, is_cancelled):
         summary_input = encode({"previous_summary": notes, "turn_excerpts": source})
     usage = None
     mode = "local"
-    try:
-        reply = read_model_reply(
-            model, (Message("system", SUMMARY_PROMPT), Message("user", summary_input)), (),
-            RunControl(monotonic() + 15, is_cancelled), lambda *_args, **_kwargs: None,
-        )
-        usage = reply.usage
-        if reply.finish_reason != "stop" or reply.message.tool_calls:
-            raise ValueError("Expected a complete summary")
-        candidate = json.loads(reply.message.content)
-        if (not isinstance(candidate, dict) or set(candidate) != set(_NOTES)
-                or any(not isinstance(value, str) for value in candidate.values())):
-            raise ValueError("Invalid summary structure")
-        notes = {key: _excerpt(candidate[key], 430) or fallback[key] for key in _NOTES}
-        mode = "model"
-    except Exception:
-        notes = fallback
+    reason = resources.summary_block_reason()
+    if reason is None:
+        try:
+            reply = invoke_model(
+                resources, model,
+                (Message("system", SUMMARY_PROMPT), Message("user", summary_input)), (),
+                "compaction_summary", on_event=emit,
+            )
+            usage = reply.usage
+            if reply.finish_reason != "stop" or reply.message.tool_calls:
+                raise ValueError("Expected a complete summary")
+            candidate = json.loads(reply.message.content)
+            if (not isinstance(candidate, dict) or set(candidate) != set(_NOTES)
+                    or any(not isinstance(value, str) for value in candidate.values())):
+                raise ValueError("Invalid summary structure")
+            notes = {key: _excerpt(candidate[key], 430) or fallback[key] for key in _NOTES}
+            mode = "model"
+            reason = None
+        except Exception as error:
+            notes = fallback
+            mode = "local"
+            reason = f"{type(error).__name__}: {str(error)[:160]}"
     return {"notes": notes, "anchors": anchors,
             "references": [{"kind": kind, "id": identifier} for kind, identifier in references],
-            "mode": mode, "usage": usage}
+            "mode": mode, "usage": usage, "reason": reason}
+
 
 
 def summary_message(checkpoint):

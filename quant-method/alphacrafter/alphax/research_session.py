@@ -22,7 +22,10 @@ from .factor_dsl import canonical_expression
 from .factor_search import register_search, show_search
 from .holdout_firewall import assert_development_window, check_scope_window
 from .miner_memory import MinerMemory, digest, encode, utc_now
-from .research_agent import AgentEvent, Message, ResearchContext, RunLimits, Tool, ToolCall, research_tools, run_agent
+from .research_agent import (
+    AgentEvent, Message, ResearchContext, RunLimits, Tool, ToolCall, TurnResources,
+    research_tools, run_agent,
+)
 from .research_branches import MAIN_BRANCH, branch, branches, checkpoint, lineage, migrate
 from .research_context import HISTORY_BYTES, compact_history, research_prompt, split_history, summary_message
 from .research_experiments import (
@@ -1479,7 +1482,7 @@ class ResearchSessions:
                        (session_id, identifier, label, from_turn_id, source_branch_id, utc_now()))
             return branch(db, session_id, identifier)
 
-    def _context_history(self, session_id, rows, model, cancelled, observe):
+    def _context_history(self, session_id, rows, model, cancelled, observe, resources):
         omitted, recent = split_history(rows)
         history = tuple(_message(message) for row in recent for message in json.loads(row["messages"]))
         if not omitted or cancelled():
@@ -1490,7 +1493,9 @@ class ResearchSessions:
         if saved is None or saved["through_turn_id"] != covered:
             previous = saved["context"] if saved else None
             first = saved["covered_turns"] if saved else 0
-            context = compact_history(omitted[first:], previous, model, cancelled)
+            context = compact_history(
+                omitted[first:], previous, model, cancelled, resources=resources, emit=observe,
+            )
             if cancelled():
                 return history
             with self._db() as db:
@@ -1498,7 +1503,8 @@ class ResearchSessions:
                            (session_id, covered, len(omitted), encode(context), utc_now()))
             observe(AgentEvent("context_compacted", {"through_turn_id": covered,
                                                      "covered_turns": len(omitted), "mode": context["mode"],
-                                                     "usage": context["usage"]}))
+                                                     "usage": context["usage"],
+                                                     "reason": context.get("reason")}))
         else:
             context = saved["context"]
         return (summary_message(context), *history)
@@ -1587,10 +1593,11 @@ class ResearchSessions:
             if on_event is not None and event.kind != "run_finished":
                 on_event(event)
 
+        resources = TurnResources(_SESSION_RUN_LIMITS, is_cancelled)
         try:
             if model is None:
                 model = _configured_model(session["model"])
-            history = self._context_history(session_id, rows, model, is_cancelled, observe)
+            history = self._context_history(session_id, rows, model, is_cancelled, observe, resources)
             scope = session["scope"]
             start, end = scope["windows"]["train"]
             context = ResearchContext(
@@ -1601,16 +1608,26 @@ class ResearchSessions:
             )
             tools = self._tools(session_id, scope, context, turn_id=turn_id)
             result = run_agent(model, (*history, Message("user", prompt)), context, tools=tools,
-                               limits=_SESSION_RUN_LIMITS,
+                               resources=resources,
                                system_prompt=research_prompt(context, tools),
                                on_event=observe, is_cancelled=is_cancelled)
             messages = [asdict(message) for message in result.messages[len(history):]]
             terminal = self._finish_turn(turn_id, result.status, result.reason, messages,
-                                         model_calls=result.model_calls, tool_calls=result.tool_calls)
+                                         model_calls=result.model_calls, tool_calls=result.tool_calls,
+                                         usage=result.usage,
+                                         model_calls_by_purpose=result.model_calls_by_purpose)
         except KeyboardInterrupt:
-            terminal = self._finish_turn(turn_id, "interrupted", "User interrupted the run", [])
+            terminal = self._finish_turn(
+                turn_id, "interrupted", "User interrupted the run", [],
+                model_calls=resources.used_model_calls, tool_calls=resources.tool_calls,
+                usage=resources.usage_summary(), model_calls_by_purpose=resources.calls_by_purpose(),
+            )
         except Exception:
-            self._finish_turn(turn_id, "failed", "Run stopped before committing a reply", [])
+            self._finish_turn(
+                turn_id, "failed", "Run stopped before committing a reply", [],
+                model_calls=resources.used_model_calls, tool_calls=resources.tool_calls,
+                usage=resources.usage_summary(), model_calls_by_purpose=resources.calls_by_purpose(),
+            )
             raise
         if on_event is not None:
             on_event(terminal)

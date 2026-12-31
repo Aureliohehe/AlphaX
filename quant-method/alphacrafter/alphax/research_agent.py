@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import asdict, dataclass
 from datetime import date
 from time import monotonic
@@ -60,15 +61,183 @@ class ResearchContext:
 
 @dataclass(frozen=True)
 class RunLimits:
+    """Pre-call limits plus an optional post-response token guard.
+
+    ``model_calls`` is the shared turn-level budget across agent inference and
+    optional context compaction summaries. ``summary_model_calls`` is an
+    explicit sub-budget carved out of that shared count. ``token_limit`` is a
+    *post-response* cumulative guard on provider-reported usage: one response
+    can overshoot the limit because usage is only known after the call returns;
+    once exceeded or unverifiable, no further model call is started. Missing
+    provider usage is never treated as zero tokens when a token limit is set.
+    """
+
     model_calls: int = 4
     tool_calls: int = 6
     seconds: float = 60
+    summary_model_calls: int = 1
+    token_limit: int | None = None
 
     def __post_init__(self):
         if (type(self.model_calls) is not int or self.model_calls < 1
                 or type(self.tool_calls) is not int or self.tool_calls < 0
+                or type(self.summary_model_calls) is not int or self.summary_model_calls < 0
                 or not 0 < self.seconds < float("inf")):
-            raise ValueError("Expected positive model and time limits and a nonnegative tool limit")
+            raise ValueError("Expected positive model and time limits and nonnegative tool/summary limits")
+        if self.summary_model_calls > self.model_calls:
+            raise ValueError("summary_model_calls cannot exceed model_calls")
+        if self.token_limit is not None and (type(self.token_limit) is not int or self.token_limit <= 0):
+            raise ValueError("token_limit must be a positive integer or None")
+
+
+@dataclass
+class ModelCall:
+    """One attempted provider request, recorded from start to terminal status."""
+
+    number: int
+    purpose: str
+    status: str = "started"
+    finish_reason: str | None = None
+    usage: dict | None = None
+    error: str | None = None
+    total_tokens: int | None = None
+
+    def as_dict(self) -> dict:
+        return {
+            "number": self.number,
+            "purpose": self.purpose,
+            "status": self.status,
+            "finish_reason": self.finish_reason,
+            "usage": self.usage,
+            "error": self.error,
+            "total_tokens": self.total_tokens,
+        }
+
+
+def _usage_tokens(usage: object) -> tuple[int, int, int] | None:
+    if not isinstance(usage, dict):
+        return None
+
+    def integer(name: str):
+        value = usage.get(name)
+        return value if type(value) is int and value >= 0 else None
+
+    prompt, completion, total = integer("prompt_tokens"), integer("completion_tokens"), integer("total_tokens")
+    if prompt is None and completion is None and total is None:
+        return None
+    prompt = prompt or 0
+    completion = completion or 0
+    return prompt, completion, total if total is not None else prompt + completion
+
+
+class TurnResources:
+    """Single accounting/budget authority for every model request in a turn."""
+
+    def __init__(self, limits: RunLimits, is_cancelled: Callable[[], bool] = lambda: False,
+                 *, deadline: float | None = None):
+        self.limits = limits
+        self.is_cancelled = is_cancelled
+        self.deadline = monotonic() + limits.seconds if deadline is None else deadline
+        self.control = RunControl(self.deadline, is_cancelled)
+        self.calls: list[ModelCall] = []
+        self.tool_calls = 0
+        self.prompt_tokens = 0
+        self.completion_tokens = 0
+        self.total_tokens = 0
+        self.usage_unavailable_calls = 0
+        self.token_limit_exceeded = False
+        self.token_budget_unverifiable = False
+
+    @property
+    def used_model_calls(self) -> int:
+        return len(self.calls)
+
+    def calls_for(self, purpose: str) -> int:
+        return sum(call.purpose == purpose for call in self.calls)
+
+    def calls_by_purpose(self) -> dict[str, int]:
+        return dict(Counter(call.purpose for call in self.calls))
+
+    def summary_block_reason(self) -> str | None:
+        if self.limits.summary_model_calls <= 0:
+            return "summary_model_budget_disabled"
+        if self.calls_for("compaction_summary") >= self.limits.summary_model_calls:
+            return "summary_model_call_budget_exhausted"
+        if len(self.calls) >= self.limits.model_calls:
+            return "model_call_budget_exhausted"
+        if len(self.calls) + 1 >= self.limits.model_calls:
+            return "final_answer_model_budget_reserved"
+        if self.token_limit_exceeded:
+            return "token_budget_exceeded"
+        if self.limits.token_limit is not None and self.token_budget_unverifiable:
+            return "token_budget_unverifiable"
+        return None
+
+    def begin_call(self, purpose: str) -> ModelCall:
+        if purpose not in ("agent", "compaction_summary"):
+            raise ValueError(f"Unknown model call purpose: {purpose}")
+        self.control.checkpoint()
+        if self.token_limit_exceeded:
+            raise _RunStopped("budget_exhausted", "Token budget exceeded")
+        if self.limits.token_limit is not None and self.token_budget_unverifiable:
+            raise _RunStopped("budget_exhausted", "Token budget cannot be verified because model usage is unavailable")
+        if len(self.calls) >= self.limits.model_calls:
+            raise _RunStopped("budget_exhausted", "Model call budget exhausted")
+        if purpose == "compaction_summary":
+            if self.calls_for(purpose) >= self.limits.summary_model_calls:
+                raise _RunStopped("budget_exhausted", "Summary model call budget exhausted")
+            if len(self.calls) + 1 >= self.limits.model_calls:
+                raise _RunStopped("budget_exhausted", "Final answer model call budget reserved")
+        record = ModelCall(number=len(self.calls) + 1, purpose=purpose)
+        self.calls.append(record)
+        return record
+
+    def finish_call(self, record: ModelCall, status: str, *, usage: dict | None = None,
+                    finish_reason: str | None = None, error: str | None = None) -> None:
+        record.status = status
+        record.finish_reason = finish_reason
+        record.usage = usage
+        record.error = error
+        if status != "completed":
+            self.usage_unavailable_calls += 1
+            return
+        tokens = _usage_tokens(usage)
+        if tokens is None:
+            self.usage_unavailable_calls += 1
+            if self.limits.token_limit is not None:
+                self.token_budget_unverifiable = True
+            return
+        prompt, completion, total = tokens
+        self.prompt_tokens += prompt
+        self.completion_tokens += completion
+        self.total_tokens += total
+        record.total_tokens = total
+        if self.limits.token_limit is not None and self.total_tokens > self.limits.token_limit:
+            self.token_limit_exceeded = True
+
+    def post_call_stop(self) -> str | None:
+        if self.limits.token_limit is None:
+            return None
+        if self.token_limit_exceeded:
+            return "Token budget exceeded after model call"
+        if self.token_budget_unverifiable:
+            return "Token budget cannot be verified because model usage is unavailable"
+        return None
+
+    def usage_summary(self) -> dict:
+        return {
+            "prompt_tokens": self.prompt_tokens,
+            "completion_tokens": self.completion_tokens,
+            "total_tokens": self.total_tokens,
+            "calls": len(self.calls),
+            "reported_usage_calls": len(self.calls) - self.usage_unavailable_calls,
+            "missing_usage_calls": self.usage_unavailable_calls,
+            "complete": self.usage_unavailable_calls == 0,
+            "token_limit": self.limits.token_limit,
+            "token_limit_mode": "post_response_reported_usage",
+            "token_limit_exceeded": self.token_limit_exceeded,
+            "token_budget_unverifiable": self.token_budget_unverifiable,
+        }
 
 
 Status = Literal["completed", "cancelled", "timed_out", "budget_exhausted", "failed"]
@@ -119,6 +288,8 @@ class RunResult:
     model_calls: int
     tool_calls: int
     reason: str | None = None
+    usage: dict | None = None
+    model_calls_by_purpose: dict | None = None
 
     @property
     def answer(self) -> str | None:
@@ -198,6 +369,55 @@ def read_model_reply(model, messages, tools, control, emit) -> ModelReply:
     return reply
 
 
+def _emit_event(on_event: Callable[[AgentEvent], None] | None, kind: str, **data):
+    if on_event is not None:
+        on_event(AgentEvent(kind, data))
+
+
+def invoke_model(
+    resources: TurnResources,
+    model: Model,
+    messages: tuple[Message, ...],
+    tools: tuple[Tool, ...],
+    purpose: str,
+    *,
+    on_event: Callable[[AgentEvent], None] | None = None,
+) -> ModelReply:
+    """The single governed entry point for every provider request in a turn."""
+    record = resources.begin_call(purpose)
+    _emit_event(on_event, "model_started", number=record.number, purpose=purpose)
+
+    def emit(kind, **data):
+        _emit_event(on_event, kind, **data)
+
+    try:
+        reply = read_model_reply(model, messages, tools, resources.control, emit)
+    except _RunStopped as error:
+        resources.finish_call(record, error.status, error=str(error))
+        _emit_event(on_event, "model_finished", number=record.number, purpose=purpose,
+                    status=error.status, finish_reason=None, usage=None, message=None)
+        raise
+    except ModelError as error:
+        resources.finish_call(record, "failed", error=str(error))
+        _emit_event(on_event, "model_finished", number=record.number, purpose=purpose,
+                    status="failed", finish_reason=None, usage=None, message=None)
+        raise
+    except BaseException as error:
+        status = "interrupted" if isinstance(error, KeyboardInterrupt) else "failed"
+        resources.finish_call(record, status, error=type(error).__name__)
+        _emit_event(on_event, "model_finished", number=record.number, purpose=purpose,
+                    status=status, finish_reason=None, usage=None, message=None)
+        raise
+    resources.finish_call(record, "completed", usage=reply.usage, finish_reason=reply.finish_reason)
+    _emit_event(on_event, "model_finished", number=record.number, purpose=purpose, status="completed",
+                finish_reason=reply.finish_reason, usage=reply.usage, message=asdict(reply.message),
+                usage_available=reply.usage is not None)
+    stop_reason = resources.post_call_stop()
+    if stop_reason is not None:
+        raise _RunStopped("budget_exhausted", stop_reason)
+    return reply
+
+
 def run_agent(
     model: Model,
     messages: Iterable[Message],
@@ -205,6 +425,7 @@ def run_agent(
     *,
     tools: Iterable[Tool] | None = None,
     limits: RunLimits = RunLimits(),
+    resources: TurnResources | None = None,
     is_cancelled: Callable[[], bool] = lambda: False,
     on_event: Callable[[AgentEvent], None] | None = None,
     system_prompt: str | None = None,
@@ -217,15 +438,17 @@ def run_agent(
     by_name = {tool.name: tool for tool in tool_set}
     if len(by_name) != len(tool_set):
         raise ValueError("Tool names must be unique")
+    if resources is not None and limits != RunLimits():
+        raise ValueError("Provide either limits or resources, not both")
+    if resources is None:
+        resources = TurnResources(limits, is_cancelled)
+    control = resources.control
     system = Message("system", system_prompt if system_prompt is not None else research_prompt(context, tool_set))
-    control = RunControl(monotonic() + limits.seconds, is_cancelled)
-    model_count = tool_count = 0
     status: Status = "completed"
     reason = None
 
     def emit(kind, **data):
-        if on_event is not None:
-            on_event(AgentEvent(kind, data))
+        _emit_event(on_event, kind, **data)
 
     emit("run_started", as_of=context.as_of.isoformat())
     try:
@@ -233,7 +456,8 @@ def run_agent(
             control.checkpoint()
             request_system = system
             request_tools = tool_set
-            if tool_set and (model_count + 1 == limits.model_calls or tool_count == limits.tool_calls):
+            if tool_set and (resources.used_model_calls + 1 >= resources.limits.model_calls
+                             or resources.tool_calls >= resources.limits.tool_calls):
                 request_system = Message(
                     "system",
                     system.content + "\nNo further tool calls are available in this turn. "
@@ -241,11 +465,9 @@ def run_agent(
                     "State which requested steps are still pending.",
                 )
                 request_tools = ()
-            emit("model_started", number=model_count + 1)
-            control.checkpoint()
-            model_count += 1
-            reply = read_model_reply(model, (request_system, *history), request_tools, control, emit)
-            emit("model_finished", finish_reason=reply.finish_reason, usage=reply.usage, message=asdict(reply.message))
+            reply = invoke_model(
+                resources, model, (request_system, *history), request_tools, "agent", on_event=on_event,
+            )
             control.checkpoint()
             message = reply.message
             calls = message.tool_calls
@@ -256,16 +478,16 @@ def run_agent(
                     or any(not call.id or not call.name for call in calls)
                     or len({call.id for call in calls}) != len(calls)):
                 raise ModelError("Model did not complete a usable reply")
-            if model_count >= limits.model_calls:
+            if resources.used_model_calls >= resources.limits.model_calls:
                 raise _RunStopped("budget_exhausted", "Model call budget exhausted")
-            if tool_count + len(calls) > limits.tool_calls:
+            if resources.tool_calls + len(calls) > resources.limits.tool_calls:
                 raise _RunStopped("budget_exhausted", "Tool call budget exhausted")
             batch = [message]
             for call in calls:
                 control.checkpoint()
                 emit("tool_started", id=call.id, name=call.name, arguments=call.arguments)
                 control.checkpoint()
-                tool_count += 1
+                resources.tool_calls += 1
                 output = _tool_result(by_name.get(call.name), call)
                 try:
                     encoded = json.dumps(output, ensure_ascii=False, allow_nan=False)
@@ -281,5 +503,9 @@ def run_agent(
     except ModelError as error:
         status, reason = "failed", str(error)
 
-    emit("run_finished", status=status, reason=reason, model_calls=model_count, tool_calls=tool_count)
-    return RunResult(status, tuple(history), model_count, tool_count, reason)
+    usage = resources.usage_summary()
+    purposes = resources.calls_by_purpose()
+    emit("run_finished", status=status, reason=reason, model_calls=resources.used_model_calls,
+         tool_calls=resources.tool_calls, usage=usage, model_calls_by_purpose=purposes)
+    return RunResult(status, tuple(history), resources.used_model_calls, resources.tool_calls, reason,
+                     usage=usage, model_calls_by_purpose=purposes)

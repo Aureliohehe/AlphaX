@@ -82,11 +82,13 @@ class BenchmarkTests(unittest.TestCase):
             (row["case_id"], row["error"], row["details"]) for row in rows if not row["success"] or row["status"] != "ok"
         ])
         compaction = next(row for row in rows if row["case_id"] == "session/compaction_checkpoint_persistence")
-        self.assertGreaterEqual(compaction["metrics"]["unaccounted_model_calls"], 1)
+        self.assertEqual(compaction["metrics"]["unaccounted_model_calls"], 0)
+        self.assertEqual(compaction["metrics"]["unaccounted_tokens"], 0)
         self.assertEqual(
-            compaction["metrics"]["unaccounted_tokens"],
-            compaction["metrics"]["context_compacted_usage_tokens"],
+            compaction["metrics"]["adapter_total_tokens"],
+            compaction["metrics"]["reported_model_finished_tokens"],
         )
+        self.assertGreaterEqual(compaction["metrics"]["context_compacted_usage_tokens"], 0)
         reproduction = next(row for row in rows if row["case_id"] == "session/experiment_reproduction_consistency")
         self.assertEqual(reproduction["metrics"]["duplicate_detected"], 1)
         self.assertEqual(reproduction["metrics"]["reproduction_results_equal"], 1)

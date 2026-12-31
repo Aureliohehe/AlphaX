@@ -1167,7 +1167,7 @@ def _run_session_scenario(scenario: str, data_root: Path, scope_cfg: dict, sessi
                 "compaction_mode": saved_before["context"]["mode"],
                 "covered_turns": saved_before["covered_turns"],
                 "through_turn_id": saved_before["through_turn_id"],
-                "accounting_note": "Compaction summary model calls are recorded in context_compacted usage, not in the turn's model_calls.",
+                "accounting_note": "Compaction summary calls share turn resources and emit ordinary model_started/model_finished events.",
             })
             return {"success": success, "metrics": metrics, "details": details}
 
