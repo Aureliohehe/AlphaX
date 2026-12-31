@@ -7,6 +7,7 @@ from typing import Dict, Iterable, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
+from numpy.lib.stride_tricks import sliding_window_view
 
 
 ALLOWED_OPS = {"feature", "difference", "sum"}
@@ -328,26 +329,93 @@ def validate_candidate(candidate: Candidate, available: Optional[Iterable[str]] 
             raise ValueError(f"Candidate uses unavailable features: {missing}")
 
 
-def _rolling_slope(values: np.ndarray) -> float:
-    x = np.arange(len(values), dtype=float)
-    centered = x - x.mean()
-    denominator = np.dot(centered, centered)
-    return float(np.dot(centered, values - values.mean()) / denominator) if denominator else np.nan
+def _ordered_group_bounds(tickers: np.ndarray) -> List[Tuple[int, int]]:
+    if len(tickers) == 0:
+        return []
+    changes = np.flatnonzero(tickers[1:] != tickers[:-1]) + 1
+    bounds = np.concatenate(([0], changes, [len(tickers)]))
+    return [(int(start), int(end)) for start, end in zip(bounds[:-1], bounds[1:])]
 
 
-def _rolling_rsquare(values: np.ndarray) -> float:
-    slope = _rolling_slope(values)
-    x = np.arange(len(values), dtype=float)
-    intercept = values.mean() - slope * x.mean()
-    total = np.sum((values - values.mean()) ** 2)
-    return float(1.0 - np.sum((values - (intercept + slope * x)) ** 2) / total) if total else 0.0
+def _rolling_chunk_size(window: int) -> int:
+    # Bound temporary batch memory while retaining large vectorized chunks.
+    return max(32, min(4096, 16_000 // max(1, window)))
 
 
-def _rolling_residual(values: np.ndarray) -> float:
-    slope = _rolling_slope(values)
-    x = np.arange(len(values), dtype=float)
-    intercept = values.mean() - slope * x.mean()
-    return float(values[-1] - (intercept + slope * x[-1]))
+def _rolling_rank_array(ordered: pd.DataFrame, window: int) -> np.ndarray:
+    values = ordered["value"].to_numpy(dtype=float, copy=False)
+    output = np.full(len(values), np.nan, dtype=float)
+    chunk = _rolling_chunk_size(window)
+    for start, end in _ordered_group_bounds(ordered["ticker"].to_numpy()):
+        if end - start < window:
+            continue
+        group = values[start:end]
+        windows = sliding_window_view(group, window)
+        last = group[window - 1:]
+        for position in range(0, len(windows), chunk):
+            batch = windows[position:position + chunk]
+            latest = last[position:position + chunk]
+            valid = ~np.isnan(batch).any(axis=1)
+            if not valid.any():
+                continue
+            if valid.all():
+                selected, selected_last = batch, latest
+            else:
+                selected, selected_last = batch[valid], latest[valid]
+            less = (selected < selected_last[:, None]).sum(axis=1)
+            equal = (selected == selected_last[:, None]).sum(axis=1)
+            ranked = (less + (equal + 1.0) / 2.0) / window
+            target = start + window - 1 + position
+            if valid.all():
+                output[target:target + len(ranked)] = ranked
+            else:
+                segment = np.full(len(batch), np.nan, dtype=float)
+                segment[valid] = ranked
+                output[target:target + len(segment)] = segment
+    return output
+
+
+def _rolling_regression_array(ordered: pd.DataFrame, window: int, operation: str) -> np.ndarray:
+    values = ordered["value"].to_numpy(dtype=float, copy=False)
+    output = np.full(len(values), np.nan, dtype=float)
+    x = np.arange(window, dtype=float)
+    x_mean = float(x.mean())
+    centered_x = x - x_mean
+    denominator = float(np.dot(centered_x, centered_x))
+    chunk = _rolling_chunk_size(window)
+    for start, end in _ordered_group_bounds(ordered["ticker"].to_numpy()):
+        if end - start < window:
+            continue
+        group = values[start:end]
+        windows = sliding_window_view(group, window)
+        for position in range(0, len(windows), chunk):
+            batch = windows[position:position + chunk]
+            valid = ~np.isnan(batch).any(axis=1)
+            if not valid.any():
+                continue
+            selected = batch if valid.all() else batch[valid]
+            with np.errstate(invalid="ignore", divide="ignore", over="ignore"):
+                mean = selected.mean(axis=1, keepdims=True)
+                centered = selected - mean
+                slope = (centered @ centered_x) / denominator
+                if operation == "ts_slope":
+                    results = slope
+                elif operation == "ts_resi":
+                    results = centered[:, -1] - slope * (x[-1] - x_mean)
+                elif operation == "ts_rsquare":
+                    total = np.einsum("ij,ij->i", centered, centered)
+                    sse = total - slope * slope * denominator
+                    results = np.where(total != 0, 1.0 - sse / total, 0.0)
+                else:
+                    raise ValueError(f"Unsupported rolling regression operation: {operation}")
+            target = start + window - 1 + position
+            if valid.all():
+                output[target:target + len(results)] = results
+            else:
+                segment = np.full(len(batch), np.nan, dtype=float)
+                segment[valid] = results
+                output[target:target + len(segment)] = segment
+    return output
 
 
 def _time_series_values(
@@ -361,6 +429,14 @@ def _time_series_values(
         {"ticker": frame["ticker"], "date": frame["date"], "value": values},
         index=frame.index,
     ).sort_values(["ticker", "date"])
+    if operation == "ts_rank":
+        return pd.Series(
+            _rolling_rank_array(ordered, window), index=ordered.index, dtype=float,
+        ).reindex(frame.index)
+    if operation in {"ts_slope", "ts_rsquare", "ts_resi"}:
+        return pd.Series(
+            _rolling_regression_array(ordered, window, operation), index=ordered.index, dtype=float,
+        ).reindex(frame.index)
     grouped = ordered.groupby("ticker", sort=False)["value"]
     if operation == "ts_mean":
         transformed = grouped.transform(lambda series: series.rolling(window, min_periods=window).mean())
@@ -378,28 +454,10 @@ def _time_series_values(
         )
     elif operation == "ts_delta":
         transformed = grouped.transform(lambda series: series - series.shift(window))
-    elif operation == "ts_slope":
-        transformed = grouped.transform(
-            lambda series: series.rolling(window, min_periods=window).apply(_rolling_slope, raw=True)
-        )
-    elif operation == "ts_rsquare":
-        transformed = grouped.transform(
-            lambda series: series.rolling(window, min_periods=window).apply(_rolling_rsquare, raw=True)
-        )
-    elif operation == "ts_resi":
-        transformed = grouped.transform(
-            lambda series: series.rolling(window, min_periods=window).apply(_rolling_residual, raw=True)
-        )
     elif operation == "ts_zscore":
         mean = grouped.transform(lambda series: series.rolling(window, min_periods=window).mean())
         std = grouped.transform(lambda series: series.rolling(window, min_periods=window).std())
         transformed = (ordered["value"] - mean) / std.replace(0, np.nan)
-    elif operation == "ts_rank":
-        transformed = grouped.transform(
-            lambda series: series.rolling(window, min_periods=window).apply(
-                lambda values: pd.Series(values).rank(pct=True).iloc[-1], raw=True
-            )
-        )
     else:
         raise ValueError(f"Unsupported time-series operation: {operation}")
     return pd.Series(transformed.to_numpy(), index=ordered.index).reindex(frame.index)

@@ -1,0 +1,1166 @@
+{
+  "schema_version": 1,
+  "benchmark_version": "alphax-system-benchmark-v1",
+  "task_set_version": "alphax-system-benchmark-tasks-v1",
+  "task_set_sha256": "3455b64f69472703fb5296dc10fe6210e5fedeb256d9613e6e33b456dc8a86b7",
+  "mode": "full",
+  "seed": 42,
+  "started_at": "2026-12-31T11:45:36.769074+00:00",
+  "finished_at": "2026-12-31T11:45:42.987681+00:00",
+  "duration_s": 6.218604847001188,
+  "live_llm": false,
+  "model": {
+    "kind": "mock",
+    "name": "scripted-estimated-usage-v1",
+    "version": "scripted-estimated-usage-v1",
+    "token_accounting": "utf8_bytes_over_4_estimate",
+    "pricing_per_million": {
+      "input": null,
+      "output": null
+    }
+  },
+  "runtime": {
+    "python": "3.13.13 | packaged by Anaconda, Inc. | (main, Apr 14 2026, 06:19:41) [GCC 14.3.0]",
+    "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.31",
+    "machine": "x86_64",
+    "numpy": "2.2.6",
+    "pandas": "2.3.3",
+    "git_commit": "e9b5be4acdd276c53bd86a89728f191d3f705167"
+  },
+  "datasets": {
+    "performance_full": {
+      "panel_sha256": "e7136f0e138ca93e4308b760a492a3d6afa9667e8cb662d675f1cf50ae995496",
+      "calendar_sha256": "3b6e965dd0c18d98bd21d77568c4614f0b48de58cb31d20645d558f07b72d3b0",
+      "days": 200,
+      "assets": 30,
+      "rows": 6000
+    }
+  },
+  "suites": [
+    "performance"
+  ],
+  "repeats_override": null,
+  "command": "quant-method/alphacrafter/run_benchmark.py --mode full --suite performance --output-dir /tmp/opencode/bench-task2-performance --overwrite",
+  "row_count": 47,
+  "run_id": "ebb4f62c07c74167bd32035340e5d280",
+  "summary": {
+    "schema_version": 1,
+    "benchmark_version": "alphax-system-benchmark-v1",
+    "task_set_version": "alphax-system-benchmark-tasks-v1",
+    "task_set_sha256": "3455b64f69472703fb5296dc10fe6210e5fedeb256d9613e6e33b456dc8a86b7",
+    "mode": "full",
+    "model": {
+      "kind": "mock",
+      "name": "scripted-estimated-usage-v1",
+      "version": "scripted-estimated-usage-v1",
+      "token_accounting": "utf8_bytes_over_4_estimate",
+      "pricing_per_million": {
+        "input": null,
+        "output": null
+      }
+    },
+    "runtime": {
+      "python": "3.13.13 | packaged by Anaconda, Inc. | (main, Apr 14 2026, 06:19:41) [GCC 14.3.0]",
+      "platform": "Linux-6.6.87.2-microsoft-standard-WSL2-x86_64-with-glibc2.31",
+      "machine": "x86_64",
+      "numpy": "2.2.6",
+      "pandas": "2.3.3",
+      "git_commit": "e9b5be4acdd276c53bd86a89728f191d3f705167"
+    },
+    "datasets": {
+      "performance_full": {
+        "panel_sha256": "e7136f0e138ca93e4308b760a492a3d6afa9667e8cb662d675f1cf50ae995496",
+        "calendar_sha256": "3b6e965dd0c18d98bd21d77568c4614f0b48de58cb31d20645d558f07b72d3b0",
+        "days": 200,
+        "assets": 30,
+        "rows": 6000
+      }
+    },
+    "started_at": "2026-12-31T11:45:36.769074+00:00",
+    "finished_at": "2026-12-31T11:45:42.987681+00:00",
+    "duration_s": 6.218604847001188,
+    "row_count": 47,
+    "failure_count": 0,
+    "failures": [],
+    "highlights": {
+      "performance": {
+        "expression_median_latency_ms": {
+          "composite": 8.401314000366256,
+          "feature": 0.08747299943934195,
+          "rank_ts_std_20": 4.5617380001203855,
+          "ts_corr_20": 18.73503999922832,
+          "ts_delta_5": 5.493230999491061,
+          "ts_mean_20": 3.7575820006168215,
+          "ts_rank_20": 3.2264559995383024,
+          "ts_slope_20": 5.022979001296335,
+          "ts_std_20": 3.817906999756815
+        },
+        "ts_rank_over_ts_mean_median_ratio": 0.8586521861688361,
+        "batch_speedup_ratio": {
+          "n": 2,
+          "mean": 1.1094331539247815,
+          "median": 1.1094331539247815,
+          "stdev": 0.11065627394393197,
+          "min": 1.031187352238191,
+          "max": 1.187678955611372,
+          "p95": 1.1798543754427129
+        }
+      }
+    },
+    "suites": {
+      "performance": {
+        "rows": 47,
+        "success_rate": 1.0,
+        "status_counts": {
+          "ok": 47
+        },
+        "duration_s": {
+          "n": 47,
+          "mean": 0.12917844774463136,
+          "median": 0.0047057740011950955,
+          "stdev": 0.5889938268728608,
+          "min": 0.00013322300037543755,
+          "max": 2.957794550999097,
+          "p95": 0.02722567230030105
+        },
+        "tags": {
+          "batch": {
+            "rows": 2,
+            "success_rate": 1.0,
+            "metrics": {
+              "batch_per_pair_s": {
+                "n": 2,
+                "mean": 0.17138199274995713,
+                "median": 0.17138199274995713,
+                "stdev": 0.003470872879987385,
+                "min": 0.16892771499988157,
+                "max": 0.1738362705000327,
+                "p95": 0.17359084272502515
+              },
+              "batch_total_s": {
+                "n": 2,
+                "mean": 1.371055941999657,
+                "median": 1.371055941999657,
+                "stdev": 0.02776698303989908,
+                "min": 1.3514217199990526,
+                "max": 1.3906901640002616,
+                "p95": 1.3887267418002012
+              },
+              "pairs": {
+                "n": 2,
+                "mean": 8.0,
+                "median": 8.0,
+                "stdev": 0.0,
+                "min": 8.0,
+                "max": 8.0,
+                "p95": 8.0
+              },
+              "single_per_pair_s": {
+                "n": 2,
+                "mean": 0.18994482781238275,
+                "median": 0.18994482781238275,
+                "stdev": 0.015113791292679842,
+                "min": 0.17925776349989064,
+                "max": 0.20063189212487487,
+                "p95": 0.19956318569362566
+              },
+              "single_total_s": {
+                "n": 2,
+                "mean": 1.519558622499062,
+                "median": 1.519558622499062,
+                "stdev": 0.12091033034143873,
+                "min": 1.4340621079991251,
+                "max": 1.605055136998999,
+                "p95": 1.5965054855490053
+              },
+              "speedup_ratio": {
+                "n": 2,
+                "mean": 1.1094331539247815,
+                "median": 1.1094331539247815,
+                "stdev": 0.11065627394393197,
+                "min": 1.031187352238191,
+                "max": 1.187678955611372,
+                "p95": 1.1798543754427129
+              }
+            }
+          },
+          "expression": {
+            "rows": 45,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 45,
+                "mean": 6.2583012444924355,
+                "median": 4.5258380014274735,
+                "stdev": 5.9799333110926485,
+                "min": 0.07553300019935705,
+                "max": 29.486577999705332,
+                "p95": 18.733355199583457
+              },
+              "nonnull_rate": {
+                "n": 45,
+                "mean": 0.9233333333333335,
+                "median": 0.905,
+                "stdev": 0.035194266061907904,
+                "min": 0.905,
+                "max": 1.0,
+                "p95": 1.0
+              },
+              "throughput_rows_per_s": {
+                "n": 45,
+                "mean": 7604839.104269879,
+                "median": 1325721.3356084703,
+                "stdev": 19691889.323938336,
+                "min": 203482.411558912,
+                "max": 79435478.32290493,
+                "p95": 65303689.04084788
+              }
+            }
+          },
+          "expression:composite": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 9.315518400035216,
+                "median": 8.401314000366256,
+                "stdev": 2.01878954125631,
+                "min": 7.495287998608546,
+                "max": 11.55509500131302,
+                "p95": 11.531229001047905
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 667763.8049109161,
+                "median": 714173.9970364671,
+                "stdev": 136886.81265894935,
+                "min": 519251.4643383038,
+                "max": 800502.9294556611,
+                "p95": 796446.5196727971
+              }
+            }
+          },
+          "expression:feature": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 0.13850839968654327,
+                "median": 0.08747299943934195,
+                "stdev": 0.11023391116512767,
+                "min": 0.07553300019935705,
+                "max": 0.3338049991725711,
+                "p95": 0.29005539909121575
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 1.0,
+                "median": 1.0,
+                "stdev": 0.0,
+                "min": 1.0,
+                "max": 1.0,
+                "p95": 1.0
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 58504821.733012095,
+                "median": 68592594.72588103,
+                "stdev": 24873567.27678978,
+                "min": 17974566.03368037,
+                "max": 79435478.32290493,
+                "p95": 78423063.31469966
+              }
+            }
+          },
+          "expression:rank_ts_std_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 4.558333800014225,
+                "median": 4.5617380001203855,
+                "stdev": 0.10542675117738298,
+                "min": 4.401101999974344,
+                "max": 4.6771039997111075,
+                "p95": 4.666860599536449
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 1316839.6151833662,
+                "median": 1315288.164257057,
+                "stdev": 30768.084535859358,
+                "min": 1282845.111070997,
+                "max": 1363294.9202347451,
+                "p95": 1355780.20330949
+              }
+            }
+          },
+          "expression:ts_corr_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 20.733177199872443,
+                "median": 18.73503999922832,
+                "stdev": 5.419264708561731,
+                "min": 15.075704999617301,
+                "max": 29.486577999705332,
+                "p95": 27.917651799725718
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 303873.64744639926,
+                "median": 320255.52121837664,
+                "stdev": 71041.17890365439,
+                "min": 203482.411558912,
+                "max": 397991.3377286376,
+                "p95": 382472.98723442986
+              }
+            }
+          },
+          "expression:ts_delta_5": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 5.399506600224413,
+                "median": 5.493230999491061,
+                "stdev": 1.9343275386290262,
+                "min": 3.6737980008183513,
+                "max": 8.466743000099086,
+                "p95": 7.885368000279413
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.975,
+                "median": 0.975,
+                "stdev": 0.0,
+                "min": 0.975,
+                "max": 0.975,
+                "p95": 0.975
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 1218117.873082208,
+                "median": 1092253.3570053563,
+                "stdev": 386011.61664202326,
+                "min": 708655.0282593651,
+                "max": 1633187.235298043,
+                "p95": 1622016.0750374026
+              }
+            }
+          },
+          "expression:ts_mean_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 4.218531800142955,
+                "median": 3.7575820006168215,
+                "stdev": 1.0472310621044465,
+                "min": 3.5354190003999975,
+                "max": 6.068838998544379,
+                "p95": 5.654468998909579
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 1478119.7998360512,
+                "median": 1596771.5405851628,
+                "stdev": 282281.21013916034,
+                "min": 988656.9740009761,
+                "max": 1697111.4312960245,
+                "p95": 1679074.9606064332
+              }
+            }
+          },
+          "expression:ts_rank_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 3.0545929999789223,
+                "median": 3.2264559995383024,
+                "stdev": 0.5806455962610925,
+                "min": 2.3557120002806187,
+                "max": 3.7840580007468816,
+                "p95": 3.6924876003467944
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 2024236.7268913232,
+                "median": 1859625.5460662053,
+                "stdev": 397450.7053426545,
+                "min": 1585599.374749474,
+                "max": 2547000.6517287614,
+                "p95": 2502620.7322189836
+              }
+            }
+          },
+          "expression:ts_slope_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 4.829505000452627,
+                "median": 5.022979001296335,
+                "stdev": 1.7080041162156734,
+                "min": 2.2116520012787078,
+                "max": 6.992185999479261,
+                "p95": 6.62245119929139
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 1437600.0460063973,
+                "median": 1194510.269394221,
+                "stdev": 729347.1005186972,
+                "min": 858100.7428073061,
+                "max": 2712904.1985497666,
+                "p95": 2421516.736624768
+              }
+            }
+          },
+          "expression:ts_std_20": {
+            "rows": 5,
+            "success_rate": 1.0,
+            "metrics": {
+              "latency_ms": {
+                "n": 5,
+                "mean": 4.077037000024575,
+                "median": 3.817906999756815,
+                "stdev": 0.5754015269316574,
+                "min": 3.7060779995954363,
+                "max": 5.074437000075704,
+                "p95": 4.872085399983916
+              },
+              "nonnull_rate": {
+                "n": 5,
+                "mean": 0.905,
+                "median": 0.905,
+                "stdev": 0.0,
+                "min": 0.905,
+                "max": 0.905,
+                "p95": 0.905
+              },
+              "throughput_rows_per_s": {
+                "n": 5,
+                "mean": 1492178.6920601707,
+                "median": 1571541.6851123339,
+                "stdev": 182155.36535262672,
+                "min": 1182397.1802015647,
+                "max": 1618962.1483020524,
+                "p95": 1617396.607093296
+              }
+            }
+          },
+          "performance": {
+            "rows": 47,
+            "success_rate": 1.0,
+            "metrics": {
+              "batch_per_pair_s": {
+                "n": 2,
+                "mean": 0.17138199274995713,
+                "median": 0.17138199274995713,
+                "stdev": 0.003470872879987385,
+                "min": 0.16892771499988157,
+                "max": 0.1738362705000327,
+                "p95": 0.17359084272502515
+              },
+              "batch_total_s": {
+                "n": 2,
+                "mean": 1.371055941999657,
+                "median": 1.371055941999657,
+                "stdev": 0.02776698303989908,
+                "min": 1.3514217199990526,
+                "max": 1.3906901640002616,
+                "p95": 1.3887267418002012
+              },
+              "latency_ms": {
+                "n": 45,
+                "mean": 6.2583012444924355,
+                "median": 4.5258380014274735,
+                "stdev": 5.9799333110926485,
+                "min": 0.07553300019935705,
+                "max": 29.486577999705332,
+                "p95": 18.733355199583457
+              },
+              "nonnull_rate": {
+                "n": 45,
+                "mean": 0.9233333333333335,
+                "median": 0.905,
+                "stdev": 0.035194266061907904,
+                "min": 0.905,
+                "max": 1.0,
+                "p95": 1.0
+              },
+              "pairs": {
+                "n": 2,
+                "mean": 8.0,
+                "median": 8.0,
+                "stdev": 0.0,
+                "min": 8.0,
+                "max": 8.0,
+                "p95": 8.0
+              },
+              "single_per_pair_s": {
+                "n": 2,
+                "mean": 0.18994482781238275,
+                "median": 0.18994482781238275,
+                "stdev": 0.015113791292679842,
+                "min": 0.17925776349989064,
+                "max": 0.20063189212487487,
+                "p95": 0.19956318569362566
+              },
+              "single_total_s": {
+                "n": 2,
+                "mean": 1.519558622499062,
+                "median": 1.519558622499062,
+                "stdev": 0.12091033034143873,
+                "min": 1.4340621079991251,
+                "max": 1.605055136998999,
+                "p95": 1.5965054855490053
+              },
+              "speedup_ratio": {
+                "n": 2,
+                "mean": 1.1094331539247815,
+                "median": 1.1094331539247815,
+                "stdev": 0.11065627394393197,
+                "min": 1.031187352238191,
+                "max": 1.187678955611372,
+                "p95": 1.1798543754427129
+              },
+              "throughput_rows_per_s": {
+                "n": 45,
+                "mean": 7604839.104269879,
+                "median": 1325721.3356084703,
+                "stdev": 19691889.323938336,
+                "min": 203482.411558912,
+                "max": 79435478.32290493,
+                "p95": 65303689.04084788
+              }
+            }
+          }
+        }
+      }
+    },
+    "cases": [
+      {
+        "suite": "performance",
+        "case_id": "performance/batch_vs_single",
+        "tags": [
+          "batch",
+          "performance"
+        ],
+        "repeats": 2,
+        "status_counts": {
+          "ok": 2
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 2,
+          "mean": 2.8922601694994228,
+          "median": 2.8922601694994228,
+          "stdev": 0.0926796111185715,
+          "min": 2.8267257879997487,
+          "max": 2.957794550999097,
+          "p95": 2.9512411128491296
+        },
+        "metrics": {
+          "batch_per_pair_s": {
+            "n": 2,
+            "mean": 0.17138199274995713,
+            "median": 0.17138199274995713,
+            "stdev": 0.003470872879987385,
+            "min": 0.16892771499988157,
+            "max": 0.1738362705000327,
+            "p95": 0.17359084272502515
+          },
+          "batch_total_s": {
+            "n": 2,
+            "mean": 1.371055941999657,
+            "median": 1.371055941999657,
+            "stdev": 0.02776698303989908,
+            "min": 1.3514217199990526,
+            "max": 1.3906901640002616,
+            "p95": 1.3887267418002012
+          },
+          "pairs": {
+            "n": 2,
+            "mean": 8.0,
+            "median": 8.0,
+            "stdev": 0.0,
+            "min": 8.0,
+            "max": 8.0,
+            "p95": 8.0
+          },
+          "single_per_pair_s": {
+            "n": 2,
+            "mean": 0.18994482781238275,
+            "median": 0.18994482781238275,
+            "stdev": 0.015113791292679842,
+            "min": 0.17925776349989064,
+            "max": 0.20063189212487487,
+            "p95": 0.19956318569362566
+          },
+          "single_total_s": {
+            "n": 2,
+            "mean": 1.519558622499062,
+            "median": 1.519558622499062,
+            "stdev": 0.12091033034143873,
+            "min": 1.4340621079991251,
+            "max": 1.605055136998999,
+            "p95": 1.5965054855490053
+          },
+          "speedup_ratio": {
+            "n": 2,
+            "mean": 1.1094331539247815,
+            "median": 1.1094331539247815,
+            "stdev": 0.11065627394393197,
+            "min": 1.031187352238191,
+            "max": 1.187678955611372,
+            "p95": 1.1798543754427129
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/composite",
+        "tags": [
+          "expression",
+          "expression:composite",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.00939160819980316,
+          "median": 0.00847667400012142,
+          "stdev": 0.002017349030535157,
+          "min": 0.0075704870014305925,
+          "max": 0.011631976998614846,
+          "p95": 0.01160718559876841
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 9.315518400035216,
+            "median": 8.401314000366256,
+            "stdev": 2.01878954125631,
+            "min": 7.495287998608546,
+            "max": 11.55509500131302,
+            "p95": 11.531229001047905
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 667763.8049109161,
+            "median": 714173.9970364671,
+            "stdev": 136886.81265894935,
+            "min": 519251.4643383038,
+            "max": 800502.9294556611,
+            "p95": 796446.5196727971
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/feature",
+        "tags": [
+          "expression",
+          "expression:feature",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.0002045623998128576,
+          "median": 0.00014386399925570004,
+          "stdev": 0.00012896958927862426,
+          "min": 0.00013322300037543755,
+          "max": 0.0004327469996496802,
+          "p95": 0.00038211859973671377
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 0.13850839968654327,
+            "median": 0.08747299943934195,
+            "stdev": 0.11023391116512767,
+            "min": 0.07553300019935705,
+            "max": 0.3338049991725711,
+            "p95": 0.29005539909121575
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 1.0,
+            "median": 1.0,
+            "stdev": 0.0,
+            "min": 1.0,
+            "max": 1.0,
+            "p95": 1.0
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 58504821.733012095,
+            "median": 68592594.72588103,
+            "stdev": 24873567.27678978,
+            "min": 17974566.03368037,
+            "max": 79435478.32290493,
+            "p95": 78423063.31469966
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/rank_ts_std_20",
+        "tags": [
+          "expression",
+          "expression:rank_ts_std_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.004645069600155693,
+          "median": 0.004701328000010108,
+          "stdev": 0.00011182303742274667,
+          "min": 0.004471731999728945,
+          "max": 0.004749192999952356,
+          "p95": 0.004740509200200904
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 4.558333800014225,
+            "median": 4.5617380001203855,
+            "stdev": 0.10542675117738298,
+            "min": 4.401101999974344,
+            "max": 4.6771039997111075,
+            "p95": 4.666860599536449
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 1316839.6151833662,
+            "median": 1315288.164257057,
+            "stdev": 30768.084535859358,
+            "min": 1282845.111070997,
+            "max": 1363294.9202347451,
+            "p95": 1355780.20330949
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_corr_20",
+        "tags": [
+          "expression",
+          "expression:ts_corr_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.020819757400022353,
+          "median": 0.01882382400071947,
+          "stdev": 0.005424876356624351,
+          "min": 0.01515417299924593,
+          "max": 0.02958190800018201,
+          "p95": 0.028011084200261393
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 20.733177199872443,
+            "median": 18.73503999922832,
+            "stdev": 5.419264708561731,
+            "min": 15.075704999617301,
+            "max": 29.486577999705332,
+            "p95": 27.917651799725718
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 303873.64744639926,
+            "median": 320255.52121837664,
+            "stdev": 71041.17890365439,
+            "min": 203482.411558912,
+            "max": 397991.3377286376,
+            "p95": 382472.98723442986
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_delta_5",
+        "tags": [
+          "expression",
+          "expression:ts_delta_5",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.005474986600165721,
+          "median": 0.00558027799888805,
+          "stdev": 0.0019346509988337668,
+          "min": 0.0037447390004672343,
+          "max": 0.008539632000974962,
+          "p95": 0.007958133600914151
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 5.399506600224413,
+            "median": 5.493230999491061,
+            "stdev": 1.9343275386290262,
+            "min": 3.6737980008183513,
+            "max": 8.466743000099086,
+            "p95": 7.885368000279413
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.975,
+            "median": 0.975,
+            "stdev": 0.0,
+            "min": 0.975,
+            "max": 0.975,
+            "p95": 0.975
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 1218117.873082208,
+            "median": 1092253.3570053563,
+            "stdev": 386011.61664202326,
+            "min": 708655.0282593651,
+            "max": 1633187.235298043,
+            "p95": 1622016.0750374026
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_mean_20",
+        "tags": [
+          "expression",
+          "expression:ts_mean_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.0043182209999940825,
+          "median": 0.0038703440004610457,
+          "stdev": 0.0010433406321043125,
+          "min": 0.0036247159987397026,
+          "max": 0.0061614009991899366,
+          "p95": 0.005746719399394351
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 4.218531800142955,
+            "median": 3.7575820006168215,
+            "stdev": 1.0472310621044465,
+            "min": 3.5354190003999975,
+            "max": 6.068838998544379,
+            "p95": 5.654468998909579
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 1478119.7998360512,
+            "median": 1596771.5405851628,
+            "stdev": 282281.21013916034,
+            "min": 988656.9740009761,
+            "max": 1697111.4312960245,
+            "p95": 1679074.9606064332
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_rank_20",
+        "tags": [
+          "expression",
+          "expression:ts_rank_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.0034667496001929976,
+          "median": 0.003413935000935453,
+          "stdev": 0.0010229642430017243,
+          "min": 0.0024279700010083616,
+          "max": 0.004980775998774334,
+          "p95": 0.004755933198975981
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 3.0545929999789223,
+            "median": 3.2264559995383024,
+            "stdev": 0.5806455962610925,
+            "min": 2.3557120002806187,
+            "max": 3.7840580007468816,
+            "p95": 3.6924876003467944
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 2024236.7268913232,
+            "median": 1859625.5460662053,
+            "stdev": 397450.7053426545,
+            "min": 1585599.374749474,
+            "max": 2547000.6517287614,
+            "p95": 2502620.7322189836
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_slope_20",
+        "tags": [
+          "expression",
+          "expression:ts_slope_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.004904029200042714,
+          "median": 0.005093121000754763,
+          "stdev": 0.0017098081453357122,
+          "min": 0.0022819259993411833,
+          "max": 0.007065793000947451,
+          "p95": 0.00669866600073874
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 4.829505000452627,
+            "median": 5.022979001296335,
+            "stdev": 1.7080041162156734,
+            "min": 2.2116520012787078,
+            "max": 6.992185999479261,
+            "p95": 6.62245119929139
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 1437600.0460063973,
+            "median": 1194510.269394221,
+            "stdev": 729347.1005186972,
+            "min": 858100.7428073061,
+            "max": 2712904.1985497666,
+            "p95": 2421516.736624768
+          }
+        }
+      },
+      {
+        "suite": "performance",
+        "case_id": "performance/expression/ts_std_20",
+        "tags": [
+          "expression",
+          "expression:ts_std_20",
+          "performance"
+        ],
+        "repeats": 5,
+        "status_counts": {
+          "ok": 5
+        },
+        "success_rate": 1.0,
+        "error_types": {},
+        "duration_s": {
+          "n": 5,
+          "mean": 0.004148356999576208,
+          "median": 0.003890099998898222,
+          "stdev": 0.0005766951346683211,
+          "min": 0.0037754189997940557,
+          "max": 0.005147859999851789,
+          "p95": 0.004945098599637277
+        },
+        "metrics": {
+          "latency_ms": {
+            "n": 5,
+            "mean": 4.077037000024575,
+            "median": 3.817906999756815,
+            "stdev": 0.5754015269316574,
+            "min": 3.7060779995954363,
+            "max": 5.074437000075704,
+            "p95": 4.872085399983916
+          },
+          "nonnull_rate": {
+            "n": 5,
+            "mean": 0.905,
+            "median": 0.905,
+            "stdev": 0.0,
+            "min": 0.905,
+            "max": 0.905,
+            "p95": 0.905
+          },
+          "throughput_rows_per_s": {
+            "n": 5,
+            "mean": 1492178.6920601707,
+            "median": 1571541.6851123339,
+            "stdev": 182155.36535262672,
+            "min": 1182397.1802015647,
+            "max": 1618962.1483020524,
+            "p95": 1617396.607093296
+          }
+        }
+      }
+    ]
+  }
+}
