@@ -1,0 +1,241 @@
+{
+  "plan_version": "stage3-deterministic-faults-v1",
+  "row_count": 16,
+  "rows": [
+    {
+      "scenario": "normal_tool_loop",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 375.1503050007159,
+      "detail": {
+        "status": "completed",
+        "answer": "Approved field return_5d is available."
+      }
+    },
+    {
+      "scenario": "normal_tool_loop",
+      "arm": "basic_tool_loop",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 375.1503050007159,
+      "detail": {
+        "status": "completed",
+        "answer": "Approved field return_5d is available."
+      }
+    },
+    {
+      "scenario": "tool_error_recovery",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "duration_ms": 417.0148709999921,
+      "detail": {
+        "status": "completed",
+        "failed_then_recovered": true
+      }
+    },
+    {
+      "scenario": "tool_error_recovery",
+      "arm": "basic_tool_loop",
+      "passed": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "duration_ms": 417.0148709999921,
+      "detail": {
+        "status": "completed",
+        "failed_then_recovered": true
+      }
+    },
+    {
+      "scenario": "budget_exhaustion",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 342.50048600006266,
+      "detail": {
+        "status": "budget_exhausted",
+        "reason": "Model call budget exhausted"
+      }
+    },
+    {
+      "scenario": "budget_exhaustion",
+      "arm": "basic_tool_loop",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 342.50048600006266,
+      "detail": {
+        "status": "budget_exhausted",
+        "reason": "Model call budget exhausted"
+      }
+    },
+    {
+      "scenario": "duplicate_request",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 396.982759997627,
+      "detail": {
+        "same_turn_id": true,
+        "model_calls": 2,
+        "turns_created": 1
+      }
+    },
+    {
+      "scenario": "duplicate_request",
+      "arm": "basic_tool_loop",
+      "passed": false,
+      "model_calls": 4,
+      "tool_calls": 2,
+      "duration_ms": 396.982759997627,
+      "detail": {
+        "same_turn_id": null,
+        "model_calls": 4,
+        "turns_created": null,
+        "run_statuses": [
+          "completed",
+          "completed"
+        ]
+      }
+    },
+    {
+      "scenario": "interruption_recovery",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 459.12203500120086,
+      "detail": {
+        "first_status": "interrupted",
+        "follow_status": "completed",
+        "persisted_turns": 1
+      }
+    },
+    {
+      "scenario": "interruption_recovery",
+      "arm": "basic_tool_loop",
+      "passed": false,
+      "model_calls": 2,
+      "tool_calls": 1,
+      "duration_ms": 459.12203500120086,
+      "detail": {
+        "keyboard_interrupt_propagated": true,
+        "persisted_interrupted_turn": false,
+        "resume_supported": false
+      }
+    },
+    {
+      "scenario": "plan_approval_gate",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 0,
+      "tool_calls": 2,
+      "duration_ms": 355.9851149984752,
+      "detail": {
+        "blocked_before_approval": true,
+        "allowed_after_approval": true
+      }
+    },
+    {
+      "scenario": "plan_approval_gate",
+      "arm": "basic_tool_loop",
+      "passed": false,
+      "model_calls": 0,
+      "tool_calls": 2,
+      "duration_ms": 355.9851149984752,
+      "detail": {
+        "unapproved_submission_blocked": false,
+        "unapproved_submission_accepted": true
+      }
+    },
+    {
+      "scenario": "historical_evidence_scope_filter",
+      "arm": "alphax_runtime",
+      "passed": true,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "duration_ms": 200.5622479991871,
+      "detail": {
+        "returned": 6,
+        "required_present": true,
+        "stale_or_incompatible_returned": 0
+      }
+    },
+    {
+      "scenario": "historical_evidence_scope_filter",
+      "arm": "basic_tool_loop",
+      "passed": true,
+      "model_calls": 0,
+      "tool_calls": 1,
+      "duration_ms": 200.5622479991871,
+      "detail": {
+        "returned": 6,
+        "required_present": true,
+        "stale_or_incompatible_returned": 0
+      }
+    },
+    {
+      "scenario": "tool_feedback_repair",
+      "arm": "alphax_runtime/legacy",
+      "passed": true,
+      "model_calls": 4,
+      "tool_calls": 3,
+      "duration_ms": 1027.6390690014523,
+      "detail": {
+        "error_fields": [
+          "code",
+          "message"
+        ],
+        "answer": "Corrected expression uses return_5d."
+      }
+    },
+    {
+      "scenario": "tool_feedback_repair",
+      "arm": "alphax_runtime/structured",
+      "passed": true,
+      "model_calls": 3,
+      "tool_calls": 2,
+      "duration_ms": 1027.6390690014523,
+      "detail": {
+        "error_fields": [
+          "available_fields",
+          "available_fields_truncated",
+          "code",
+          "hint",
+          "message",
+          "retryable",
+          "unavailable_features"
+        ],
+        "answer": "Corrected expression uses return_5d."
+      }
+    }
+  ],
+  "by_arm": {
+    "alphax_runtime": {
+      "checks": 7,
+      "passed": 7,
+      "pass_rate": 1.0
+    },
+    "alphax_runtime/legacy": {
+      "checks": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    },
+    "alphax_runtime/structured": {
+      "checks": 1,
+      "passed": 1,
+      "pass_rate": 1.0
+    },
+    "basic_tool_loop": {
+      "checks": 7,
+      "passed": 4,
+      "pass_rate": 0.5714285714285714
+    }
+  }
+}

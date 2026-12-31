@@ -44,6 +44,7 @@ python quant-method/alphacrafter/run_benchmark.py --mode full --output-dir /tmp/
 - [DSL 滚动算子性能](../../docs/alphacrafter/13_DSL_ROLLING_PERFORMANCE.md)：`ts_rank`/`ts_slope`/`ts_rsquare`/`ts_resi` 分块向量化，多形状矩阵与语义一致性报告；`run_dsl_benchmark.py` 可复测。
 - [真实研究 Agent 评估](../../docs/alphacrafter/14_REAL_AGENT_EVALUATION.md)：固定 5 任务真实模型评估任务集、单轮基线、成功标准与付费确认门禁；默认仅输出估算，不调用 provider。已执行 repeats=1 的真实结果、实际费用与失败分析见[执行报告](../../docs/alphacrafter/15_REAL_AGENT_EVALUATION_RESULTS.md)。
 - 优化后联合基线：`report/benchmarks/2026-12-31-post-optimization-full/`（full 242 行、0 失败）。
+- [Stage 3 Agent 消融与效率优化方案](../../docs/alphacrafter/16_STAGE3_ABLATION_PLAN.md)：基础 Tool Calling Loop 对照、确定性故障注入、15 任务研究记忆消融（相关/无关/过期/不兼容证据）、validate_expression 结构化错误反馈与预算确认门禁；付费实验待确认后执行。
 
 ## 固定预算批量候选研究
 

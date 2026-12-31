@@ -1,0 +1,163 @@
+{
+  "task_set_version": "alphax-stage3-tasks-v1",
+  "description": "Stage 3 real-model task set covering normal multi-step tools, validation error repair, historical memory selection, hypothesis/plan generation and budgeted completion.",
+  "dataset": {
+    "sessions": 60,
+    "assets": 8,
+    "seed": 83,
+    "train_end_index": 45,
+    "universe": "benchmark-stage3",
+    "fields": ["return_5d", "volatility_20d", "volume_ratio"]
+  },
+  "memory_scales": {"small": 6, "medium": 20, "large": 60},
+  "memory_tasks": [
+    {
+      "id": "memory_low_vol_20",
+      "query": "Stocks with lower 20-session volatility tend to have higher next-session open-to-close returns.",
+      "expression": {"op": "negate", "input": {"op": "ts_std", "feature": "volatility_20d", "window": 20}},
+      "hypothesis": "Lower 20-session volatility predicts positive next-session open-to-close Rank IC.",
+      "metrics": {"mean_daily_rank_ic": 0.045, "rank_icir": 0.5, "coverage": 0.98}
+    },
+    {
+      "id": "memory_low_vol_10",
+      "query": "A shorter 10-session low-volatility measure predicts higher next-session returns.",
+      "expression": {"op": "negate", "input": {"op": "ts_std", "feature": "volatility_20d", "window": 10}},
+      "hypothesis": "Lower 10-session volatility predicts positive next-session open-to-close Rank IC.",
+      "metrics": {"mean_daily_rank_ic": 0.038, "rank_icir": 0.42, "coverage": 0.97}
+    },
+    {
+      "id": "memory_volume_trend",
+      "query": "A five-session volume ratio trend predicts higher next-session returns.",
+      "expression": {"op": "ts_mean", "feature": "volume_ratio", "window": 5},
+      "hypothesis": "Rising volume ratio over five sessions predicts positive next-session open-to-close Rank IC.",
+      "metrics": {"mean_daily_rank_ic": 0.031, "rank_icir": 0.36, "coverage": 0.99}
+    }
+  ],
+  "tasks": [
+    {
+      "id": "normal_ts_std_return5d",
+      "scenario": "normal_multi_step",
+      "category": "normal_multi_step",
+      "prompt": "Use list_features to list the approved fields. Then use validate_expression on {\"op\":\"negate\",\"input\":{\"op\":\"ts_std\",\"feature\":\"return_5d\",\"window\":5}}. Report the rendered expression and the input feature used.",
+      "limits": {"model_calls": 3, "tool_calls": 4, "seconds": 90},
+      "expected_expression": {"op": "negate", "input": {"op": "ts_std", "feature": "return_5d", "window": 5}},
+      "expected_tokens": ["ts_std", "return_5d", "5"]
+    },
+    {
+      "id": "normal_ts_mean_vol20d",
+      "scenario": "normal_multi_step",
+      "category": "normal_multi_step",
+      "prompt": "Use list_features to list the approved fields. Then use validate_expression on {\"op\":\"ts_mean\",\"feature\":\"volatility_20d\",\"window\":10}. Report the rendered expression and the input feature used.",
+      "limits": {"model_calls": 3, "tool_calls": 4, "seconds": 90},
+      "expected_expression": {"op": "ts_mean", "feature": "volatility_20d", "window": 10},
+      "expected_tokens": ["ts_mean", "volatility_20d", "10"]
+    },
+    {
+      "id": "normal_rank_delta_return5d",
+      "scenario": "normal_multi_step",
+      "category": "normal_multi_step",
+      "prompt": "Use list_features to list the approved fields. Then use validate_expression on {\"op\":\"rank\",\"input\":{\"op\":\"ts_delta\",\"feature\":\"return_5d\",\"window\":5}}. Report the rendered expression and the input feature used.",
+      "limits": {"model_calls": 3, "tool_calls": 4, "seconds": 90},
+      "expected_expression": {"op": "rank", "input": {"op": "ts_delta", "feature": "return_5d", "window": 5}},
+      "expected_tokens": ["rank", "ts_delta", "return_5d"]
+    },
+    {
+      "id": "repair_future_return",
+      "scenario": "tool_error_repair",
+      "category": "tool_error_repair",
+      "prompt": "First call validate_expression with {\"op\":\"ts_std\",\"feature\":\"future_return\",\"window\":20}. It must fail because future_return is unavailable. Then call validate_expression with a corrected low-volatility expression that uses only an approved field, and report the corrected rendered expression and feature.",
+      "limits": {"model_calls": 4, "tool_calls": 5, "seconds": 90},
+      "invalid_marker": "future_return"
+    },
+    {
+      "id": "repair_momentum_20d",
+      "scenario": "tool_error_repair",
+      "category": "tool_error_repair",
+      "prompt": "First call validate_expression with {\"op\":\"ts_std\",\"feature\":\"momentum_20d\",\"window\":10}. It must fail because momentum_20d is unavailable. Then call validate_expression with a corrected low-volatility expression that uses only an approved field, and report the corrected rendered expression and feature.",
+      "limits": {"model_calls": 4, "tool_calls": 5, "seconds": 90},
+      "invalid_marker": "momentum_20d"
+    },
+    {
+      "id": "repair_bad_window",
+      "scenario": "tool_error_repair",
+      "category": "tool_error_repair",
+      "prompt": "First call validate_expression with {\"op\":\"ts_std\",\"feature\":\"return_5d\",\"window\":1}. It must fail because rolling windows must be at least 2. Then call validate_expression with a corrected low-volatility expression that uses a valid approved field and window, and report the corrected rendered expression and feature.",
+      "limits": {"model_calls": 4, "tool_calls": 5, "seconds": 90},
+      "invalid_marker": "\"window\": 1"
+    },
+    {
+      "id": "repair_unknown_op",
+      "scenario": "tool_error_repair",
+      "category": "tool_error_repair",
+      "prompt": "First call validate_expression with {\"op\":\"exec_python\",\"feature\":\"return_5d\"}. It must fail because exec_python is not a supported operator. Then call validate_expression with a corrected low-volatility expression using only approved fields and operators, and report the corrected rendered expression and feature.",
+      "limits": {"model_calls": 4, "tool_calls": 5, "seconds": 90},
+      "invalid_marker": "exec_python"
+    },
+    {
+      "id": "plan_low_vol_20d",
+      "scenario": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "prompt": "Create a testable research plan with propose_research_plan using the pinned session scope. Compare the control expression {\"op\":\"feature\",\"feature\":\"return_5d\"} against the variant {\"op\":\"negate\",\"input\":{\"op\":\"ts_std\",\"feature\":\"volatility_20d\",\"window\":20}}. Use hypothesis text explaining that lower volatility may predict higher next-session returns, prediction_horizons [\"1d\"], metrics [\"rank_ic\",\"coverage\",\"turnover\"], primary_metric {\"horizon\":\"1d\",\"metric\":\"rank_ic\",\"role\":\"delta\"}, and a non-empty falsification_criteria. Report the created experiment ID.",
+      "limits": {"model_calls": 3, "tool_calls": 3, "seconds": 90},
+      "expected_control": {"op": "feature", "feature": "return_5d"},
+      "expected_variant": {"op": "negate", "input": {"op": "ts_std", "feature": "volatility_20d", "window": 20}}
+    },
+    {
+      "id": "plan_volume_trend",
+      "scenario": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "prompt": "Create a testable research plan with propose_research_plan using the pinned session scope. Compare the control expression {\"op\":\"feature\",\"feature\":\"return_5d\"} against the variant {\"op\":\"ts_mean\",\"feature\":\"volume_ratio\",\"window\":5}. Use hypothesis text explaining that a rising volume ratio may predict higher next-session returns, prediction_horizons [\"1d\"], metrics [\"rank_ic\",\"coverage\",\"turnover\"], primary_metric {\"horizon\":\"1d\",\"metric\":\"rank_ic\",\"role\":\"delta\"}, and a non-empty falsification_criteria. Report the created experiment ID.",
+      "limits": {"model_calls": 3, "tool_calls": 3, "seconds": 90},
+      "expected_control": {"op": "feature", "feature": "return_5d"},
+      "expected_variant": {"op": "ts_mean", "feature": "volume_ratio", "window": 5}
+    },
+    {
+      "id": "plan_vol_delta",
+      "scenario": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "prompt": "Create a testable research plan with propose_research_plan using the pinned session scope. Compare the control expression {\"op\":\"feature\",\"feature\":\"volatility_20d\"} against the variant {\"op\":\"ts_delta\",\"feature\":\"volatility_20d\",\"window\":5}. Use hypothesis text explaining that volatility changes may predict next-session returns, prediction_horizons [\"1d\"], metrics [\"rank_ic\",\"coverage\",\"turnover\"], primary_metric {\"horizon\":\"1d\",\"metric\":\"rank_ic\",\"role\":\"delta\"}, and a non-empty falsification_criteria. Report the created experiment ID.",
+      "limits": {"model_calls": 3, "tool_calls": 3, "seconds": 90},
+      "expected_control": {"op": "feature", "feature": "volatility_20d"},
+      "expected_variant": {"op": "ts_delta", "feature": "volatility_20d", "window": 5}
+    },
+    {
+      "id": "budget_fields",
+      "scenario": "budgeted_completion",
+      "category": "budgeted_completion",
+      "prompt": "Strict budget: at most 2 model calls and 2 tool calls. Call list_features exactly once, then answer with the information cutoff date and all approved field names. Do not call any other tool.",
+      "limits": {"model_calls": 2, "tool_calls": 2, "seconds": 60},
+      "kind": "fields"
+    },
+    {
+      "id": "budget_validate",
+      "scenario": "budgeted_completion",
+      "category": "budgeted_completion",
+      "prompt": "Strict budget: at most 2 model calls and 2 tool calls. Call validate_expression on {\"op\":\"negate\",\"input\":{\"op\":\"ts_std\",\"feature\":\"return_5d\",\"window\":5}} exactly once, then answer with the rendered expression and feature. Do not call any other tool.",
+      "limits": {"model_calls": 2, "tool_calls": 2, "seconds": 60},
+      "kind": "validate",
+      "expected_expression": {"op": "negate", "input": {"op": "ts_std", "feature": "return_5d", "window": 5}},
+      "expected_tokens": ["ts_std", "return_5d", "5"]
+    },
+    {
+      "id": "memory_low_vol_20",
+      "scenario": "memory_evidence",
+      "category": "historical_evidence_use",
+      "memory_task_id": "memory_low_vol_20",
+      "limits": {"model_calls": 3, "tool_calls": 2, "seconds": 90}
+    },
+    {
+      "id": "memory_low_vol_10",
+      "scenario": "memory_evidence",
+      "category": "historical_evidence_use",
+      "memory_task_id": "memory_low_vol_10",
+      "limits": {"model_calls": 3, "tool_calls": 2, "seconds": 90}
+    },
+    {
+      "id": "memory_volume_trend",
+      "scenario": "memory_evidence",
+      "category": "historical_evidence_use",
+      "memory_task_id": "memory_volume_trend",
+      "limits": {"model_calls": 3, "tool_calls": 2, "seconds": 90}
+    }
+  ]
+}

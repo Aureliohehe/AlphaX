@@ -1554,7 +1554,7 @@ class ResearchSessions:
             pass
 
     def send(self, session_id: str, request_id: str, prompt: str, *, branch_id=MAIN_BRANCH, model=None, on_event=None,
-             is_cancelled=lambda: False) -> dict:
+             is_cancelled=lambda: False, tool_names=None, tool_feedback="structured") -> dict:
         if not request_id.strip() or len(request_id) > 128 or not prompt.strip() or len(prompt.encode()) > HISTORY_BYTES:
             raise ValueError("Provide a request ID of at most 128 characters and a message of at most 32 KiB")
         session = self.session(session_id)
@@ -1566,14 +1566,18 @@ class ResearchSessions:
                 existing = self._existing_turn(session_id, request_id, prompt, branch_id)
                 if existing is not None:
                     return self._turn(existing)
-                return self._send_new(session, request_id, prompt, branch_id, model, on_event, is_cancelled)
+                return self._send_new(
+                    session, request_id, prompt, branch_id, model, on_event, is_cancelled,
+                    tool_names=tool_names, tool_feedback=tool_feedback,
+                )
         except RunLockBusy:
             existing = self._existing_turn(session_id, request_id, prompt, branch_id)
             if existing is None:
                 raise
             return self._turn(existing)
 
-    def _send_new(self, session, request_id, prompt, branch_id, model, on_event, is_cancelled):
+    def _send_new(self, session, request_id, prompt, branch_id, model, on_event, is_cancelled,
+                  *, tool_names=None, tool_feedback="structured"):
         session_id = session["id"]
         with self._db() as db:
             head = branch(db, session_id, branch_id)["head_turn_id"]
@@ -1605,8 +1609,9 @@ class ResearchSessions:
                 f"Market {scope['market']}, universe {scope['universe']}, training window {start} to {end}. "
                 "Pair evaluations use mature training labels only. "
                 "A queued experiment has no metrics until it is executed. Cite its ID when reporting actual results.",
+                tool_feedback=tool_feedback,
             )
-            tools = self._tools(session_id, scope, context, turn_id=turn_id)
+            tools = self._tools(session_id, scope, context, turn_id=turn_id, tool_names=tool_names)
             result = run_agent(model, (*history, Message("user", prompt)), context, tools=tools,
                                resources=resources,
                                system_prompt=research_prompt(context, tools),
@@ -1659,7 +1664,7 @@ class ResearchSessions:
         with self._db() as db:
             return research_knowledge.review_link(db, link_id, decision)
 
-    def _tools(self, session_id, scope, context, turn_id=None):
+    def _tools(self, session_id, scope, context, turn_id=None, tool_names=None):
         def execute_search(arguments):
             from local_factor_search import run_search
 
@@ -1762,7 +1767,7 @@ class ResearchSessions:
                 raise ValueError("Provide evaluation.id")
             return self.get_evaluation(session_id, evaluation_id)
 
-        return (
+        tools = (
             *research_tools(context),
             Tool("recall_evidence", "Read up to six compatible training evidence records.", (), recall),
             Tool(
@@ -1824,6 +1829,17 @@ class ResearchSessions:
             Tool("get_pair_evaluation", "Read queued status or published metrics. Pass evaluation with its id field.",
                  ("evaluation",), get),
         )
+        if tool_names is not None:
+            if (isinstance(tool_names, (str, bytes)) or not isinstance(tool_names, (list, tuple))
+                    or any(not isinstance(name, str) or not name for name in tool_names)
+                    or len(set(tool_names)) != len(tool_names)):
+                raise ValueError("tool_names must be a list of distinct non-empty tool names")
+            selected = tuple(tool for tool in tools if tool.name in set(tool_names))
+            missing = sorted(set(tool_names) - {tool.name for tool in selected})
+            if missing:
+                raise ValueError(f"Unknown tool names: {missing}")
+            tools = selected
+        return tools
 
     def _evaluation(self, session_id, evaluation_id):
         with self._db() as db:

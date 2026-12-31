@@ -9,7 +9,7 @@ from datetime import date
 from time import monotonic
 from typing import Callable, Iterable, Literal, Protocol
 
-from .factor_dsl import EXPRESSION_OPS, expression_features, parse_expression, render_expression
+from .factor_dsl import EXPRESSION_OPS, expression_features, normalize_expression, parse_expression, render_expression
 from .research_context import research_prompt
 
 
@@ -57,6 +57,11 @@ class ResearchContext:
     as_of: date
     features: tuple[str, ...]
     instructions: str = ""
+    tool_feedback: str = "structured"
+
+    def __post_init__(self):
+        if self.tool_feedback not in ("legacy", "structured"):
+            raise ValueError("tool_feedback must be legacy or structured")
 
 
 @dataclass(frozen=True)
@@ -296,6 +301,53 @@ class RunResult:
         return self.messages[-1].content if self.status == "completed" else None
 
 
+class ToolExecutionError(ValueError):
+    """A structured, bounded tool error that is safe to return to the model."""
+
+    def __init__(self, message: str, *, code: str = "invalid_arguments", details: dict | None = None):
+        super().__init__(message)
+        self.code = code
+        self.details = details or {}
+
+
+FIELD_HINT_BYTES = 400
+
+
+def validation_error_details(expression: object, available: Iterable[str], message: str) -> dict:
+    """Return actionable but length-bounded feedback for invalid factor ASTs."""
+    available = sorted(set(available))
+    normalized = None
+    if isinstance(expression, dict):
+        try:
+            normalized = normalize_expression(expression)
+        except (ValueError, RecursionError):
+            normalized = None
+    used = expression_features(normalized) if isinstance(normalized, dict) else ()
+    missing = sorted(set(used).difference(available))
+    if not missing:
+        return {"retryable": True, "hint": "Correct the expression AST and retry with validate_expression."}
+    shown = []
+    used_bytes = 0
+    truncated = False
+    for name in available:
+        size = len(json.dumps(name, ensure_ascii=False).encode("utf-8")) + 2
+        if used_bytes + size > FIELD_HINT_BYTES:
+            truncated = True
+            break
+        shown.append(name)
+        used_bytes += size
+    hint = "Replace unavailable_features with names from available_fields."
+    if truncated:
+        hint += " Call list_features for the complete approved field list."
+    return {
+        "retryable": True,
+        "unavailable_features": missing,
+        "available_fields": shown,
+        "available_fields_truncated": truncated,
+        "hint": hint,
+    }
+
+
 def research_tools(context: ResearchContext) -> tuple[Tool, ...]:
     """Bind read-only tools to data selected by the caller for this turn."""
     features = frozenset(context.features)
@@ -304,7 +356,15 @@ def research_tools(context: ResearchContext) -> tuple[Tool, ...]:
         return {"as_of": context.as_of.isoformat(), "features": sorted(features)}
 
     def validate_expression(arguments):
-        tree = parse_expression(arguments["expression"], features)
+        try:
+            tree = parse_expression(arguments["expression"], features)
+        except ValueError as error:
+            if context.tool_feedback == "structured":
+                raise ToolExecutionError(
+                    str(error), code="invalid_arguments",
+                    details=validation_error_details(arguments["expression"], features, str(error)),
+                ) from None
+            raise
         return {"expression": tree, "rendered": render_expression(tree),
                 "features": list(expression_features(tree))}
 
@@ -338,6 +398,10 @@ def _tool_result(tool: Tool | None, call: ToolCall) -> dict:
                 or any(not isinstance(value, dict) for value in arguments.values())):
             raise ValueError(f"Expected object parameters: {', '.join(tool.object_parameters) or 'none'}")
         result = tool.execute(arguments)
+    except ToolExecutionError as error:
+        payload = {"code": error.code, "message": str(error)}
+        payload.update(error.details)
+        return {"ok": False, "error": payload}
     except (ValueError, RecursionError) as error:
         return {"ok": False, "error": {"code": "invalid_arguments", "message": str(error)}}
     except Exception:
