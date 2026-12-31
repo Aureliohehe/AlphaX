@@ -15,7 +15,10 @@ def _find_confirmation(db, scope, start, end, pending):
 
 
 def reserved_confirmation(db, scope, start, end):
-    return _find_confirmation(db, scope, start, end, False)
+    return _find_confirmation(db, scope, start, end, False) or db.execute("""
+        SELECT id FROM bench_windows WHERE window_start <= ? AND window_end >= ?
+        AND ((market=? AND universe=?) OR panel_sha256=?) LIMIT 1
+    """, (end, start, scope["market"], scope["universe"], scope["panel_sha256"])).fetchone()
 
 
 def pending_confirmation(db, scope, start, end):

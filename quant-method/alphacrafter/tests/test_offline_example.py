@@ -9,6 +9,14 @@ from .test_temporal import run_cli
 
 
 class OfflineExampleTests(unittest.TestCase):
+    def test_data_only_has_no_pipeline_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "input"
+            run_cli("run_offline_example.py", "--output-dir", output, "--data-only")
+            self.assertTrue((output / "features.csv").exists())
+            self.assertTrue((output / "calendar.csv").exists())
+            self.assertFalse((output / "pipeline").exists())
+
     def test_persistent_example_and_existing_output_protection(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "example"

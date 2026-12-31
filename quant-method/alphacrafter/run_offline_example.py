@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 
-def run(output: Path) -> None:
+def run(output: Path, *, data_only: bool = False) -> None:
     output = output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     dates = pd.bdate_range("2021-11-01", periods=100)
@@ -40,8 +40,11 @@ def run(output: Path) -> None:
     (output / "README.txt").write_text(
         "SYNTHETIC DATA ONLY. Labels intentionally depend on feature_x.\n"
         "Returns validate software execution, not investment performance.\n"
-        "Inspect status.json, manifest.json, artifacts.json and trader/selection.json under pipeline/.\n"
+        + ("" if data_only else "Inspect status.json, manifest.json, artifacts.json and trader/selection.json under pipeline/.\n")
     )
+    if data_only:
+        print(f"Synthetic panel and calendar: {output}")
+        return
     day = lambda index: str(dates[index].date())
     subprocess.run([
         sys.executable, str(Path(__file__).with_name("run_pipeline.py")),
@@ -61,5 +64,6 @@ def run(output: Path) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, required=True, help="New directory; never overwritten")
+    parser.add_argument("--data-only", action="store_true", help="Build fixtures without evaluating any windows")
     args = parser.parse_args()
-    run(args.output_dir)
+    run(args.output_dir, data_only=args.data_only)

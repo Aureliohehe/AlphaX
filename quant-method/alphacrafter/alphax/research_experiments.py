@@ -19,7 +19,7 @@ from .holdout_firewall import SCHEMA as HOLDOUT_SCHEMA
 from .research_knowledge import SCHEMA as KNOWLEDGE_SCHEMA, backfill_knowledge
 
 
-EXPERIMENT_SCHEMA_VERSION = 7
+EXPERIMENT_SCHEMA_VERSION = 8
 
 PLAN_STATUSES = ("awaiting_confirmation", "approved", "rejected", "superseded", "stale")
 RUN_STATUSES = ("idle", "queued", "running", "completed", "failed", "cancelled")
@@ -163,6 +163,12 @@ _EXPERIMENT_TABLES = (
     )
     """,
     HOLDOUT_SCHEMA,
+    """
+    CREATE TABLE IF NOT EXISTS bench_windows(
+        id TEXT PRIMARY KEY, market TEXT NOT NULL, universe TEXT NOT NULL,
+        panel_sha256 TEXT NOT NULL, window_start TEXT NOT NULL, window_end TEXT NOT NULL
+    )
+    """,
     *KNOWLEDGE_SCHEMA,
     """
     CREATE TABLE IF NOT EXISTS factor_pool_runs(
