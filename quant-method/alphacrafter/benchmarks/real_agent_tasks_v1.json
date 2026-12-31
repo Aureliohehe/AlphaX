@@ -1,0 +1,96 @@
+{
+  "task_set_version": "alphax-real-agent-tasks-v1",
+  "description": "Small real-model research task set with explicit success criteria. Dry-run estimates never contact a provider; --live-llm --confirm-paid are both required to execute.",
+  "dataset": {
+    "sessions": 60,
+    "assets": 8,
+    "seed": 71,
+    "train_end_index": 45,
+    "universe": "benchmark-real-agent",
+    "fields": ["return_5d", "volatility_20d", "volume_ratio"]
+  },
+  "memory": {
+    "expression": {"op": "negate", "input": {"op": "ts_std", "feature": "volatility_20d", "window": 20}},
+    "hypothesis": "Stocks with lower 20-session volatility tend to have higher next-session open-to-close returns.",
+    "direction": 1,
+    "horizon": 1,
+    "mean_daily_rank_ic": 0.045,
+    "rank_icir": 0.5,
+    "coverage": 0.98
+  },
+  "default_repeats": 1,
+  "baseline": {
+    "id": "single_shot_no_tools",
+    "description": "Same model, prompt, and pinned context, but one model call with no tools and no iterative loop.",
+    "model_calls": 1,
+    "tool_calls": 0,
+    "seconds": 90
+  },
+  "tasks": [
+    {
+      "id": "multi_step_validation",
+      "scenario": "multi_step_validation",
+      "category": "multi_step_tools",
+      "prompt": "Use list_features to list the approved fields. Then use validate_expression on {\"op\":\"negate\",\"input\":{\"op\":\"ts_std\",\"feature\":\"return_5d\",\"window\":5}}. Report the rendered expression and the input feature used.",
+      "limits": {"model_calls": 6, "tool_calls": 6, "seconds": 90},
+      "success_criteria": [
+        "turn status is completed",
+        "one successful list_features call and one successful validate_expression call",
+        "validated rendered expression contains ts_std, return_5d and 5",
+        "final answer mentions return_5d and ts_std"
+      ]
+    },
+    {
+      "id": "tool_error_repair",
+      "scenario": "tool_error_repair",
+      "category": "error_recovery",
+      "prompt": "First call validate_expression with {\"op\":\"ts_std\",\"feature\":\"future_return\",\"window\":20}. It must fail because future_return is unavailable. Then call validate_expression with a corrected low-volatility expression that uses only an approved field, and report the corrected rendered expression and feature.",
+      "limits": {"model_calls": 6, "tool_calls": 6, "seconds": 90},
+      "success_criteria": [
+        "turn status is completed",
+        "a failed validate_expression call for future_return is followed by a successful validate_expression call",
+        "corrected validation uses only approved fields and a volatility/rolling operator",
+        "final answer mentions the corrected approved field"
+      ]
+    },
+    {
+      "id": "historical_evidence_use",
+      "scenario": "historical_evidence_use",
+      "category": "history_evidence",
+      "prompt": "Use recall_evidence to find prior training evidence about a volatility factor. Report the evidence_id and the original expression. Then call validate_expression on a variant that changes only the window or sign of that evidence factor, and report the validated rendered variant.",
+      "limits": {"model_calls": 5, "tool_calls": 5, "seconds": 90},
+      "success_criteria": [
+        "turn status is completed",
+        "recall_evidence result contains the seeded evidence_id and volatility_20d expression",
+        "a successful validate_expression call uses volatility_20d and a window/sign variant",
+        "final answer cites the evidence_id and mentions volatility_20d"
+      ]
+    },
+    {
+      "id": "hypothesis_generation",
+      "scenario": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "prompt": "Create a testable research plan with propose_research_plan using the pinned session scope. Compare the control expression {\"op\":\"feature\",\"feature\":\"return_5d\"} against the variant {\"op\":\"negate\",\"input\":{\"op\":\"ts_std\",\"feature\":\"volatility_20d\",\"window\":20}}. Use hypothesis text explaining that lower volatility may predict higher next-session returns, prediction_horizons [\"1d\"], metrics [\"rank_ic\",\"coverage\",\"turnover\"], primary_metric {\"horizon\":\"1d\",\"metric\":\"rank_ic\",\"role\":\"delta\"}, and a non-empty falsification_criteria. Report the created experiment ID.",
+      "limits": {"model_calls": 5, "tool_calls": 4, "seconds": 90},
+      "success_criteria": [
+        "turn status is completed",
+        "propose_research_plan succeeds and creates one awaiting_confirmation experiment",
+        "stored plan has pinned market/universe/as_of/train window, distinct valid control/variant, required horizons/metrics/primary_metric and non-empty falsification_criteria",
+        "final answer cites the created experiment ID"
+      ]
+    },
+    {
+      "id": "budgeted_completion",
+      "scenario": "budgeted_completion",
+      "category": "budget_completion",
+      "prompt": "Strict budget: at most 2 model calls and 2 tool calls. Call list_features exactly once, then answer with the information cutoff date and all approved field names. Do not call any other tool.",
+      "limits": {"model_calls": 2, "tool_calls": 2, "seconds": 60},
+      "success_criteria": [
+        "turn status is completed, not budget_exhausted",
+        "reported model calls <= 2 and tool calls <= 2",
+        "one successful list_features call",
+        "final answer contains the as_of date and every approved field name"
+      ]
+    }
+  ]
+}
