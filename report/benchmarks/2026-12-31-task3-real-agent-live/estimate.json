@@ -1,0 +1,132 @@
+{
+  "task_set_version": "alphax-real-agent-tasks-v1",
+  "task_set_sha256": "d5093132a97f1fd96534e25914f33605c16018e0e850875f29c3c69c8a74535b",
+  "model": "deepseek-chat",
+  "repeats": 1,
+  "max_requests": 29,
+  "max_completion_tokens": 58000,
+  "conservative_input_token_bound": 218130,
+  "pricing_assumption": {
+    "input_per_million": 0.15,
+    "output_per_million": 0.6
+  },
+  "estimated_cost_usd": 0.0675195,
+  "per_task_arm": [
+    {
+      "task_id": "multi_step_validation",
+      "category": "multi_step_tools",
+      "arm": "agent",
+      "max_model_calls_per_run": 6,
+      "repeats": 1,
+      "max_requests": 6,
+      "first_prompt_token_estimate": 1517,
+      "max_completion_tokens": 12000,
+      "conservative_input_token_bound": 61602
+    },
+    {
+      "task_id": "multi_step_validation",
+      "category": "multi_step_tools",
+      "arm": "single_shot_baseline",
+      "max_model_calls_per_run": 1,
+      "repeats": 1,
+      "max_requests": 1,
+      "first_prompt_token_estimate": 487,
+      "max_completion_tokens": 2000,
+      "conservative_input_token_bound": 487
+    },
+    {
+      "task_id": "tool_error_repair",
+      "category": "error_recovery",
+      "arm": "agent",
+      "max_model_calls_per_run": 6,
+      "repeats": 1,
+      "max_requests": 6,
+      "first_prompt_token_estimate": 1540,
+      "max_completion_tokens": 12000,
+      "conservative_input_token_bound": 61740
+    },
+    {
+      "task_id": "tool_error_repair",
+      "category": "error_recovery",
+      "arm": "single_shot_baseline",
+      "max_model_calls_per_run": 1,
+      "repeats": 1,
+      "max_requests": 1,
+      "first_prompt_token_estimate": 509,
+      "max_completion_tokens": 2000,
+      "conservative_input_token_bound": 509
+    },
+    {
+      "task_id": "historical_evidence_use",
+      "category": "history_evidence",
+      "arm": "agent",
+      "max_model_calls_per_run": 5,
+      "repeats": 1,
+      "max_requests": 5,
+      "first_prompt_token_estimate": 1530,
+      "max_completion_tokens": 10000,
+      "conservative_input_token_bound": 42650
+    },
+    {
+      "task_id": "historical_evidence_use",
+      "category": "history_evidence",
+      "arm": "single_shot_baseline",
+      "max_model_calls_per_run": 1,
+      "repeats": 1,
+      "max_requests": 1,
+      "first_prompt_token_estimate": 500,
+      "max_completion_tokens": 2000,
+      "conservative_input_token_bound": 500
+    },
+    {
+      "task_id": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "arm": "agent",
+      "max_model_calls_per_run": 5,
+      "repeats": 1,
+      "max_requests": 5,
+      "first_prompt_token_estimate": 1613,
+      "max_completion_tokens": 10000,
+      "conservative_input_token_bound": 43065
+    },
+    {
+      "task_id": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "arm": "single_shot_baseline",
+      "max_model_calls_per_run": 1,
+      "repeats": 1,
+      "max_requests": 1,
+      "first_prompt_token_estimate": 583,
+      "max_completion_tokens": 2000,
+      "conservative_input_token_bound": 583
+    },
+    {
+      "task_id": "budgeted_completion",
+      "category": "budget_completion",
+      "arm": "agent",
+      "max_model_calls_per_run": 2,
+      "repeats": 1,
+      "max_requests": 2,
+      "first_prompt_token_estimate": 1508,
+      "max_completion_tokens": 4000,
+      "conservative_input_token_bound": 6516
+    },
+    {
+      "task_id": "budgeted_completion",
+      "category": "budget_completion",
+      "arm": "single_shot_baseline",
+      "max_model_calls_per_run": 1,
+      "repeats": 1,
+      "max_requests": 1,
+      "first_prompt_token_estimate": 478,
+      "max_completion_tokens": 2000,
+      "conservative_input_token_bound": 478
+    }
+  ],
+  "assumptions": [
+    "request count is an upper bound from RunLimits model_calls; actual calls may be lower",
+    "completion tokens are capped at 2000 per request by ChatCompletionsModel",
+    "input token bound assumes 2000 response tokens + 1500 tool-output tokens added per previous call",
+    "pricing is only computed when explicit per-million input/output prices are supplied"
+  ]
+}

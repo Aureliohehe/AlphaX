@@ -42,7 +42,7 @@ python quant-method/alphacrafter/run_benchmark.py --mode full --output-dir /tmp/
 
 - [Runtime 统一资源治理](../../docs/alphacrafter/12_RUNTIME_RESOURCE_GOVERNANCE.md)：共享模型调用预算、摘要子预算、Token 事后守卫、完整 usage/失败调用追踪，compaction 未记账调用/Token 归零。
 - [DSL 滚动算子性能](../../docs/alphacrafter/13_DSL_ROLLING_PERFORMANCE.md)：`ts_rank`/`ts_slope`/`ts_rsquare`/`ts_resi` 分块向量化，多形状矩阵与语义一致性报告；`run_dsl_benchmark.py` 可复测。
-- [真实研究 Agent 评估](../../docs/alphacrafter/14_REAL_AGENT_EVALUATION.md)：固定 5 任务真实模型评估任务集、单轮基线、成功标准与付费确认门禁；默认仅输出估算，不调用 provider。
+- [真实研究 Agent 评估](../../docs/alphacrafter/14_REAL_AGENT_EVALUATION.md)：固定 5 任务真实模型评估任务集、单轮基线、成功标准与付费确认门禁；默认仅输出估算，不调用 provider。已执行 repeats=1 的真实结果、实际费用与失败分析见[执行报告](../../docs/alphacrafter/15_REAL_AGENT_EVALUATION_RESULTS.md)。
 - 优化后联合基线：`report/benchmarks/2026-12-31-post-optimization-full/`（full 242 行、0 失败）。
 
 ## 固定预算批量候选研究

@@ -1,0 +1,72 @@
+{
+  "verified_at_utc": "2026-12-31T12:58:22.068887+00:00",
+  "provider": "DeepSeek OpenAI-compatible API",
+  "models_endpoint_checked": true,
+  "available_models": [
+    {
+      "id": "deepseek-flash",
+      "name": "DeepSeek-V4.1-Flash-1214"
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "name": "DeepSeek-V4-Pro-0813"
+    }
+  ],
+  "selected_model": "deepseek-flash",
+  "provider_model_name": "DeepSeek-V4.1-Flash-1214",
+  "pricing_source": "https://api-docs.deepseek.com/quick_start/pricing (fetched 2026-12-31 UTC)",
+  "pricing_phase": "off-peak (2026-12-31 12:57 UTC Thursday; peak hours 01-04,06-10 UTC Mon-Fri)",
+  "pricing_usd_per_million": {
+    "input_cache_miss_offpeak": 0.15,
+    "input_cache_hit_offpeak": 0.003,
+    "output_offpeak": 0.6,
+    "input_cache_miss_peak": 0.3,
+    "input_cache_hit_peak": 0.006,
+    "output_peak": 1.2
+  },
+  "budget_config": {
+    "per_request_max_tokens": 2000,
+    "task_limits": {
+      "multi_step_validation": {
+        "model_calls": 6,
+        "tool_calls": 6,
+        "seconds": 90
+      },
+      "tool_error_repair": {
+        "model_calls": 6,
+        "tool_calls": 6,
+        "seconds": 90
+      },
+      "historical_evidence_use": {
+        "model_calls": 5,
+        "tool_calls": 5,
+        "seconds": 90
+      },
+      "hypothesis_generation": {
+        "model_calls": 5,
+        "tool_calls": 4,
+        "seconds": 90
+      },
+      "budgeted_completion": {
+        "model_calls": 2,
+        "tool_calls": 2,
+        "seconds": 60
+      },
+      "single_shot_baseline": {
+        "model_calls": 1,
+        "tool_calls": 0,
+        "seconds": 90
+      }
+    },
+    "max_requests": 29,
+    "max_completion_tokens": 58000,
+    "conservative_input_token_bound": 218130,
+    "pricing_assumption_used_in_estimate": {
+      "input_per_million": 0.15,
+      "output_per_million": 0.6
+    },
+    "estimated_cost_usd_offpeak_bound": 0.0675195,
+    "estimated_cost_usd_peak_bound": 0.135039,
+    "repeats": 1
+  }
+}

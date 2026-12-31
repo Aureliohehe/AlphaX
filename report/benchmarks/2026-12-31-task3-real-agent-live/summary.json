@@ -1,0 +1,1445 @@
+{
+  "benchmark_version": "real-agent-benchmark-v1",
+  "task_set_version": "alphax-real-agent-tasks-v1",
+  "task_set_sha256": "d5093132a97f1fd96534e25914f33605c16018e0e850875f29c3c69c8a74535b",
+  "model_kind": "live",
+  "model_name": "deepseek-flash",
+  "repeats": 1,
+  "started_at": "2026-12-31T12:58:26.839406+00:00",
+  "finished_at": "2026-12-31T12:58:48.340488+00:00",
+  "duration_s": 21.501087384998755,
+  "row_count": 10,
+  "arms": {
+    "agent": {
+      "rows": 5,
+      "success_rate": 1.0,
+      "metrics": {
+        "model_calls": {
+          "n": 5,
+          "mean": 2.4,
+          "median": 2.0,
+          "stdev": 0.5477225575051661,
+          "min": 2.0,
+          "max": 3.0
+        },
+        "tool_calls": {
+          "n": 5,
+          "mean": 1.8,
+          "median": 2.0,
+          "stdev": 0.8366600265340756,
+          "min": 1.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 5,
+          "mean": 0.06666666666666667,
+          "median": 0.0,
+          "stdev": 0.14907119849998599,
+          "min": 0.0,
+          "max": 0.3333333333333333
+        },
+        "tool_success_rate": {
+          "n": 5,
+          "mean": 0.9333333333333332,
+          "median": 1.0,
+          "stdev": 0.14907119849998599,
+          "min": 0.6666666666666666,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 5,
+          "mean": 5269.8,
+          "median": 6204.0,
+          "stdev": 1927.3189149697048,
+          "min": 2436.0,
+          "max": 6972.0
+        },
+        "prompt_tokens": {
+          "n": 5,
+          "mean": 4860.6,
+          "median": 5466.0,
+          "stdev": 1715.3567558965685,
+          "min": 2340.0,
+          "max": 6517.0
+        },
+        "completion_tokens": {
+          "n": 5,
+          "mean": 409.2,
+          "median": 455.0,
+          "stdev": 257.6969149989964,
+          "min": 96.0,
+          "max": 738.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 5,
+          "mean": 3763.2,
+          "median": 3968.0,
+          "stdev": 1865.0263268919289,
+          "min": 1792.0,
+          "max": 5760.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 5,
+          "mean": 1097.4,
+          "median": 757.0,
+          "stdev": 627.3633715798205,
+          "min": 548.0,
+          "max": 2004.0
+        },
+        "duration_ms": {
+          "n": 5,
+          "mean": 2456.6300590002356,
+          "median": 2685.3180620000785,
+          "stdev": 974.2209071201745,
+          "min": 1237.6980379995075,
+          "max": 3558.3973820012034
+        },
+        "status_completed": {
+          "n": 5,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    },
+    "single_shot_baseline": {
+      "rows": 5,
+      "success_rate": 0.0,
+      "metrics": {
+        "model_calls": {
+          "n": 5,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 5,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": 0.0,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 5,
+          "mean": 597.6,
+          "median": 601.0,
+          "stdev": 148.47322991031078,
+          "min": 400.0,
+          "max": 789.0
+        },
+        "prompt_tokens": {
+          "n": 5,
+          "mean": 364.0,
+          "median": 347.0,
+          "stdev": 37.93415347678132,
+          "min": 339.0,
+          "max": 431.0
+        },
+        "completion_tokens": {
+          "n": 5,
+          "mean": 233.6,
+          "median": 247.0,
+          "stdev": 137.60377901787436,
+          "min": 53.0,
+          "max": 433.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 5,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": 90.50966799187809,
+          "min": 0.0,
+          "max": 256.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 5,
+          "mean": 236.0,
+          "median": 219.0,
+          "stdev": 65.23036102920173,
+          "min": 175.0,
+          "max": 347.0
+        },
+        "duration_ms": {
+          "n": 5,
+          "mean": 1605.8080372000404,
+          "median": 1466.1386190000485,
+          "stdev": 939.4850578396329,
+          "min": 653.2998369984853,
+          "max": 3171.7879380012164
+        },
+        "status_completed": {
+          "n": 5,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": 0.0,
+          "min": 1.0,
+          "max": 1.0
+        }
+      }
+    }
+  },
+  "cases": [
+    {
+      "arm": "agent",
+      "task_id": "budgeted_completion",
+      "category": "budget_completion",
+      "repeats": 1,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 96.0,
+          "median": 96.0,
+          "stdev": null,
+          "min": 96.0,
+          "max": 96.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 1237.6980379995075,
+          "median": 1237.6980379995075,
+          "stdev": null,
+          "min": 1237.6980379995075,
+          "max": 1237.6980379995075
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": null,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 1792.0,
+          "median": 1792.0,
+          "stdev": null,
+          "min": 1792.0,
+          "max": 1792.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 548.0,
+          "median": 548.0,
+          "stdev": null,
+          "min": 548.0,
+          "max": 548.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 2340.0,
+          "median": 2340.0,
+          "stdev": null,
+          "min": 2340.0,
+          "max": 2340.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 2436.0,
+          "median": 2436.0,
+          "stdev": null,
+          "min": 2436.0,
+          "max": 2436.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "agent",
+      "task_id": "historical_evidence_use",
+      "category": "history_evidence",
+      "repeats": 1,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 455.0,
+          "median": 455.0,
+          "stdev": null,
+          "min": 455.0,
+          "max": 455.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 2685.3180620000785,
+          "median": 2685.3180620000785,
+          "stdev": null,
+          "min": 2685.3180620000785,
+          "max": 2685.3180620000785
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": null,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 5760.0,
+          "median": 5760.0,
+          "stdev": null,
+          "min": 5760.0,
+          "max": 5760.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 757.0,
+          "median": 757.0,
+          "stdev": null,
+          "min": 757.0,
+          "max": 757.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 6517.0,
+          "median": 6517.0,
+          "stdev": null,
+          "min": 6517.0,
+          "max": 6517.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": null,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "tool_error_rate": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 6972.0,
+          "median": 6972.0,
+          "stdev": null,
+          "min": 6972.0,
+          "max": 6972.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "agent",
+      "task_id": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "repeats": 1,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 738.0,
+          "median": 738.0,
+          "stdev": null,
+          "min": 738.0,
+          "max": 738.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 3121.362011999736,
+          "median": 3121.362011999736,
+          "stdev": null,
+          "min": 3121.362011999736,
+          "max": 3121.362011999736
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": null,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 3968.0,
+          "median": 3968.0,
+          "stdev": null,
+          "min": 3968.0,
+          "max": 3968.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 1498.0,
+          "median": 1498.0,
+          "stdev": null,
+          "min": 1498.0,
+          "max": 1498.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 5466.0,
+          "median": 5466.0,
+          "stdev": null,
+          "min": 5466.0,
+          "max": 5466.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_error_rate": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 6204.0,
+          "median": 6204.0,
+          "stdev": null,
+          "min": 6204.0,
+          "max": 6204.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "agent",
+      "task_id": "multi_step_validation",
+      "category": "multi_step_tools",
+      "repeats": 1,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 212.0,
+          "median": 212.0,
+          "stdev": null,
+          "min": 212.0,
+          "max": 212.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 1680.374801000653,
+          "median": 1680.374801000653,
+          "stdev": null,
+          "min": 1680.374801000653,
+          "max": 1680.374801000653
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": null,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 1920.0,
+          "median": 1920.0,
+          "stdev": null,
+          "min": 1920.0,
+          "max": 1920.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 2004.0,
+          "median": 2004.0,
+          "stdev": null,
+          "min": 2004.0,
+          "max": 2004.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 3924.0,
+          "median": 3924.0,
+          "stdev": null,
+          "min": 3924.0,
+          "max": 3924.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 2.0,
+          "median": 2.0,
+          "stdev": null,
+          "min": 2.0,
+          "max": 2.0
+        },
+        "tool_error_rate": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 4136.0,
+          "median": 4136.0,
+          "stdev": null,
+          "min": 4136.0,
+          "max": 4136.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "agent",
+      "task_id": "tool_error_repair",
+      "category": "error_recovery",
+      "repeats": 1,
+      "success_rate": 1.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 545.0,
+          "median": 545.0,
+          "stdev": null,
+          "min": 545.0,
+          "max": 545.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 3558.3973820012034,
+          "median": 3558.3973820012034,
+          "stdev": null,
+          "min": 3558.3973820012034,
+          "max": 3558.3973820012034
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": null,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 5376.0,
+          "median": 5376.0,
+          "stdev": null,
+          "min": 5376.0,
+          "max": 5376.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 680.0,
+          "median": 680.0,
+          "stdev": null,
+          "min": 680.0,
+          "max": 680.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 6056.0,
+          "median": 6056.0,
+          "stdev": null,
+          "min": 6056.0,
+          "max": 6056.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 3.0,
+          "median": 3.0,
+          "stdev": null,
+          "min": 3.0,
+          "max": 3.0
+        },
+        "tool_error_rate": {
+          "n": 1,
+          "mean": 0.3333333333333333,
+          "median": 0.3333333333333333,
+          "stdev": null,
+          "min": 0.3333333333333333,
+          "max": 0.3333333333333333
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_success_rate": {
+          "n": 1,
+          "mean": 0.6666666666666666,
+          "median": 0.6666666666666666,
+          "stdev": null,
+          "min": 0.6666666666666666,
+          "max": 0.6666666666666666
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 6601.0,
+          "median": 6601.0,
+          "stdev": null,
+          "min": 6601.0,
+          "max": 6601.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "single_shot_baseline",
+      "task_id": "budgeted_completion",
+      "category": "budget_completion",
+      "repeats": 1,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 181.0,
+          "median": 181.0,
+          "stdev": null,
+          "min": 181.0,
+          "max": 181.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 1466.1386190000485,
+          "median": 1466.1386190000485,
+          "stdev": null,
+          "min": 1466.1386190000485,
+          "max": 1466.1386190000485
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": null,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 211.0,
+          "median": 211.0,
+          "stdev": null,
+          "min": 211.0,
+          "max": 211.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 339.0,
+          "median": 339.0,
+          "stdev": null,
+          "min": 339.0,
+          "max": 339.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 520.0,
+          "median": 520.0,
+          "stdev": null,
+          "min": 520.0,
+          "max": 520.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "single_shot_baseline",
+      "task_id": "historical_evidence_use",
+      "category": "history_evidence",
+      "repeats": 1,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 53.0,
+          "median": 53.0,
+          "stdev": null,
+          "min": 53.0,
+          "max": 53.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 653.2998369984853,
+          "median": 653.2998369984853,
+          "stdev": null,
+          "min": 653.2998369984853,
+          "max": 653.2998369984853
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": null,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 219.0,
+          "median": 219.0,
+          "stdev": null,
+          "min": 219.0,
+          "max": 219.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 347.0,
+          "median": 347.0,
+          "stdev": null,
+          "min": 347.0,
+          "max": 347.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 400.0,
+          "median": 400.0,
+          "stdev": null,
+          "min": 400.0,
+          "max": 400.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "single_shot_baseline",
+      "task_id": "hypothesis_generation",
+      "category": "hypothesis_generation",
+      "repeats": 1,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 247.0,
+          "median": 247.0,
+          "stdev": null,
+          "min": 247.0,
+          "max": 247.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 1228.8855999995576,
+          "median": 1228.8855999995576,
+          "stdev": null,
+          "min": 1228.8855999995576,
+          "max": 1228.8855999995576
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 256.0,
+          "median": 256.0,
+          "stdev": null,
+          "min": 256.0,
+          "max": 256.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 175.0,
+          "median": 175.0,
+          "stdev": null,
+          "min": 175.0,
+          "max": 175.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 431.0,
+          "median": 431.0,
+          "stdev": null,
+          "min": 431.0,
+          "max": 431.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 678.0,
+          "median": 678.0,
+          "stdev": null,
+          "min": 678.0,
+          "max": 678.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "single_shot_baseline",
+      "task_id": "multi_step_validation",
+      "category": "multi_step_tools",
+      "repeats": 1,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 254.0,
+          "median": 254.0,
+          "stdev": null,
+          "min": 254.0,
+          "max": 254.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 1508.9281920008943,
+          "median": 1508.9281920008943,
+          "stdev": null,
+          "min": 1508.9281920008943,
+          "max": 1508.9281920008943
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 347.0,
+          "median": 347.0,
+          "stdev": null,
+          "min": 347.0,
+          "max": 347.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 347.0,
+          "median": 347.0,
+          "stdev": null,
+          "min": 347.0,
+          "max": 347.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 601.0,
+          "median": 601.0,
+          "stdev": null,
+          "min": 601.0,
+          "max": 601.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    },
+    {
+      "arm": "single_shot_baseline",
+      "task_id": "tool_error_repair",
+      "category": "error_recovery",
+      "repeats": 1,
+      "success_rate": 0.0,
+      "status_counts": {
+        "ok": 1
+      },
+      "metrics": {
+        "completion_tokens": {
+          "n": 1,
+          "mean": 433.0,
+          "median": 433.0,
+          "stdev": null,
+          "min": 433.0,
+          "max": 433.0
+        },
+        "duration_ms": {
+          "n": 1,
+          "mean": 3171.7879380012164,
+          "median": 3171.7879380012164,
+          "stdev": null,
+          "min": 3171.7879380012164,
+          "max": 3171.7879380012164
+        },
+        "missing_usage_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "model_calls": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "prompt_cache_hit_tokens": {
+          "n": 1,
+          "mean": 128.0,
+          "median": 128.0,
+          "stdev": null,
+          "min": 128.0,
+          "max": 128.0
+        },
+        "prompt_cache_miss_tokens": {
+          "n": 1,
+          "mean": 228.0,
+          "median": 228.0,
+          "stdev": null,
+          "min": 228.0,
+          "max": 228.0
+        },
+        "prompt_tokens": {
+          "n": 1,
+          "mean": 356.0,
+          "median": 356.0,
+          "stdev": null,
+          "min": 356.0,
+          "max": 356.0
+        },
+        "status_completed": {
+          "n": 1,
+          "mean": 1.0,
+          "median": 1.0,
+          "stdev": null,
+          "min": 1.0,
+          "max": 1.0
+        },
+        "tool_calls": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_error_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "tool_errors": {
+          "n": 1,
+          "mean": 0.0,
+          "median": 0.0,
+          "stdev": null,
+          "min": 0.0,
+          "max": 0.0
+        },
+        "tool_success_rate": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        },
+        "total_tokens": {
+          "n": 1,
+          "mean": 789.0,
+          "median": 789.0,
+          "stdev": null,
+          "min": 789.0,
+          "max": 789.0
+        },
+        "usage_complete": {
+          "n": 0,
+          "mean": null,
+          "median": null,
+          "stdev": null,
+          "min": null,
+          "max": null
+        }
+      }
+    }
+  ],
+  "failures": []
+}

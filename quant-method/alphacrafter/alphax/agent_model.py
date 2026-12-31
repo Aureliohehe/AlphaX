@@ -114,7 +114,8 @@ def _read_reply(response, control: RunControl) -> Iterable[TextDelta | ModelRepl
                 raise ModelError("Provider reported an error during streaming")
             if chunk.get("usage") is not None:
                 usage = {key: value for key, value in chunk["usage"].items()
-                         if key in ("prompt_tokens", "completion_tokens", "total_tokens")
+                         if key in ("prompt_tokens", "completion_tokens", "total_tokens",
+                                    "prompt_cache_hit_tokens", "prompt_cache_miss_tokens")
                          and type(value) is int and value >= 0}
             choices = chunk["choices"]
             if not choices:

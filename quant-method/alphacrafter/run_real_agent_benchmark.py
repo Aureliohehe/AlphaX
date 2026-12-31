@@ -24,7 +24,7 @@ from alphax.real_agent import (  # noqa: E402
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--model", default="deepseek-chat")
+    parser.add_argument("--model", default="deepseek-flash")
     parser.add_argument("--base-url", default="",
                         help="Optional OpenAI-compatible base URL; requires ALPHAX_LLM_API_KEY.")
     parser.add_argument("--repeats", type=int, default=None)

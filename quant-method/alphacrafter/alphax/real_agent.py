@@ -474,6 +474,7 @@ def _score_task(task: dict, spec: dict, fixture: dict, sessions, session_id, tur
 def _metrics_from_run(events, metrics_trace: dict, duration_s: float) -> dict:
     terminal = _terminal_event(events)
     usage = _usage_from_terminal(terminal, events)
+    cache = _provider_cache_metrics(events)
     return {
         "model_calls": int(terminal.get("model_calls", 0)),
         "tool_calls": int(terminal.get("tool_calls", 0)),
@@ -481,10 +482,34 @@ def _metrics_from_run(events, metrics_trace: dict, duration_s: float) -> dict:
         "prompt_tokens": usage.get("prompt_tokens") if usage.get("complete") else None,
         "completion_tokens": usage.get("completion_tokens") if usage.get("complete") else None,
         "total_tokens": usage.get("total_tokens") if usage.get("complete") else None,
+        **cache,
         "missing_usage_calls": usage.get("missing_usage_calls", 0),
         "usage_complete": bool(usage.get("complete")),
         "duration_ms": duration_s * 1000.0,
         "status_completed": int(terminal.get("status") == "completed"),
+    }
+
+
+def _provider_cache_metrics(events) -> dict:
+    prompt_cache_hit = prompt_cache_miss = 0
+    seen_hit = seen_miss = False
+    for event in events:
+        kind = event.kind if hasattr(event, "kind") else event["kind"]
+        if kind != "model_finished":
+            continue
+        data = event.data if hasattr(event, "data") else event["data"]
+        usage = data.get("usage")
+        if not isinstance(usage, dict):
+            continue
+        if type(usage.get("prompt_cache_hit_tokens")) is int:
+            prompt_cache_hit += usage["prompt_cache_hit_tokens"]
+            seen_hit = True
+        if type(usage.get("prompt_cache_miss_tokens")) is int:
+            prompt_cache_miss += usage["prompt_cache_miss_tokens"]
+            seen_miss = True
+    return {
+        "prompt_cache_hit_tokens": prompt_cache_hit if seen_hit else None,
+        "prompt_cache_miss_tokens": prompt_cache_miss if seen_miss else None,
     }
 
 
@@ -638,8 +663,9 @@ def _summarize(meta: dict, rows: list[dict]) -> dict:
             "metrics": {
                 name: _describe([row.get("metrics", {}).get(name) for row in arm_rows])
                 for name in ("model_calls", "tool_calls", "tool_error_rate", "tool_success_rate",
-                             "total_tokens", "prompt_tokens", "completion_tokens", "duration_ms",
-                             "status_completed")
+                             "total_tokens", "prompt_tokens", "completion_tokens",
+                             "prompt_cache_hit_tokens", "prompt_cache_miss_tokens",
+                             "duration_ms", "status_completed")
             },
         }
     return {**meta, "row_count": len(rows), "arms": arms, "cases": cases,

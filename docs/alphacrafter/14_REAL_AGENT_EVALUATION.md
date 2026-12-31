@@ -1,6 +1,6 @@
 # 14 真实研究 Agent 评估（任务集、基线、成本与待确认执行）
 
-本文记录 Task 3：为真实模型建立小规模、成功标准明确的研究任务集、基线、评分与成本门禁。**截至本提交，没有发起任何付费真实模型请求**；`report/benchmarks/2026-12-31-task3-real-agent/estimate.json` 是 dry-run 估算结果，等待确认后再执行。
+本文记录 Task 3：为真实模型建立小规模、成功标准明确的研究任务集、基线、评分与成本门禁。**执行后更新：用户批准后已执行 repeats=1 的真实模型评估（`deepseek-flash` / DeepSeek-V4.1-Flash-1214），原始结果、实际费用与失败根因见 [15 真实 Agent 评估执行报告](15_REAL_AGENT_EVALUATION_RESULTS.md)**。以下保留执行前的设计、任务集、基线与门禁说明；`estimate.json` 已按实际模型和核实后的 off-peak 单价更新为执行前估算记录。
 
 - 任务集：`quant-method/alphacrafter/benchmarks/real_agent_tasks_v1.json`（`alphax-real-agent-tasks-v1`，SHA-256 `d5093132a97f1fd96534e25914f33605c16018e0e850875f29c3c69c8a74535b`）
 - 实现：`quant-method/alphacrafter/alphax/real_agent.py`
@@ -60,11 +60,11 @@ CLI 默认是 dry-run：不提供 `--confirm-paid` 时不会调用 provider，�
 - **最大请求数：29**（Agent 24 + 基线 5）
 - **最大 completion Token：58,000**（29 × 每次模型请求 `max_tokens=2000`）
 - **保守 input Token 上界：218,130**（按每次后续调用最多增加 2,000 输出 Token + 1,500 工具输出 Token 估算；不是精确预测）
-- **费用估算**：仓库未内置 provider 价格表，必须由用户确认实际计费单价。按示例假设 **$0.27 / 百万 input Token、$1.10 / 百万 output Token** 计算，保守上界为
-  `218,130 × 0.27 / 1e6 + 58,000 × 1.10 / 1e6 = $0.1227`（约 0.12 美元）。
-  实际费用取决于真实调用次数、缓存/折扣和 provider 当期计费，通常低于该上界；若按上述价格执行 1 轮，建议按 **≤ $0.13** 预留额度，并在 `--input-cost-per-million`/`--output-cost-per-million` 中传入确认后的真实单价。
+- **费用估算**：执行前核实了 DeepSeek `/models` 与官方价格页（2026-12-31 UTC，off-peak 时段）：实际模型为 `deepseek-flash`（DeepSeek-V4.1-Flash-1214），off-peak 输入 cache hit `$0.003/M`、cache miss `$0.15/M`、输出 `$0.60/M`；按全部 cache miss 保守计算，
+  `218,130 × 0.15 / 1e6 + 58,000 × 0.60 / 1e6 = $0.0675195`；同一 Token 上界的 peak 价格为 `$0.135039`。
+  实际费用取决于真实调用次数、缓存命中与 provider 账单；执行前记录见 `report/benchmarks/2026-12-31-task3-real-agent/model_price_budget_verification.json`。
 
-**执行前需要用户确认**：是否按 29 次请求上限（约 ≤$0.13 示例价格上界）运行真实模型任务，并确认使用的模型、单价和是否重复 1 次。未确认前不会执行付费测试。
+**执行前确认与结果**：用户批准后按 29 次请求上限（off-peak 保守上界 $0.0675）执行 repeats=1；实际 17 请求、29,337 Token、计算费用 **$0.002987**（详见[执行报告](15_REAL_AGENT_EVALUATION_RESULTS.md)）。未经再次确认不扩大付费规模。
 
 ## 5. 已验证的 Harness（非真实模型结果）
 
@@ -77,15 +77,15 @@ CLI 默认是 dry-run：不提供 `--confirm-paid` 时不会调用 provider，�
 - 研究假设任务创建的 experiment 被判定 `awaiting_confirmation` 且协议完整；
 - dry-run CLI 不写 `raw.jsonl`、不调用 provider；`--live-llm --confirm-paid` 缺少凭据时在请求前退出；`--live-llm` 未确认时只输出提示和估算。
 
-确认后执行命令：
+本次实际使用并经确认的命令（已执行，结果见 `report/benchmarks/2026-12-31-task3-real-agent-live/`）：
 
 ```bash
 python quant-method/alphacrafter/run_real_agent_benchmark.py \
-  --output-dir /tmp/alphax-real-agent \
-  --model deepseek-chat \
-  --input-cost-per-million <确认后的输入单价> \
-  --output-cost-per-million <确认后的输出单价> \
+  --output-dir report/benchmarks/2026-12-31-task3-real-agent-live \
+  --model deepseek-flash \
+  --input-cost-per-million 0.15 \
+  --output-cost-per-million 0.60 \
   --live-llm --confirm-paid
 ```
 
-执行完成后才应填写真实模型任务完成率、真实 Token 和真实延迟；当前 `report/benchmarks/2026-12-31-task3-real-agent/` 只有 `estimate.json`，没有任何虚构的真实模型成绩。
+执行结果：10 条真实模型记录（Agent 5/5 任务成功，单轮基线 0/5），17 次请求、29,337 Token、按 off-peak cache hit/miss 价格计算费用 **$0.002987**；未扩大付费规模。详细失败根因、基线限制和后续 Tool Calling Loop/历史检索消融建议见 [15 真实 Agent 评估执行报告](15_REAL_AGENT_EVALUATION_RESULTS.md)。

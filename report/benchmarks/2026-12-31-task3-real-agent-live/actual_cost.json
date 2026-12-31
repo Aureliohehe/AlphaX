@@ -1,0 +1,79 @@
+{
+  "run": "2026-12-31-task3-real-agent-live",
+  "model_requested": "deepseek-flash",
+  "provider_model_name": "DeepSeek-V4.1-Flash-1214",
+  "pricing_phase": "off-peak (2026-12-31 UTC Thursday, outside 01-04 and 06-10 UTC)",
+  "pricing_usd_per_million": {
+    "input_cache_hit": 0.003,
+    "input_cache_miss": 0.15,
+    "output": 0.6,
+    "peak_input_cache_hit": 0.006,
+    "peak_input_cache_miss": 0.3,
+    "peak_output": 1.2
+  },
+  "request_bound_before_run": 29,
+  "completion_token_bound_before_run": 58000,
+  "conservative_input_token_bound_before_run": 218130,
+  "estimated_offpeak_cost_bound_usd": 0.0675195,
+  "actual_requests": 17,
+  "actual_usage": {
+    "tasks": 10,
+    "successes": 5,
+    "requests": 17,
+    "tool_calls": 9,
+    "prompt_tokens": 26123,
+    "completion_tokens": 3214,
+    "total_tokens": 29337,
+    "prompt_cache_hit_tokens": 19456,
+    "prompt_cache_miss_tokens": 6667,
+    "cost_breakdown_usd": {
+      "cache_hit_input": 5.8368e-05,
+      "cache_miss_input": 0.00100005,
+      "output": 0.0019284
+    },
+    "calculated_offpeak_cost_usd": 0.002986818,
+    "mean_latency_ms": 2031.219,
+    "median_latency_ms": 1594.651
+  },
+  "arms": {
+    "agent": {
+      "tasks": 5,
+      "successes": 5,
+      "requests": 12,
+      "tool_calls": 9,
+      "prompt_tokens": 24303,
+      "completion_tokens": 2046,
+      "total_tokens": 26349,
+      "prompt_cache_hit_tokens": 18816,
+      "prompt_cache_miss_tokens": 5487,
+      "cost_breakdown_usd": {
+        "cache_hit_input": 5.6448e-05,
+        "cache_miss_input": 0.00082305,
+        "output": 0.0012276
+      },
+      "calculated_offpeak_cost_usd": 0.002107098,
+      "mean_latency_ms": 2456.63,
+      "median_latency_ms": 2685.318
+    },
+    "single_shot_baseline": {
+      "tasks": 5,
+      "successes": 0,
+      "requests": 5,
+      "tool_calls": 0,
+      "prompt_tokens": 1820,
+      "completion_tokens": 1168,
+      "total_tokens": 2988,
+      "prompt_cache_hit_tokens": 640,
+      "prompt_cache_miss_tokens": 1180,
+      "cost_breakdown_usd": {
+        "cache_hit_input": 1.92e-06,
+        "cache_miss_input": 0.000177,
+        "output": 0.0007008
+      },
+      "calculated_offpeak_cost_usd": 0.00087972,
+      "mean_latency_ms": 1605.808,
+      "median_latency_ms": 1466.139
+    }
+  },
+  "note": "Cost is computed from provider-returned usage and published DeepSeek off-peak prices; provider invoice/dashboard remains authoritative."
+}

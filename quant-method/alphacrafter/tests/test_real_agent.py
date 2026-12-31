@@ -14,7 +14,8 @@ from alphax.real_agent import estimate, load_real_tasks, run_real_tasks, write_r
 
 
 def _usage(prompt, completion=20):
-    return {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion}
+    return {"prompt_tokens": prompt, "completion_tokens": completion, "total_tokens": prompt + completion,
+            "prompt_cache_hit_tokens": 10, "prompt_cache_miss_tokens": prompt - 10}
 
 
 class FakeResearchModel:
@@ -156,6 +157,8 @@ class RealAgentHarnessTests(unittest.TestCase):
         self.assertEqual(by_task["multi_step_validation"]["metrics"]["missing_usage_calls"], 0)
         self.assertTrue(by_task["multi_step_validation"]["metrics"]["usage_complete"])
         self.assertGreater(by_task["multi_step_validation"]["metrics"]["total_tokens"], 0)
+        self.assertEqual(by_task["multi_step_validation"]["metrics"]["prompt_cache_hit_tokens"], 30)
+        self.assertGreater(by_task["multi_step_validation"]["metrics"]["prompt_cache_miss_tokens"], 0)
         self.assertTrue(by_task["hypothesis_generation"]["details"]["plan"]["checks"]["awaiting_confirmation"])
         with tempfile.TemporaryDirectory() as tmp:
             summary = write_real_results(Path(tmp), meta, rows, estimate(spec, repeats=1))
